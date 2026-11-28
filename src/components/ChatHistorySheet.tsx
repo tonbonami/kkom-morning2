@@ -23,7 +23,7 @@ export default function ChatHistorySheet({ open, onClose, me, renderText }: {
   onClose: () => void;
   me: string;
   /** 본 대화창과 같은 글 그리기(미니 이모티콘·링크) */
-  renderText: (text: string, from?: string) => React.ReactNode;
+  renderText: (text: string, from?: string, at?: Date | null) => React.ReactNode;
 }) {
   const [date, setDate] = useState('');
   const [msgs, setMsgs] = useState<ChatMessage[] | null>(null);
@@ -174,7 +174,7 @@ export default function ChatHistorySheet({ open, onClose, me, renderText }: {
                                 className={`rounded-2xl px-3.5 py-2 text-[15px] leading-snug whitespace-pre-wrap break-words select-text ${mine ? 'rounded-br-md' : 'rounded-bl-md'}`}
                                 style={mine ? { background: 'var(--ct-my-bg)', color: 'var(--ct-my-text)' } : { background: 'var(--ct-partner-bg)', color: 'var(--ct-partner-text)' }}
                               >
-                                {renderText(m.text, m.from)}
+                                {renderText(m.text, m.from, m.createdAt)}
                               </div>
                             )}
                           </>

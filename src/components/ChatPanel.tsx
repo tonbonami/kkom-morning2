@@ -142,6 +142,22 @@ const TEXT_STICKERS: Record<string, string> = {
   '하트': '/letter-stickers/pochacco-heart.mp4',
   '장미': '/letter-stickers/pochacco-rose.mp4',
 };
+// 2026-11-29(KST)부터 보낸 메시지의 (단어) 큰 그림은 꿀됑·꼼이로 — 우댕 「(사랑해)… 바꾸기 하자. 오늘부터만 바꾸자」.
+//   예전 메시지는 포차코 그대로(보낸 시각으로 가른다). (사랑해)·(보고파)·(하트)는 원래 꼼이미니가 먼저라 안 바뀐다.
+//   (하트)·(장미) 영상은 편지 움짤(Kling, 「보내」 대기)이 생기면 같이 바꾼다.
+const TEXT_STICKERS_V2_FROM = Date.UTC(2026, 10, 28, 15, 0, 0);   // = 2026-11-29 00:00 KST
+const TEXT_STICKERS_V2: Record<string, string> = {
+  ...TEXT_STICKERS,
+  '야호': '/emo/sai/yaho.webp',            // 꼼이가 쓸 때(우댕은 보낸 사람별 꿀됑 미니가 먼저)
+  '굿모닝': '/emo/uri/01-morning.webp',
+  '토닥토닥': '/emo/uri/17-pat.webp',
+  '뽀뽀': '/emo/uri/21-kiss.webp',
+  '헹가래': '/emo/uri/18-cheer.webp',
+  '날아가자': '/emo/uri/22-fly.webp',
+};
+/** (단어) 큰 그림 — 보낸 시각(at)이 오늘(11/29) 뒤거나 아직 안 보낸 것(null)이면 새 그림. */
+const textStickerSrc = (w: string, at?: Date | null) =>
+  (at == null || at.getTime() >= TEXT_STICKERS_V2_FROM ? TEXT_STICKERS_V2 : TEXT_STICKERS)[w];
 // 배경 있는 풀씬 스티커 — 채팅에서 꽉 차게 크게 렌더한다.
 const FULL_STICKERS = new Set(['/pochacco_couple/heli.webp', '/emo/uri/22-fly.webp']);
 // 스티커 소스가 동영상(mp4/webm/mov)인지 → <video>로 진짜 재생. 아니면 정지 이미지.
@@ -611,7 +627,7 @@ function linkify(text: string, keyBase: number): React.ReactNode[] {
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
-function renderRich(text: string, from?: string): React.ReactNode {
+function renderRich(text: string, from?: string, at?: Date | null): React.ReactNode {
   const parts: React.ReactNode[] = [];
   let last = 0; let i = 0; let m: RegExpExecArray | null;
   RICH_RE.lastIndex = 0;
@@ -634,7 +650,7 @@ function renderRich(text: string, from?: string): React.ReactNode {
         last = m.index + m[0].length;
         continue;
       }
-      const src = bySender || TEXT_STICKERS[m![2]];
+      const src = bySender || textStickerSrc(m![2], at);
       if (isVideoSrc(src)) {
         // 진짜 동영상 스티커 (편지처럼 MP4 재생)
         parts.push(
@@ -665,13 +681,13 @@ function renderRich(text: string, from?: string): React.ReactNode {
 }
 
 // 미니/스티커 토큰만으로 이루어진 메시지인지 판별 — 그런 메시지는 말풍선 없이 크게 띄운다(카톡식).
-function parseStickerTokens(text: string, from?: string): { srcs: string[]; onlyTokens: boolean } {
+function parseStickerTokens(text: string, from?: string, at?: Date | null): { srcs: string[]; onlyTokens: boolean } {
   const srcs: string[] = []; let rest = '';
   let last = 0; let m: RegExpExecArray | null; RICH_RE.lastIndex = 0;
   while ((m = RICH_RE.exec(text)) !== null) {
     rest += text.slice(last, m.index);
     if (m[1] !== undefined) { const opt = MOOD_OPTIONS.find((o) => o.id === m![1]); if (opt) srcs.push(opt.image); else rest += m[0]; }
-    else if (m[2] !== undefined) { const s = senderSticker(m![2], from) ?? MINI_BY_WORD[m![2]] ?? TEXT_STICKERS[m![2]]; if (s) srcs.push(s); else rest += m[0]; }
+    else if (m[2] !== undefined) { const s = senderSticker(m![2], from) ?? MINI_BY_WORD[m![2]] ?? textStickerSrc(m![2], at); if (s) srcs.push(s); else rest += m[0]; }
     last = m.index + m[0].length;
   }
   rest += text.slice(last);
@@ -2190,7 +2206,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                             <div
                               className={`max-w-full px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap break-keep rounded-2xl ${mine ? 'rounded-tr-sm shadow-[0_2px_8px_rgba(0,0,0,0.12)]' : 'rounded-tl-sm shadow-[0_2px_12px_rgba(0,0,0,0.04)]'}`}
                               style={{ background: mine ? 'var(--ct-my-bg)' : 'var(--ct-partner-bg)', color: mine ? 'var(--ct-my-text)' : 'var(--ct-partner-text)' }}>
-                              {renderRich(m.text, m.from)}
+                              {renderRich(m.text, m.from, m.createdAt)}
                             </div>
                           </StickerTextStack>
                         ) : stickerArt(m.sticker)
@@ -2247,7 +2263,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                       ) : m.audioUrl ? (
                         <div onClick={(e) => e.stopPropagation()}><VoiceBubble url={m.audioUrl} dur={m.audioDur ?? 0} mine={mine} /></div>
                       ) : (() => {
-                        const tok = parseStickerTokens(m.text, m.from);
+                        const tok = parseStickerTokens(m.text, m.from, m.createdAt);
                         if (tok.onlyTokens) return <BigMinis srcs={tok.srcs} />;   // 미니만 → 말풍선 없이 크게(카톡식)
                         const linkUrl = firstUrl(m.text);
                         const onlyUrl = !!linkUrl && m.text.trim() === linkUrl;
@@ -2258,7 +2274,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                               <div
                                 className={`max-w-full px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap break-keep rounded-2xl ${mine ? 'rounded-tr-sm shadow-[0_2px_8px_rgba(0,0,0,0.12)]' : 'rounded-tl-sm shadow-[0_2px_12px_rgba(0,0,0,0.04)]'}`}
                                 style={{ background: mine ? 'var(--ct-my-bg)' : 'var(--ct-partner-bg)', color: mine ? 'var(--ct-my-text)' : 'var(--ct-partner-text)' }}>
-                                {renderRich(m.text, m.from)}
+                                {renderRich(m.text, m.from, m.createdAt)}
                               </div>
                             )}
                             {m.editedAt && !onlyUrl && <span className="mt-0.5 px-1 text-[9px] text-slate-400">수정됨</span>}
@@ -2919,7 +2935,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                                 ) : m.audioUrl ? (
                                   <div className="text-[14px] text-slate-600 mt-0.5">🎤 음성 메시지</div>
                                 ) : (
-                                  <div className="text-[14px] text-slate-700 mt-0.5 break-keep">{renderRich(m.text, m.from)}</div>
+                                  <div className="text-[14px] text-slate-700 mt-0.5 break-keep">{renderRich(m.text, m.from, m.createdAt)}</div>
                                 )}
                               </div>
                             </div>
