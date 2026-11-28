@@ -6,6 +6,7 @@ import AppViewportHeight from '@/components/AppViewportHeight';
 import './globals.css';
 import { cn } from '@/lib/utils';
 import DemoProvider from '@/components/DemoProvider';
+import AuthGate from '@/components/AuthGate';
 
 export const metadata: Metadata = {
   title: 'Kkom-Morning Companion',
@@ -37,11 +38,13 @@ export default function RootLayout({
       </head>
       <body className={cn("font-body antialiased")}>
         <DemoProvider>
-          {children}
-          <AppViewportHeight />
-          <Toaster />
-          <PwaRegister />
-          <PresenceHeartbeat />
+          <AuthGate>
+            {children}
+            <AppViewportHeight />
+            <Toaster />
+            <PwaRegister />
+            <PresenceHeartbeat />
+          </AuthGate>
         </DemoProvider>
       </body>
     </html>

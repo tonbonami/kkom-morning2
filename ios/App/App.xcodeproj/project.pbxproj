@@ -9,6 +9,9 @@
 /* Begin PBXBuildFile section */
 		066C1FFCF05B5C42C4F30EFA /* CanvasPlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = 96438190129A200A7B42779A /* CanvasPlugin.m */; };
 		0B98050ADC33CDA93D62482E /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABFFEEB2C7431ADF351821CC /* Sync.swift */; };
+		A0A0A0A0A0A0A0A0A0A0A001 /* KkomAuth.swift in App Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */; };
+		A0A0A0A0A0A0A0A0A0A0A002 /* KkomAuth.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */; };
+		A0A0A0A0A0A0A0A0A0A0A003 /* KkomAuth.swift in Watch Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */; };
 		191EF2C7110C4B858FEB9604 /* SleepSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F0DBD8F7D90FACFD3F9F1C /* SleepSound.swift */; };
 		19F79F87A7CF70C2D7AAAF91 /* KkomWatchWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B44EFC782AD0E00A83D34740 /* KkomWatchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2D88668530DA944420D8884D /* LiveActivityBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90633BA335ABAE160954A1DD /* LiveActivityBridge.swift */; };
@@ -135,6 +138,7 @@
 		03E83283EDE47AFA52F15E55 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		04749902793463AE3408AD34 /* rain-window.m4a */ = {isa = PBXFileReference; includeInIndex = 1; path = "rain-window.m4a"; sourceTree = "<group>"; };
 		0985B3199406CFEA5EEFE583 /* KkomWatchWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KkomWatchWidget.swift; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KkomAuth.swift; sourceTree = "<group>"; };
 		0A25420C23CD2C7F7EEBEF59 /* KkomWatch.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = KkomWatch.entitlements; sourceTree = "<group>"; };
 		12E811AD988B947C59DE5916 /* CanvasScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CanvasScreen.swift; sourceTree = "<group>"; };
 		1316832D8E0CDFB384EF5062 /* PushBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushBridge.swift; sourceTree = "<group>"; };
@@ -318,6 +322,7 @@
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
+				A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */,
 				DF6DF87A301C25EB0029DEE0 /* KkomWidgetExtension.entitlements */,
 				504EC3061FED79650016851F /* App */,
 				DF6DF86B301C25680029DEE0 /* KkomWidget */,
@@ -671,6 +676,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A0A0A0A0A0A0A0A0A0A0A003 /* KkomAuth.swift in Watch Sources */,
 				A8057E254D9AFBD603329EE4 /* KkomWatchApp.swift in Sources */,
 				3744C7C36D96315079592B63 /* FireREST.swift in Sources */,
 				FEEDFACE0000000000000101 /* WatchPush.swift in Sources */,
@@ -683,6 +689,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A0A0A0A0A0A0A0A0A0A0A001 /* KkomAuth.swift in App Sources */,
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				0B98050ADC33CDA93D62482E /* Sync.swift in Sources */,
 				A7F02733B971CFF61012F47E /* InkCanvas.swift in Sources */,
@@ -727,6 +734,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A0A0A0A0A0A0A0A0A0A0A002 /* KkomAuth.swift in Widget Sources */,
 				507DEF43FBA7081B1DC6DD2B /* KkomActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { doc, getDoc, deleteDoc } from 'firebase/firestore';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
@@ -26,6 +27,7 @@ function clip(text: string, max = 50): string {
 }
 
 export async function POST(req: NextRequest) {
+  await ensureServerFirebaseAuth();
   let body: { from?: string; to?: string; reply?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
   const { from, to, reply = '' } = body;

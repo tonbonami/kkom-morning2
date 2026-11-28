@@ -2,10 +2,7 @@
 // 라이브 하트(둘 다 접속 시 실시간 폭탄)와 별개. 연타 스팸 방지로 서버 쿨다운.
 import { NextRequest, NextResponse } from 'next/server';
 import { sendApns, sendApnsWatch, keyForName } from '@/lib/apns';
-
-const RTDB =
-  process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
-  'https://kkom-morning-default-rtdb.asia-southeast1.firebasedatabase.app';
+import { adminRtdb } from '@/lib/firebaseAdmin';
 const COOLDOWN_MS = 20_000; // 하트 연타해도 20초에 알림 1번만
 
 export async function POST(req: NextRequest) {
@@ -19,17 +16,16 @@ export async function POST(req: NextRequest) {
   if (!from || !to) return NextResponse.json({ error: 'from/to required' }, { status: 400 });
 
   const toKey = keyForName(to);
-  const metaUrl = `${RTDB}/pushMeta/${toKey}/lastHeart.json`;
+  const metaRef = adminRtdb()?.ref(`pushMeta/${toKey}/lastHeart`);
 
   // 쿨다운 체크 (연타 스팸 방지)
   try {
-    const r = await fetch(metaUrl, { cache: 'no-store' });
-    const last = (await r.json()) as number | null;
+    const last = (await metaRef?.get())?.val() as number | null | undefined;
     const now = Date.now();
     if (last && now - last < COOLDOWN_MS) {
       return NextResponse.json({ ok: true, throttled: true });
     }
-    await fetch(metaUrl, { method: 'PUT', body: JSON.stringify(now) });
+    await metaRef?.set(now);
   } catch {
     // 쿨다운 조회 실패해도 발송은 시도
   }

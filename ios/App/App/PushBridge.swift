@@ -153,29 +153,32 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         saveRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         saveRequest.httpBody = saveBody
 
-        requestWithRetry(saveRequest) { [weak self] saved in
-            guard let self = self else { done(); return }
-            guard saved else {
-                self.showReplyFailure(text: text, messageId: messageId)
-                done()
-                return
-            }
+        Task {
+            let authed = await KkomAuth.authorized(saveRequest)
+            requestWithRetry(authed) { [weak self] saved in
+                guard let self = self else { done(); return }
+                guard saved else {
+                    self.showReplyFailure(text: text, messageId: messageId)
+                    done()
+                    return
+                }
 
-            // 2) 저장 성공 뒤 상대에게 푸시한다. 실패해도 저장을 다시 하지 않는다.
-            guard let pushURL = URL(string: "\(self.WEB_BASE)/api/message"),
-                  let pushBody = try? JSONSerialization.data(withJSONObject: ["from": from, "to": to, "text": text]) else {
-                NSLog("잠금화면 답장 푸시 요청 생성 실패: \(messageId)")
-                done()
-                return
-            }
-            var pushRequest = URLRequest(url: pushURL)
-            pushRequest.httpMethod = "POST"
-            pushRequest.timeoutInterval = 2.5
-            pushRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            pushRequest.httpBody = pushBody
-            self.requestWithRetry(pushRequest) { pushed in
-                if !pushed { NSLog("잠금화면 답장은 저장됐지만 푸시 실패: \(messageId)") }
-                done()
+                // 2) 저장 성공 뒤 상대에게 푸시한다. 실패해도 저장을 다시 하지 않는다.
+                guard let pushURL = URL(string: "\(self.WEB_BASE)/api/message"),
+                      let pushBody = try? JSONSerialization.data(withJSONObject: ["from": from, "to": to, "text": text]) else {
+                    NSLog("잠금화면 답장 푸시 요청 생성 실패: \(messageId)")
+                    done()
+                    return
+                }
+                var pushRequest = URLRequest(url: pushURL)
+                pushRequest.httpMethod = "POST"
+                pushRequest.timeoutInterval = 2.5
+                pushRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                pushRequest.httpBody = pushBody
+                self.requestWithRetry(pushRequest) { pushed in
+                    if !pushed { NSLog("잠금화면 답장은 저장됐지만 푸시 실패: \(messageId)") }
+                    done()
+                }
             }
         }
     }
@@ -188,12 +191,15 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
 
     func saveToken(_ deviceToken: Data) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
-        guard let u = user, !u.isEmpty, let url = URL(string: "\(RTDB_URL)/pushTokens/\(u).json") else { return }
+        guard let u = user, !u.isEmpty else { return }
         let body: [String: Any] = ["token": hex, "platform": "ios", "t": Int(Date().timeIntervalSince1970 * 1000)]
-        var req = URLRequest(url: url); req.httpMethod = "PUT"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        URLSession.shared.dataTask(with: req).resume()
+        Task {
+            guard let url = await KkomAuth.authenticatedRTDBURL("\(RTDB_URL)/pushTokens/\(u).json") else { return }
+            var req = URLRequest(url: url); req.httpMethod = "PUT"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            URLSession.shared.dataTask(with: req).resume()
+        }
     }
 }
 

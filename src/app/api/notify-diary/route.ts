@@ -6,6 +6,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { doc, getDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
+import { adminRtdb } from '@/lib/firebaseAdmin';
 import { sendApns, keyForName } from '@/lib/apns';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
@@ -13,15 +15,13 @@ const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
 const SUBJECT = process.env.VAPID_SUBJECT || 'mailto:nobody@example.com';
 webpush.setVapidDetails(SUBJECT, PUBLIC_KEY, PRIVATE_KEY);
 
-const RTDB =
-  process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
-  'https://kkom-morning-default-rtdb.asia-southeast1.firebasedatabase.app';
 const HEART_COOLDOWN_MS = 20_000;
 const PEOPLE = ['우댕', '꼼이'];
 
 function clip(t: string, max = 60): string { const s = t.trim().replace(/\s+/g, ' '); return s.length > max ? s.slice(0, max) + '…' : s; }
 
 export async function POST(req: NextRequest) {
+  await ensureServerFirebaseAuth();
   let body: { kind?: string; from?: string; to?: string; date?: string; owner?: string; text?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
   const { from, to, owner } = body;
@@ -33,11 +33,11 @@ export async function POST(req: NextRequest) {
   const toKey = keyForName(to);
 
   if (kind === 'heart') {
-    const metaUrl = `${RTDB}/pushMeta/${toKey}/lastDiaryHeart.json`;
+    const metaRef = adminRtdb()?.ref(`pushMeta/${toKey}/lastDiaryHeart`);
     try {
-      const last = (await (await fetch(metaUrl, { cache: 'no-store' })).json()) as number | null;
+      const last = (await metaRef?.get())?.val() as number | null | undefined;
       if (last && Date.now() - last < HEART_COOLDOWN_MS) return NextResponse.json({ ok: true, throttled: true });
-      await fetch(metaUrl, { method: 'PUT', body: JSON.stringify(Date.now()) });
+      await metaRef?.set(Date.now());
     } catch { /* 못 재도 보낸다 */ }
   }
 

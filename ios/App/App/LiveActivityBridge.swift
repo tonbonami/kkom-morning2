@@ -120,12 +120,15 @@ final class LiveActivityManager {
     private func saveToken(_ hex: String) {
         // userKey: PushManager가 앱그룹에 저장한 pushUser(udaeng|kkomi)
         let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
-        guard !userKey.isEmpty, let url = URL(string: "\(RTDB_URL)/liveActivityTokens/\(userKey).json") else { return }
+        guard !userKey.isEmpty else { return }
         let body: [String: Any] = ["token": hex, "t": Int(Date().timeIntervalSince1970 * 1000)]
-        var req = URLRequest(url: url); req.httpMethod = "PUT"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        URLSession.shared.dataTask(with: req).resume()
+        Task {
+            guard let url = await KkomAuth.authenticatedRTDBURL("\(RTDB_URL)/liveActivityTokens/\(userKey).json") else { return }
+            var req = URLRequest(url: url); req.httpMethod = "PUT"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            URLSession.shared.dataTask(with: req).resume()
+        }
     }
     #else
     func upsert(from d: [String: Any]) {}

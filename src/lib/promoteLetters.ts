@@ -19,6 +19,7 @@ import webpush from 'web-push';
 import { db } from './firebase';
 import { buildEmoticonNotificationTitle } from './emoticons';
 import { sendApns, keyForName } from './apns';
+import { ensureServerFirebaseAuth } from './serverFirebaseAuth';
 import {
   collection, query, where, getDocs, doc, getDoc, updateDoc, deleteDoc,
   serverTimestamp, Timestamp,
@@ -39,6 +40,7 @@ export type PromoteResult = { id: string; ok: boolean; channels?: string[]; reas
 
 // openAt 도래 + 아직 안 보낸 예약편지를 봉인 해제하고 도착 알림을 쏜다. 멱등.
 export async function promotePendingLetters(): Promise<{ total: number; sent: number; results: PromoteResult[] }> {
+  await ensureServerFirebaseAuth();
   const now = Timestamp.now();
   const snap = await getDocs(query(collection(db, 'letters'), where('openAt', '<=', now)));
   const results: PromoteResult[] = [];

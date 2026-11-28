@@ -1334,9 +1334,10 @@ export default function KkomMorningHome() {
             </button>
           )}
           {!isDemo() && <button
-            onClick={() => {
+            onClick={async () => {
               if (!confirm(`현재 ${userName} 계정으로 로그인됨. 로그아웃할까?`)) return;
-              try { localStorage.removeItem('kkom-user'); } catch {}
+              const { logoutUser } = await import('@/lib/auth');
+              await logoutUser();
               // 위젯이 옛 상대를 계속 보여주지 않게 네이티브 앱그룹 스냅샷도 지운다(계정 교체 대비).
               clearWidgetSnapshot();
               router.push('/login');

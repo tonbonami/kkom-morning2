@@ -3,10 +3,7 @@
 // → 상대 잠금화면/다이나믹아일랜드에 "나 접속 💚"가 앱 닫혀 있어도 실시간으로 뜸.
 import { NextRequest, NextResponse } from 'next/server';
 import { sendLiveActivity, keyForName } from '@/lib/apns';
-
-const RTDB =
-  process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
-  'https://kkom-morning-default-rtdb.asia-southeast1.firebasedatabase.app';
+import { adminRtdb } from '@/lib/firebaseAdmin';
 const COOLDOWN_MS = 25_000; // 상대에게 25초당 1번만 (스팸·쓰로틀 방지)
 
 export async function POST(req: NextRequest) {
@@ -26,21 +23,19 @@ export async function POST(req: NextRequest) {
   // 상대 activity의 base(=나를 describe) 읽기
   let base: Record<string, unknown> | null = null;
   try {
-    const r = await fetch(`${RTDB}/liveActivityState/${partnerKey}.json`, { cache: 'no-store' });
-    base = (await r.json()) as Record<string, unknown> | null;
+    base = (await adminRtdb()?.ref(`liveActivityState/${partnerKey}`).get())?.val() as Record<string, unknown> | null;
   } catch {
     // ignore
   }
   if (!base) return NextResponse.json({ ok: true, skipped: 'no base state' });
 
   // 쿨다운
-  const metaUrl = `${RTDB}/pushMeta/${partnerKey}/lastLA.json`;
+  const metaRef = adminRtdb()?.ref(`pushMeta/${partnerKey}/lastLA`);
   const now = Date.now();
   try {
-    const r = await fetch(metaUrl, { cache: 'no-store' });
-    const last = (await r.json()) as number | null;
+    const last = (await metaRef?.get())?.val() as number | null | undefined;
     if (last && now - last < COOLDOWN_MS) return NextResponse.json({ ok: true, throttled: true });
-    await fetch(metaUrl, { method: 'PUT', body: JSON.stringify(now) });
+    await metaRef?.set(now);
   } catch {
     // 쿨다운 실패해도 발송 시도
   }

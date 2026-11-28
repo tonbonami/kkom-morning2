@@ -8,6 +8,8 @@
 import { getApps, initializeApp, cert, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import { getAuth } from 'firebase-admin/auth';
+import { getDatabase } from 'firebase-admin/database';
 
 const APP_NAME = 'kkom-admin';
 let cached: App | null = null;
@@ -28,6 +30,8 @@ export function adminApp(): App | null {
       credential: cert(sa),
       projectId: sa.project_id,
       storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+      databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
+        'https://kkom-morning-default-rtdb.asia-southeast1.firebasedatabase.app',
     },
     APP_NAME,
   );
@@ -48,4 +52,14 @@ export function adminDb(): Firestore | null {
 export function adminBucket() {
   const app = adminApp();
   return app ? getStorage(app).bucket() : null;
+}
+
+export function adminAuth() {
+  const app = adminApp();
+  return app ? getAuth(app) : null;
+}
+
+export function adminRtdb() {
+  const app = adminApp();
+  return app ? getDatabase(app) : null;
 }

@@ -1,0 +1,14 @@
+rules_version = '2';
+// 2단계 배포용. 운영 firestore.rules는 1단계에서 그대로 둔다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isMember() {
+      return request.auth != null && request.auth.uid in ['udaeng', 'kkomi', 'server'];
+    }
+
+    // 피부 기록은 기존처럼 클라이언트 전면 차단. /api/skin/* Admin만 접근한다.
+    match /{collection}/{document=**} {
+      allow read, write: if collection != 'skin' && isMember();
+    }
+  }
+}

@@ -6,6 +6,7 @@ import UserNotifications
 import ObjectiveC
 import SwiftUI
 import Photos
+import WatchConnectivity
 
 // Capacitor 브릿지 로드 시 커스텀 플러그인을 명시적으로 등록.
 class MainViewController: CAPBridgeViewController {
@@ -17,6 +18,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(LiveActivityBridgePlugin())
         bridge?.registerPluginInstance(HapticBridgePlugin())
         bridge?.registerPluginInstance(SleepSoundPlugin())   // 잠 소리(백색소음) — 화면 잠가도 계속
+        bridge?.registerPluginInstance(AuthBridgePlugin())   // 웹 Firebase 열쇠 → 앱그룹·위젯·워치
         bridge?.registerPluginInstance(DiaryInkPlugin())     // 다이어리 필기 — 그린 부분을 투명 그림으로 돌려준다(11/18)
         bridge?.registerPluginInstance(MediaSavePlugin())    // 사진·동영상 사진첩에 바로 저장(11/25, 카톡처럼)
     }
@@ -77,6 +79,46 @@ class MainViewController: CAPBridgeViewController {
         present(host, animated: false)
     }
     #endif
+}
+
+// 웹이 로그인한 Firebase refresh token을 네이티브 공용 보관함에 저장하고 워치로 넘긴다.
+final class PhoneWatchAuth: NSObject, WCSessionDelegate {
+    static let shared = PhoneWatchAuth()
+    private override init() {
+        super.init()
+        if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
+    }
+    func sync(_ payload: [String: String]) {
+        guard WCSession.isSupported() else { return }
+        try? WCSession.default.updateApplicationContext(payload)
+    }
+    func clear() { sync(["clear": "1"]) }
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+    func sessionDidBecomeInactive(_ session: WCSession) {}
+    func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+}
+
+@objc(AuthBridgePlugin)
+public class AuthBridgePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "AuthBridgePlugin"
+    public let jsName = "AuthBridge"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
+    ]
+    @objc func sync(_ call: CAPPluginCall) {
+        guard let refresh = call.getString("refreshToken"),
+              let uid = call.getString("uid"),
+              let apiKey = call.getString("apiKey") else { call.reject("인증 값이 없어요"); return }
+        KkomAuth.save(refreshToken: refresh, uid: uid, apiKey: apiKey)
+        PhoneWatchAuth.shared.sync(["refreshToken": refresh, "uid": uid, "apiKey": apiKey])
+        call.resolve()
+    }
+    @objc func clear(_ call: CAPPluginCall) {
+        KkomAuth.clear()
+        PhoneWatchAuth.shared.clear()
+        call.resolve()
+    }
 }
 
 // 알림 본문을 누르면 라이브 웹의 아는 화면만 연다(빌드 68부터 — 옛 앱은 url 을 몰라 앱만 열린다).

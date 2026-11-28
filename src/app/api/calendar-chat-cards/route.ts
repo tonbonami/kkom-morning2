@@ -5,6 +5,7 @@
 //   왜 따로: 기존 notify-calendar-reminders(아침 8시)는 웹 푸시뿐인데 둘 다 웹 구독이 없어 사실상 안 가고 있었다.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, getDocs, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { sendApns } from '@/lib/apns';
 import { calendarHref } from '@/lib/calendarLink';
@@ -34,6 +35,7 @@ type Ev = { title?: string; owner?: string; startDate?: string; startTime?: stri
 
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  await ensureServerFirebaseAuth();
   const sp = new URL(req.url).searchParams;
   const dry = sp.get('dry') === '1';   // 확인용: 쓰지도 보내지도 않고 무엇을 할지만
   // 시험용 날짜 바꾸기는 dry일 때만(실제로 쓰는 실행은 늘 오늘 기준)

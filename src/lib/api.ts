@@ -8,6 +8,7 @@ import type {
   CoverImage,
 } from '@/types';
 import { demoUser, isDemo } from './demo';
+import { loginWithCode } from './auth';
 
 const API_URL = process.env.NEXT_PUBLIC_APPS_SCRIPT_URL;
 
@@ -76,42 +77,13 @@ function normalizeInitialData(raw: any): {
 
 export async function loginUser(code: string): Promise<User | null> {
   if (isDemo()) return demoUser() as User;
-  if (!API_URL) {
-    console.error('❌ NEXT_PUBLIC_APPS_SCRIPT_URL이 설정되어 있지 않습니다.');
-    return null;
-  }
-
   try {
-    const response = await fetch(`${API_URL}?action=login&code=${encodeURIComponent(code)}`);
-    const contentType = response.headers.get('content-type');
-
-    if (!contentType || !contentType.includes('application/json')) {
-      const text = await response.text();
-      console.error('Non-JSON response:', text);
-      return null;
-    }
-
-    const data = await response.json();
-
-    // Apps Script가 {success:true}만 주는 경우도 허용
-    if (data?.success) {
-      const name = data.name || '꼼이';
-      
-      // 화면 표시용 이름
-      const displayName = name === '꼼이' ? '꼼✌️' : name;
-      
-      const user: User = {
-        로그인코드: code,
-        이름: displayName,   // 토스트, UI 표시용 → "꼼✌️"
-        name: name,          // 아뜰리에 작성자 식별용 → "꼼이" (원본 유지)
-      };
-    
-      console.log('✅ 로그인 성공:', user);
-      localStorage.setItem('kkom-user', JSON.stringify(user));
-      return user;
-    }
-
-    return null;
+    const identity = await loginWithCode(code);
+    return {
+      로그인코드: code,
+      이름: identity.name === '꼼이' ? '꼼✌️' : identity.name,
+      name: identity.name,
+    };
   } catch (error) {
     console.error('Login error:', error);
     return null;
