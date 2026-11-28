@@ -41,6 +41,8 @@ import TodayDigest from '@/components/TodayDigest';
 import LivingKkom from '@/components/LivingKkom';
 import BirthdayHero from '@/components/BirthdayHero';
 import BirthdayPrep from '@/components/BirthdayPrep';
+import ChristmasHero from '@/components/ChristmasHero';
+import ChristmasPrep from '@/components/ChristmasPrep';
 import { subscribeTodayStats } from '@/lib/dailyStats';
 import { kstToday as skinKstToday, medOfDay } from '@/lib/skinClient';
 import LiveHeartLayer from '@/components/LiveHeartLayer';
@@ -1227,6 +1229,13 @@ export default function KkomMorningHome() {
           </div>
         ) : (
           <>
+            {/* 크리스마스 — 12/24·25 히어로(거실 장면·눈·편지), 12/10~24 둘 다 편지 미리 쓰기(lib/christmas.ts, 미리보기 ?xmas=eve|day|prep) */}
+            {(userName === '우댕' || userName === '꼼이') && (
+              <ChristmasHero me={userName} partner={partner} />
+            )}
+            {(userName === '우댕' || userName === '꼼이') && (
+              <ChristmasPrep me={userName} partner={partner} />
+            )}
             {/* 생일 — 당일이면 히어로(배너·파티헐·편지), 다가오면(D-14~1) 우댕에게 편지 준비 카드 */}
             {(userName === '우댕' || userName === '꼼이') && (
               <BirthdayHero me={userName} partner={partner} />
