@@ -2864,7 +2864,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           {/* (액션 시트 → 사이담식 인라인 줄로 교체됨: 말풍선 아래에 렌더) */}
 
           {/* 메시지 찾기·링크 — 폰 안의 글자 찾기 자료만 쓴다. */}
-          <ChatSearchSheet open={searchOpen} onClose={() => setSearchOpen(false)} me={me}
+          <ChatSearchSheet open={searchOpen} onClose={() => setSearchOpen(false)} me={me} keyboardInset={kbInset}
             onOpenHistory={(target) => { setSearchOpen(false); setHistoryTarget(target); setHistoryOpen(true); }} />
 
           {/* 지난 대화 — 날짜로 가기. 찾기에서 오면 해당 줄까지 이동한다. */}

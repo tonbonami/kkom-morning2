@@ -147,7 +147,7 @@ export default function ChatHistorySheet({ open, onClose, me, renderText, initia
         </div>
       </div>
 
-      <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-3 space-y-1.5">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 space-y-1.5">
         {msgs === null && loading !== 'jump' && !failed && (
           <div className="h-full flex flex-col items-center justify-center gap-2 text-center text-slate-400">
             <CalendarDays size={30} />

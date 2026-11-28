@@ -29,11 +29,13 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
     : <React.Fragment key={i}>{part}</React.Fragment>)}</>;
 }
 
-export default function ChatSearchSheet({ open, onClose, me, onOpenHistory }: {
+export default function ChatSearchSheet({ open, onClose, me, onOpenHistory, keyboardInset = 0 }: {
   open: boolean;
   onClose: () => void;
   me: string;
   onOpenHistory: (target: { date: string; id: string }) => void;
+  /** 키보드가 가린 높이(ChatPanel 의 kbInset — visualViewport). 그만큼 아래를 비워 결과가 키보드에 안 가리게. */
+  keyboardInset?: number;
 }) {
   const [tab, setTab] = useState<'search' | 'links'>('search');
   const [query, setQuery] = useState('');
@@ -65,7 +67,8 @@ export default function ChatSearchSheet({ open, onClose, me, onOpenHistory }: {
   const openHistory = (row: ChatSearchRow) => onOpenHistory({ date: ymd(row.createdAt), id: row.id });
 
   return (
-    <div className="absolute inset-0 z-[68] flex flex-col" style={{ background: 'linear-gradient(var(--ct-sheet, #FBF8F2), var(--ct-sheet, #FBF8F2)), var(--ct-solid, #FBF8F2)' }}>
+    // 키보드가 올라오면 그 높이만큼 아래를 비운다(우댕 실기기 「키보드에 가려서 안 보여」 2026-11-29). 앱 높이는 안 바꾼다 — ChatPanel kbInset 주석.
+    <div className="absolute inset-0 z-[68] flex flex-col" style={{ background: 'linear-gradient(var(--ct-sheet, #FBF8F2), var(--ct-sheet, #FBF8F2)), var(--ct-solid, #FBF8F2)', paddingBottom: keyboardInset || undefined }}>
       <div className="flex items-center gap-3 px-4 pb-2 border-b border-black/[0.05]" style={{ paddingTop: 'max(env(safe-area-inset-top), 2.75rem)' }}>
         <button onClick={onClose} aria-label="메시지 찾기 닫기" className="grid h-10 w-10 -ml-2 place-items-center rounded-full text-slate-400 active:scale-90"><X size={22} /></button>
         <div className="flex-1 font-['Dongle'] text-3xl font-bold leading-none" style={{ color: 'var(--ct-chip-text)' }}>메시지 찾기</div>
@@ -94,7 +97,10 @@ export default function ChatSearchSheet({ open, onClose, me, onOpenHistory }: {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
+      {/* ⚠️ min-h-0 — flex 세로 줄에서 이게 없으면 목록이 내용만큼 늘어나 스크롤이 안 됐다(우댕 「스크롤업도 안 돼」).
+          목록을 밀면 키보드를 내린다(카톡처럼 — 결과를 보려는 손짓). */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3" style={{ paddingBottom: keyboardInset ? 12 : 'max(env(safe-area-inset-bottom), 12px)', WebkitOverflowScrolling: 'touch' }}
+        onTouchMove={() => { if (document.activeElement === inputRef.current) inputRef.current?.blur(); }}>
         {failed && <p className="py-8 text-center text-sm text-slate-400">대화를 모으지 못했어요. 잠시 뒤 다시 열어 주세요</p>}
 
         {!failed && tab === 'search' && !query.trim() && (
