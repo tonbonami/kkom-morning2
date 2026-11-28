@@ -1,6 +1,6 @@
 export type EmoticonAssetType = 'png' | 'webp' | 'gif';
 
-import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, KKOM_OFFICE_RETIRED, URI_STICKERS, SAI_STICKERS, KKWAGI_STICKERS } from './stickerPacks';
+import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, KKOM_OFFICE_RETIRED, URI_STICKERS, SAI_STICKERS, KKWAGI_STICKERS, WINTER_STICKERS } from './stickerPacks';
 
 export type EmoticonSet = {
   id: string;
@@ -208,6 +208,8 @@ const PACKS: PackDef[] = [
     prefix: 'kkulg', items: KKUL_GLASSES_STICKERS, assetType: 'webp' },
   { set: { id: 'uri', title: '우리', description: '꿀됑이랑 꼼이랑' },
     prefix: 'uri', items: URI_STICKERS, assetType: 'webp' },
+  { set: { id: 'winter', title: '겨울', description: '크리스마스·겨울·연말 꿀됑이랑 꼼이' },
+    prefix: 'winter', items: WINTER_STICKERS, assetType: 'webp' },
   { set: { id: 'kkwagi', title: '꽉이', description: '동글동글 오리 — 사이담에서 데려옴' },
     prefix: 'kkwagi', items: KKWAGI_STICKERS, assetType: 'webp' },
   { set: { id: 'pochacco_dang', title: '포차코 우댕', description: '우댕 포차코' },

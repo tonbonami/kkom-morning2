@@ -31,7 +31,7 @@ const MAX = 60;
 
 /** 편지 큰 이모티콘 팩 id → 꼼톡 서랍 팩 id. 여기 없는 편지 팩(사랑 빠샤)은 꼼톡에 없어서 관리 대상이 아니다(늘 보임). */
 export const LETTER_SET_TO_PACK: Record<string, string> = {
-  kkom_anim: 'gif', kkom_sai: 'maltipoo', kkom_office: 'office', kkul: 'kkul', kkul_anim: 'kkulgif', kkul_glasses: 'kkulg', uri: 'uri', pochacco_dang: 'dang', pochacco_kkom: 'kkom',
+  kkom_anim: 'gif', kkom_sai: 'maltipoo', kkom_office: 'office', kkul: 'kkul', kkul_anim: 'kkulgif', kkul_glasses: 'kkulg', uri: 'uri', winter: 'winter', pochacco_dang: 'dang', pochacco_kkom: 'kkom',
 };
 
 const PERSON_KEY: Record<string, string> = { '우댕': 'udaeng', '꼼이': 'kkomi' };
@@ -55,6 +55,7 @@ export const CHAT_PACKS = [
   { id: 'kkulgif',  name: '꿀됑 움짤', thumb: '/emo/sai-anim/kkul-euak-still.png', face: '/emo/tabs/kkulgif.webp', badge: 'play' as const },  // 우댕 지시: 움짤은 탭 따로
   { id: 'kkulg',    name: '안경 꿀됑', thumb: '/emo/kkuldaeng/glasses/g01-algesseo.webp', face: '/emo/tabs/kkulg.webp' }, // 안경 쓴 지적인 꿀됑 12종(2026-11-25)
   { id: 'uri',      name: '우리',      thumb: '/emo/uri/03-love.webp', face: '/emo/tabs/uri.webp' },               // 꿀됑+꼼이 커플 16종 — 맨 끝(2026-10-27)
+  { id: 'winter',   name: '겨울',      thumb: '/emo/winter/w02-santa.webp', face: '/emo/tabs/winter.webp' },   // 크리스마스·겨울·연말 20종(2026-11-29)
 ] as const;
 export type ChatPackId = (typeof CHAT_PACKS)[number]['id'];
 /** 포차코(산리오) 그림 팩 — 시연 모드(공모전 영상)에선 서랍·관리 화면에서 뺀다. */

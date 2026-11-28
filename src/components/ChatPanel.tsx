@@ -33,7 +33,7 @@ import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
 import ChatEffectLayer, { type ChatEffect } from '@/components/ChatEffectLayer';
 import { SAIDAMI_STICKERS, MINI_BY_WORD, TEXT_STICKER_BY_SENDER, senderSticker } from '@/lib/miniEmoticons';
-import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, URI_STICKERS, SAI_STICKERS } from '@/lib/stickerPacks';
+import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, URI_STICKERS, SAI_STICKERS, WINTER_STICKERS } from '@/lib/stickerPacks';
 import ZoomableImage from '@/components/ZoomableImage';
 
 // 메시지 효과 키워드 → 이모지
@@ -382,6 +382,7 @@ const INTENTS: Intent[] = [
   { id: 'goodjob',  pop: 3, aliases: ['수고했어', '수고했다', '수고많았어', '고생했어', '고생많았어', '오늘도고생', '수고', '애썼어'], get: () => [sugUri('수고했어'), sugMini('잘했어')] },
   { id: 'reconcile', aliases: ['화해', '화해하자', '화해해', '풀자', '풀었어', '사과할게', '사과'], get: () => [sugUri('화해'), sugKkul('미안해')] },
   { id: 'dust',     pop: 2, aliases: ['미세먼지', '먼지', '초미세먼지', '공기', '공기안좋아', '마스크', '황사', '먼지저리가'], get: () => [sugUri('먼지 저리가')] },
+  { id: 'sun',      pop: 1, aliases: ['해', '태양', '햇님', '해님', '햇살', '해떴다', '굿', '굿굿'], get: () => [sugUri('꼼모닝')] },   // 꿀됑·꼼이·아침 해(우댕 「굿·태양·해만 쳐도」 2026-11-29)
   { id: 'date',     pop: 2, aliases: ['데이트', '데이트하자', '데이트가자', '놀러가자', '만나자', '카페', '카페가자', '주말에만나'], get: () => [sugUri('데이트')] },
 ];
 // 자음 한 글자 단축키 — 둘이 자주 쓰는 순(우댕이 보낸 메시지 2,049개 집계)으로 앞의 몇 개만.
@@ -439,8 +440,12 @@ function computeSuggestions(
       for (const a of aliases) { const t = matchTier(token, tokenJamo, a); if (t > best) best = t; if (best === 100) break; }
       return { it, best };
     });
-    const exact = tiers.some((x) => x.best === 100);
+    // 스티커 이름 자체로도 찾는다 — INTENTS 에 손으로 안 넣은 새 그림(헹가래·토닥토닥·겨울 팩…)도 이름을 치면 뜬다
+    //   (우댕 「헹가래 같은 거 검색 안 되던데, 새로 만든 이모티콘 색인 안 했어?」 2026-11-29). 뜻 묶음보다 조금 낮게.
+    const named = allDrawerItems().map((x) => ({ x, t: matchTier(token, tokenJamo, x.alias) })).filter((n) => n.t > 0);
+    const exact = tiers.some((x) => x.best === 100) || named.some((n) => n.t === 100);
     for (const { it, best } of tiers) if (best && (!exact || best === 100)) add(it.get(), best + (it.pop ?? 0));
+    for (const { x, t } of named) if (!exact || t === 100) add([{ key: x.key, image: x.image, thumb: x.thumb, mode: x.mode }], t - 2);
   }
   // 문맥 보조 — 문장 전체 정규식은 낮은 점수만(지금 치는 단어가 우선). 지금 절 30, 앞 절 12.
   const normClause = normalizeInput(clause.trim());
@@ -471,7 +476,7 @@ const STICKER_RE = new RegExp(`\\((${STICKER_ALT})\\)`, 'g');
 // 이모티콘 서랍 탭 — 사이챗과 동일 구조(썸네일 + 이름). id/데이터는 꼼모닝 것.
 // 카톡식 탭 — 최근·자주(🕒) + 세트별 탭. 아이콘은 '실제 스티커 대표 그림'(썸네일)이라
 //   어떤 세트인지 한눈에 보인다(윈도우 이모지 X). 포차코는 한 탭에 몰지 않고 기본/우댕/꼼이/커플로 분리.
-type StickerMode = 'recent' | 'gif' | 'kkul' | 'kkulgif' | 'kkulg' | 'office' | 'uri' | 'maltipoo' | 'basic' | 'dang' | 'kkom' | 'couple' | 'mini';
+type StickerMode = 'recent' | 'gif' | 'kkul' | 'kkulgif' | 'kkulg' | 'office' | 'uri' | 'winter' | 'maltipoo' | 'basic' | 'dang' | 'kkom' | 'couple' | 'mini';
 //   팩 목록은 lib/emoPrefs.ts CHAT_PACKS(이모티콘 관리 화면과 같이 쓴다). 「최근·자주」만 여기서 맨 앞에.
 const STICKER_TABS: { id: StickerMode; name: string; thumb?: string; icon?: string }[] = [
   { id: 'recent',   name: '최근·자주', icon: '🕒' },
@@ -504,6 +509,7 @@ function allDrawerItems() {
   KKUL_ANIM.forEach((s) => put('kkulgif', s.word, s.image, drawerThumb(s.image)));
   KKUL_GLASSES_STICKERS.forEach((s) => put('kkulg', s.word, s.image, s.image));
   URI_STICKERS.forEach((s) => put('uri', s.word, s.image, s.image));
+  WINTER_STICKERS.forEach((s) => put('winter', s.word, s.image, s.image));
   return (ALL_DRAWER_ITEMS = out);
 }
 // ── 짝 답장 — 받은 이모티콘과 같은 뜻의 '내 캐릭터' 이모티콘으로 답한다(카톡 '이모티콘 따라하기' + 우리 둘 짝 캐릭터).
@@ -1594,6 +1600,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       case 'kkul': return [{ items: KKUL_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
       case 'kkulgif': return [{ items: KKUL_ANIM.map((s) => ({ key: s.word, image: s.image, thumb: drawerThumb(s.image) })) }];
       case 'kkulg': return [{ items: KKUL_GLASSES_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
+      case 'winter': return [{ items: WINTER_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
       case 'uri': return [{ items: URI_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
       case 'maltipoo': return [{ items: SAI_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
       case 'office': return [{ items: KKOM_OFFICE_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];

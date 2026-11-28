@@ -188,6 +188,31 @@ export const URI_STICKERS: { word: string; image: string }[] = [
   { word: '헹가래!',    image: '/emo/uri/19-cheer2.webp' },    // 거꾸로 꿀됑이 꼼이를 번쩍(우댕 「꿀됑이 꼼이 헹가래하는 것도」→「ok」 2026-11-28, 원본 kkom-upgrade/art/batch2)
 ];
 
+// 겨울 탭 — 크리스마스 8 + 겨울 일상 8 + 연말 인사 4(꿀됑·꼼이). 우댕 「크리스마스 그림 다 OK」「겨울·연말도 다 OK, 꼼톡에 넣어줘」 2026-11-29.
+//   원본 kkom-upgrade/art/{xmas8,winter8,ye8}, 만드는 스크립트 art/winter-pack.py. ⚠️ 파일 이름 = 편지 이모티콘 id 라 바꾸지 말 것.
+export const WINTER_STICKERS: { word: string; image: string }[] = [
+  { word: '메리크리스마스', image: '/emo/winter/w01-merry.webp' },
+  { word: '산타 왔다', image: '/emo/winter/w02-santa.webp' },
+  { word: '루돌프', image: '/emo/winter/w03-rudolph.webp' },
+  { word: '선물이야', image: '/emo/winter/w04-gift.webp' },
+  { word: '눈사람', image: '/emo/winter/w05-snowman.webp' },
+  { word: '눈싸움!', image: '/emo/winter/w06-snowball.webp' },
+  { word: '따뜻해', image: '/emo/winter/w07-cocoa.webp' },
+  { word: '징글벨', image: '/emo/winter/w08-carol.webp' },
+  { word: '추워', image: '/emo/winter/w09-cold.webp' },
+  { word: '붕어빵', image: '/emo/winter/w10-bungeo.webp' },
+  { word: '반띵', image: '/emo/winter/w11-goguma.webp' },
+  { word: '핫팩 줄게', image: '/emo/winter/w12-hotpack.webp' },
+  { word: '첫눈!', image: '/emo/winter/w13-firstsnow.webp' },
+  { word: '손잡자', image: '/emo/winter/w14-mittens.webp' },
+  { word: '빵빵', image: '/emo/winter/w15-padding.webp' },
+  { word: '이불 밖 위험', image: '/emo/winter/w16-blanket.webp' },
+  { word: '올해도 고마워', image: '/emo/winter/w17-thanks.webp' },
+  { word: '내년에도 함께', image: '/emo/winter/w18-nextyear.webp' },
+  { word: '해피뉴이어', image: '/emo/winter/w19-fireworks.webp' },
+  { word: '송년회', image: '/emo/winter/w20-party.webp' },
+];
+
 // 사이 탭 — 사이담 말티푸 '사이' 팩(하루에 제일 많이 하는 말). 글자가 그림 안에 들어있음.
 // 순서는 사이담 EMOTICONS(setId=SAI) 정의 순서 그대로(우댕 지시 "순서도 그대로").
 export const SAI_STICKERS: { word: string; image: string }[] = [
