@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { calendarHref } from '@/lib/calendarLink';
 import DraggableTabs from './DraggableTabs';
 import EmoticonManager from './EmoticonManager';
-import { useEmoPrefs, withOrder, withoutHidden, CHAT_PACKS, OWN_PACKS, defaultPacks, POCHACCO_PACKS } from '@/lib/emoPrefs';
+import { useEmoPrefs, withOrder, withoutHidden, CHAT_PACKS, OWN_PACKS, defaultPacks, POCHACCO_PACKS, type PackTab } from '@/lib/emoPrefs';
+import PackTabFace from '@/components/PackTabFace';
 import { isDemo } from '@/lib/demo';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -966,7 +967,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   };
   // 내 캐릭터 탭 먼저 — 우댕은 꿀됑·꿀됑 움짤·우댕, 꼼이는 움짤·꼼이·미니(OWN_MODES). 「최근·자주」는 늘 맨 앞, 나머지는 원래 순서.
   //   그 위에 내가 끌어 옮긴 순서(withOrder)를 입히고, 숨긴 팩을 뺀다. 「최근·자주」는 맨 앞 고정(끌 수 없음).
-  const packTabs = useMemo(() => defaultPacks(me) as { id: StickerMode; name: string; thumb: string }[], [me]);
+  const packTabs = useMemo(() => defaultPacks(me) as (PackTab & { id: StickerMode })[], [me]);
   const dragTabs = useMemo(() => withoutHidden(withOrder(packTabs, pickPrefs), pickPrefs), [packTabs, pickPrefs]);
   const stickerTabs = useMemo(() => [STICKER_TABS[0], ...dragTabs], [dragTabs]);
   // ★·자주·최근 — 기록은 그대로 두고 숨긴 팩만 화면에서 뺀다(다시 표시하면 돌아온다).
@@ -2669,16 +2670,15 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                           pressedOf={(st) => st.id === stickerMode && !emoManage}
                           onPick={(st) => { setEmoManage(false); setStickerMode(st.id); }}
                           onReorder={(ids) => { void emo.setOrder(ids).then((ok) => { if (!ok) flashToast('순서를 저장하지 못했어요'); }); }}
-                          renderTab={(st, { dragging }) => {
-                            const on = st.id === stickerMode && !emoManage;
-                            return (
-                              <span className={`grid h-11 w-11 place-items-center rounded-xl transition-colors ${on || dragging ? '' : 'active:bg-black/5'}`}
-                                style={on || dragging ? { background: 'var(--ct-tab-active)' } : undefined}>
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={st.thumb} alt="" draggable={false} className="pointer-events-none h-7 w-7 object-contain" />
-                              </span>
-                            );
-                          }}
+                          renderTab={(st, { dragging }) => (
+                            <PackTabFace
+                              src={st.face}
+                              fallback={st.thumb}
+                              badge={st.badge}
+                              on={st.id === stickerMode && !emoManage}
+                              dragging={dragging}
+                            />
+                          )}
                         />
                       </div>
                       <button type="button" onClick={() => setEmoManage((v) => !v)} aria-pressed={emoManage}
@@ -2690,7 +2690,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                     {emoManage ? (
                       // 이모티콘 관리 — 팩마다 「서랍에 표시」, 「입력할 때 이모티콘 추천」, 「탭 순서 처음대로」(lib/emoPrefs.ts)
                       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-0.5">
-                        <EmoticonManager compact sets={packTabs.filter((t) => !(demoChat && POCHACCO_PACKS.includes(t.id))).map((t) => ({ id: t.id, title: t.name, thumbnailUrl: t.thumb }))}
+                        <EmoticonManager compact sets={packTabs.filter((t) => !(demoChat && POCHACCO_PACKS.includes(t.id))).map((t) => ({ id: t.id, title: t.name, thumbnailUrl: t.face ?? t.thumb }))}
                           prefs={emo.prefs} onShown={emo.setShown} onSuggestions={emo.setSuggestions} onResetOrder={emo.resetOrder} onReorder={emo.setOrder} />
                       </div>
                     ) : dragTabs.length === 0 ? (

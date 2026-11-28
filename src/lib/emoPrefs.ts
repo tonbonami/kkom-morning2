@@ -40,19 +40,21 @@ const PERSON_KEY: Record<string, string> = { '우댕': 'udaeng', '꼼이': 'kkom
  * 꼼톡 서랍의 팩 탭(「최근·자주」 빼고) — 관리 화면 목록이자 서랍 탭의 기본. 꼼톡(ChatPanel)도 이걸 쓴다.
  * 순서 = 원래 탭 순서(꿀됑·꿀됑 움짤·우리가 끝인 건 우댕 지시). 실제 기본 순서는 defaultPacks(me) — 내 캐릭터 팩이 앞.
  */
+// face = 탭 전용 얼굴 아이콘(글자 없이 얼굴만 잘라 둠, public/emo/tabs — 우댕 「탭 너무 작아서 뭐가 뭔지 모르겠다」
+//   → GPT 회의(2026-11-29): 탭 크기 그대로, 통째 스티커 28px 대신 얼굴 36px + 움짤 ▶·미니 ✦ 배지). thumb 는 관리 화면·예전 자리용.
 export const CHAT_PACKS = [
-  { id: 'gif',      name: '움짤',      thumb: '/emo/sai-anim/love-still.png' },
-  { id: 'maltipoo', name: '말티푸',    thumb: '/emo/sai/kkk.webp' },
-  { id: 'office',   name: '직장인 꼼이', thumb: '/emo/kkom/office/k04-salryeojwo.webp' }, // 찍찍이 출근길 꼼이 16종(2026-11-26 전면 교체)
-  { id: 'basic',    name: '기분',      thumb: '/emo/kkuldaeng/mood/happy.png' }, // 기분 얼굴 12 — 우댕=꿀됑·꼼이=꼼이(2026-11-28 포차코에서 교체, 썸네일은 defaultPacks 가 사람별로)
-  { id: 'dang',     name: '우댕',      thumb: '/pochacco_dang/cutekkomi.png' },
-  { id: 'kkom',     name: '꼼이',      thumb: '/pochacco_kkom/kkomiyap.png' },
-  { id: 'couple',   name: '커플',      thumb: '/pochacco_couple/love.png' },
-  { id: 'mini',     name: '미니',      thumb: '/emo/saidami/love.webp' },
-  { id: 'kkul',     name: '꿀됑',      thumb: '/emo/kkuldaeng/01-ggomsyun.webp' },   // 우댕 지시: 탭 맨 끝
-  { id: 'kkulgif',  name: '꿀됑 움짤', thumb: '/emo/sai-anim/kkul-euak-still.png' },  // 우댕 지시: 움짤은 탭 따로
-  { id: 'kkulg',    name: '안경 꿀됑', thumb: '/emo/kkuldaeng/glasses/g01-algesseo.webp' }, // 안경 쓴 지적인 꿀됑 12종(2026-11-25)
-  { id: 'uri',      name: '우리',      thumb: '/emo/uri/03-love.webp' },               // 꿀됑+꼼이 커플 16종 — 맨 끝(2026-10-27)
+  { id: 'gif',      name: '움짤',      thumb: '/emo/sai-anim/love-still.png', face: '/emo/tabs/gif.webp', badge: 'play' as const },
+  { id: 'maltipoo', name: '말티푸',    thumb: '/emo/sai/kkk.webp', face: '/emo/tabs/maltipoo.webp' },
+  { id: 'office',   name: '직장인 꼼이', thumb: '/emo/kkom/office/k04-salryeojwo.webp', face: '/emo/tabs/office.webp' }, // 찍찍이 출근길 꼼이 16종(2026-11-26 전면 교체)
+  { id: 'basic',    name: '기분',      thumb: '/emo/kkuldaeng/mood/happy.png', face: '/emo/tabs/basic-u.webp' }, // 기분 얼굴 12 — 우댕=꿀됑·꼼이=꼼이(2026-11-28 포차코에서 교체, 썸네일은 defaultPacks 가 사람별로)
+  { id: 'dang',     name: '우댕',      thumb: '/pochacco_dang/cutekkomi.png', face: '/emo/tabs/dang.webp' },
+  { id: 'kkom',     name: '꼼이',      thumb: '/pochacco_kkom/kkomiyap.png', face: '/emo/tabs/kkom.webp' },
+  { id: 'couple',   name: '커플',      thumb: '/pochacco_couple/love.png', face: '/emo/tabs/couple.webp' },
+  { id: 'mini',     name: '미니',      thumb: '/emo/saidami/love.webp', face: '/emo/tabs/mini.webp', badge: 'sparkle' as const },
+  { id: 'kkul',     name: '꿀됑',      thumb: '/emo/kkuldaeng/01-ggomsyun.webp', face: '/emo/tabs/kkul.webp' },   // 우댕 지시: 탭 맨 끝
+  { id: 'kkulgif',  name: '꿀됑 움짤', thumb: '/emo/sai-anim/kkul-euak-still.png', face: '/emo/tabs/kkulgif.webp', badge: 'play' as const },  // 우댕 지시: 움짤은 탭 따로
+  { id: 'kkulg',    name: '안경 꿀됑', thumb: '/emo/kkuldaeng/glasses/g01-algesseo.webp', face: '/emo/tabs/kkulg.webp' }, // 안경 쓴 지적인 꿀됑 12종(2026-11-25)
+  { id: 'uri',      name: '우리',      thumb: '/emo/uri/03-love.webp', face: '/emo/tabs/uri.webp' },               // 꿀됑+꼼이 커플 16종 — 맨 끝(2026-10-27)
 ] as const;
 export type ChatPackId = (typeof CHAT_PACKS)[number]['id'];
 /** 포차코(산리오) 그림 팩 — 시연 모드(공모전 영상)에선 서랍·관리 화면에서 뺀다. */
@@ -60,11 +62,12 @@ export const POCHACCO_PACKS: string[] = ['dang', 'kkom', 'couple'];
 /** 내 캐릭터 팩 — 우댕은 꿀됑·꿀됑 움짤·우댕 포차코, 꼼이는 꼼이 움짤·꼼이 포차코·미니. 탭 앞자리 + 추천 가산점. */
 export const OWN_PACKS: Record<string, ChatPackId[]> = { '우댕': ['kkul', 'kkulgif', 'kkulg', 'dang'], '꼼이': ['gif', 'office', 'kkom', 'mini'] };
 /** 기본 탭 순서 — 내 캐릭터 팩 먼저, 나머지는 원래 순서. 사용자 순서(withOrder)는 이 위에 입힌다. */
-export function defaultPacks(me: string): { id: ChatPackId; name: string; thumb: string }[] {
+export type PackTab = { id: ChatPackId; name: string; thumb: string; face?: string; badge?: 'play' | 'sparkle' };
+export function defaultPacks(me: string): PackTab[] {
   const own = OWN_PACKS[me] ?? [];
   const rank = (id: ChatPackId) => (own.includes(id) ? own.indexOf(id) : 100 + CHAT_PACKS.findIndex((t) => t.id === id));
   return [...CHAT_PACKS].sort((a, b) => rank(a.id) - rank(b.id))
-    .map((t) => (t.id === 'basic' && me !== '우댕' ? { ...t, thumb: '/emo/saidami/happy.webp' } : t));
+    .map((t): PackTab => (t.id === 'basic' && me !== '우댕' ? { ...t, thumb: '/emo/saidami/happy.webp', face: '/emo/tabs/basic-k.webp' } : t));
 }
 
 function parse(raw: unknown): EmoPrefs {
