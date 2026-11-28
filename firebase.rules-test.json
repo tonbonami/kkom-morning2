@@ -1,0 +1,29 @@
+{
+  "firestore": {
+    "rules": "firestore.rules.locked"
+  },
+  "storage": {
+    "rules": "storage.rules.locked"
+  },
+  "database": {
+    "rules": "database.rules.locked.json"
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8088
+    },
+    "database": {
+      "host": "127.0.0.1",
+      "port": 9008
+    },
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 9198
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

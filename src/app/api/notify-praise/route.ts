@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { doc, getDoc, deleteDoc } from 'firebase/firestore';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
@@ -37,6 +38,7 @@ type PraiseNotifyBody = {
 };
 
 export async function POST(req: NextRequest) {
+  await ensureServerFirebaseAuth();
   let body: PraiseNotifyBody;
   try {
     body = await req.json();

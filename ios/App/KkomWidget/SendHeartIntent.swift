@@ -75,6 +75,7 @@ enum KkomHeart {
         var req = URLRequest(url: url); req.httpMethod = "PATCH"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        req = await KkomAuth.authorized(req)
         if let (_, resp) = try? await URLSession.shared.data(for: req),
            let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) { return true }
         return false

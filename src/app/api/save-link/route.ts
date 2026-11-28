@@ -3,6 +3,7 @@
 //   확장을 얇게 유지하려고 무거운 일(메타·저장)은 전부 서버가 한다. from은 앱그룹 pushUser 매핑.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { normalizePreview, hostOf, type LinkPreview } from '@/lib/linkPreview';
 
@@ -21,6 +22,7 @@ function youTubeId(url: string): string | null {
 }
 
 export async function POST(req: NextRequest) {
+  await ensureServerFirebaseAuth();
   let body: { url?: string; from?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
 

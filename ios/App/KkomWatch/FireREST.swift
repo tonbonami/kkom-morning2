@@ -31,7 +31,9 @@ enum Fire {
     static func fetchPresence(of name: String) async -> PresenceResult? {
         guard let url = URL(string: "\(base)/presence/\(enc(name))?key=\(apiKey)") else { return nil }
         do {
-            let (data, resp) = try await URLSession.shared.data(from: url)
+            var req = URLRequest(url: url)
+            req = await KkomAuth.authorized(req)
+            let (data, resp) = try await URLSession.shared.data(for: req)
             let serverNow = serverDateMs(resp) ?? Date().timeIntervalSince1970 * 1000
             guard let http = resp as? HTTPURLResponse, http.statusCode == 200,
                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -135,6 +137,7 @@ enum Fire {
         req.httpMethod = "PATCH"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        req = await KkomAuth.authorized(req)
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return isOK(resp)
     }
@@ -142,7 +145,9 @@ enum Fire {
     // 내가 받는 하트의 nonce+emoji 조회 (변화 감지는 호출처에서).
     static func fetchHeartNonce(for me: String) async -> (from: String, nonce: String, emoji: String)? {
         guard let url = URL(string: "\(base)/liveHearts/\(enc(me))?key=\(apiKey)") else { return nil }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
+        var req = URLRequest(url: url)
+        req = await KkomAuth.authorized(req)
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let fields = obj["fields"] as? [String: Any],
               let nonce = (fields["nonce"] as? [String: Any])?["stringValue"] as? String else { return nil }
@@ -155,7 +160,9 @@ enum Fire {
     // 하트(liveHearts)와 같은 nonce 방식. 범프는 messages에 안 남아 이게 없으면 워치에 안 뜬다.
     static func fetchBumpNonce(for me: String) async -> (from: String, nonce: String, kind: String)? {
         guard let url = URL(string: "\(base)/liveBumps/\(enc(me))?key=\(apiKey)") else { return nil }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
+        var req = URLRequest(url: url)
+        req = await KkomAuth.authorized(req)
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let fields = obj["fields"] as? [String: Any],
               let nonce = (fields["nonce"] as? [String: Any])?["stringValue"] as? String else { return nil }
@@ -176,6 +183,7 @@ enum Fire {
         var req = URLRequest(url: url); req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: q)
+        req = await KkomAuth.authorized(req)
         guard let (data, _) = try? await URLSession.shared.data(for: req),
               let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
         var out: [WatchMsg] = []
@@ -220,6 +228,7 @@ enum Fire {
             var req = URLRequest(url: url); req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            req = await KkomAuth.authorized(req)
             if let (_, resp) = try? await URLSession.shared.data(for: req) { recorded = isOK(resp) }
         }
         if let url = URL(string: "\(webBase)/api/message") {

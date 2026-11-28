@@ -13,6 +13,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, doc, getDoc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { sendApns } from '@/lib/apns';
 import { AIR_RANK as RANK, isAirSpike as isSpike } from '@/lib/airSpike';
@@ -42,6 +43,7 @@ function kstNow() {
 }
 
 export async function GET(req: NextRequest) {
+  await ensureServerFirebaseAuth();
   const url = new URL(req.url);
   const dry = url.searchParams.get('dry') === '1' && process.env.NODE_ENV !== 'production';
   if (!dry && !authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });

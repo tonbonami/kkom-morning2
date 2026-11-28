@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { promotePendingLetters } from '@/lib/promoteLetters';
 import {
   collection, query, where, getDocs, doc, getDoc, updateDoc, deleteDoc, deleteField,
@@ -29,6 +30,7 @@ export async function GET(req: NextRequest) {
   if (!authorized(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
+  await ensureServerFirebaseAuth();
 
   // 예약편지 봉인 해제 + 도착 알림도 이 크론에 얹음 (하루 4윈도우 커버 — Hobby 무료 유지).
   const letterPromo = await promotePendingLetters().catch(() => null);

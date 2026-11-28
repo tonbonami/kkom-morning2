@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { doc, getDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { buildEmoticonNotificationTitle, subjectName } from '@/lib/emoticons';
 
@@ -22,6 +23,7 @@ function kstHour(): number {
 }
 
 export async function POST(req: NextRequest) {
+  await ensureServerFirebaseAuth();
   let body: {
     to?: string;
     from?: string;

@@ -6,6 +6,7 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import webpush from 'web-push';
 import { sendApns, sendApnsWatch, keyForName } from '@/lib/apns';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { doc, getDoc, deleteDoc, setDoc } from 'firebase/firestore';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
@@ -153,6 +154,7 @@ function pickRandom<T>(arr: T[]): T {
 }
 
 export async function POST(req: NextRequest) {
+  await ensureServerFirebaseAuth();
   let body: { from?: string; to?: string; kind?: BumpKind; item?: string; note?: string };
   try {
     body = await req.json();

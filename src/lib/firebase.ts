@@ -36,6 +36,8 @@ if (demoMode) {
 }
 
 export const db = firestore;
+// Auth도 Firestore와 반드시 같은 앱 인스턴스를 써야 한다. 서버·클라이언트 인증 도우미가 이 값만 공유한다.
+export const firebaseApp = app;
 // demo에서도 ref 생성 타입을 맞추기 위해 같은 별도 앱 인스턴스를 쓰되, 업로드/RTDB 함수는 각 경계에서 차단한다.
 export const storage = getStorage(app);
 export const rtdb = getDatabase(app);

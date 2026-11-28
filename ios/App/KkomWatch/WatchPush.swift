@@ -43,15 +43,17 @@ final class WatchPush: NSObject, UNUserNotificationCenterDelegate {
 
     // 역할이 확정될 때(첫 실행 RolePicker 이후)도 호출 — 이미 받아둔 토큰을 올바른 사용자에 기록.
     func syncToken() {
-        guard let hex = lastTokenHex, let r = role,
-              let url = URL(string: "\(RTDB)/watchTokens/\(keyForName(r)).json") else { return }
+        guard let hex = lastTokenHex, let r = role else { return }
         // ⚠️ 애플워치(arm64_32)는 Int가 32비트 → 밀리초(≈1.75조)를 Int로 넣으면 Int.max 초과로 '켜자마자 크래시'.
         //   토큰 등록은 런치 직후 실행돼서 앱이 열자마자 꺼졌다. Int64 필수(JSONSerialization도 Int64 OK).
         let body: [String: Any] = ["token": hex, "platform": "watchos", "t": Int64(Date().timeIntervalSince1970 * 1000)]
-        var req = URLRequest(url: url); req.httpMethod = "PUT"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        URLSession.shared.dataTask(with: req).resume()
+        Task {
+            guard let url = await KkomAuth.authenticatedRTDBURL("\(RTDB)/watchTokens/\(keyForName(r)).json") else { return }
+            var req = URLRequest(url: url); req.httpMethod = "PUT"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            URLSession.shared.dataTask(with: req).resume()
+        }
     }
 
     // 워치 앱 켜져 있을 때(포그라운드)도 배너+소리로 표시.

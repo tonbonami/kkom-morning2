@@ -4,6 +4,7 @@ import { calendarHref } from '@/lib/calendarLink';
 import { keyForName, sendApns } from '@/lib/apns';
 import webpush from 'web-push';
 import { db } from '@/lib/firebase';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { doc, getDoc, deleteDoc } from 'firebase/firestore';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
@@ -21,6 +22,7 @@ function withSubjectParticle(name: string): string {
 function clip(t: string, max = 50): string { const s = t.trim(); return s.length > max ? s.slice(0, max) + '...' : s; }
 
 export async function POST(req: NextRequest) {
+  await ensureServerFirebaseAuth();
   let body: { from?: string; to?: string; title?: string; owner?: string; date?: string; id?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
   const { from, to, title = '' } = body;

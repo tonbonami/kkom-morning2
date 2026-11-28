@@ -104,13 +104,19 @@ final class SyncClient: NSObject, URLSessionDataDelegate {
     }
 
     private func openStream(_ urlStr: String, kind: Kind) {
-        guard !stopped, let url = URL(string: urlStr) else { return }
-        var req = URLRequest(url: url)
-        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        let task = streamSession.dataTask(with: req)
-        let id = task.taskIdentifier
-        tasks[id] = task; kindOf[id] = kind; buffer[id] = ""
-        task.resume()
+        guard !stopped else { return }
+        Task { [weak self] in
+            guard let self = self, let url = await KkomAuth.authenticatedRTDBURL(urlStr) else { return }
+            self.q.async { [weak self] in
+                guard let self = self, !self.stopped else { return }
+                var req = URLRequest(url: url)
+                req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+                let task = self.streamSession.dataTask(with: req)
+                let id = task.taskIdentifier
+                self.tasks[id] = task; self.kindOf[id] = kind; self.buffer[id] = ""
+                task.resume()
+            }
+        }
     }
 
     // 페이지 전환: 확정/라이브/지문 스트림만 교체(book 스트림은 유지)
@@ -228,10 +234,12 @@ final class SyncClient: NSObject, URLSessionDataDelegate {
 
     private func jsonData(_ obj: Any) -> Data? { try? JSONSerialization.data(withJSONObject: obj) }
     private func write(_ method: String, _ urlStr: String, body: Data?) {
-        guard let url = URL(string: urlStr) else { return }
-        var req = URLRequest(url: url); req.httpMethod = method; req.httpBody = body
-        if body != nil { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        URLSession.shared.dataTask(with: req).resume()
+        Task {
+            guard let url = await KkomAuth.authenticatedRTDBURL(urlStr) else { return }
+            var req = URLRequest(url: url); req.httpMethod = method; req.httpBody = body
+            if body != nil { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+            URLSession.shared.dataTask(with: req).resume()
+        }
     }
 
     // ── SSE 수신 ──

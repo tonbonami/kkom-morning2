@@ -21,15 +21,16 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage
 import { isDemo, settleDemoWrite } from './demo';
 import { isLetterMood, type LetterMood } from './letterMoods';
 
-// 2인 앱: 로그인 코드 → 이름 (정체성의 단일 출처)
-export const CODE_TO_NAME: Record<string, string> = {
-  '0319': '우댕',
-  '0928': '꼼이',
-};
 export const COUPLE = ['우댕', '꼼이'] as const;
 
-export function nameFromCode(code?: string | null): string {
-  return (code && CODE_TO_NAME[code]) || '꼼이';
+// 예전 호출부 호환 이름. 코드 표는 클라이언트에 두지 않고 서버 로그인 응답이 저장한 원본 이름만 읽는다.
+export function nameFromCode(_code?: string | null): string {
+  if (typeof window === 'undefined') return '꼼이';
+  try {
+    const user = JSON.parse(localStorage.getItem('kkom-user') || '{}');
+    if (user.name === '우댕' || user.이름 === '우댕') return '우댕';
+    return '꼼이';
+  } catch { return '꼼이'; }
 }
 
 export function partnerOf(name: string): string {

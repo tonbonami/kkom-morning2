@@ -43,7 +43,7 @@ export function demoBadgeHidden(): boolean {
 export function demoUser() {
   const name = demoAs();
   return {
-    로그인코드: name === '우댕' ? '0319' : '0928',
+    로그인코드: 'demo',
     이름: name === '꼼이' ? '꼼✌️' : '우댕',
     name,
   };

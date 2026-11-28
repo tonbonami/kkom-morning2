@@ -4,10 +4,7 @@
 import crypto from 'node:crypto';
 import http2 from 'node:http2';
 import { isQuietHoursKst } from './kst';
-
-const RTDB =
-  process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
-  'https://kkom-morning-default-rtdb.asia-southeast1.firebasedatabase.app';
+import { adminRtdb } from './firebaseAdmin';
 // 개행 이스케이프 복원 + 앞뒤 잡문자(zsh % 등) 제거 — BEGIN~END PEM 블록만 추출
 const APNS_KEY = (() => {
   const raw = (process.env.APNS_KEY || '').replace(/\\n/g, '\n');
@@ -81,8 +78,7 @@ export async function sendApns(userKey: string, title: string, body: string, opt
 
   let token: string | null = null;
   try {
-    const r = await fetch(`${RTDB}/pushTokens/${userKey}.json`);
-    const j = (await r.json()) as { token?: string } | null;
+    const j = (await adminRtdb()?.ref(`pushTokens/${userKey}`).get())?.val() as { token?: string } | null | undefined;
     token = j?.token || null;
   } catch {
     return false;
@@ -113,7 +109,7 @@ export async function sendApns(userKey: string, title: string, body: string, opt
   else console.warn(`[apns] ${userKey} ❌ ${line}`);
   // 만료/무효 토큰 정리
   if (res.status === 410 || (res.status === 400 && res.body.includes('BadDeviceToken'))) {
-    try { await fetch(`${RTDB}/pushTokens/${userKey}.json`, { method: 'DELETE' }); } catch {}
+    try { await adminRtdb()?.ref(`pushTokens/${userKey}`).remove(); } catch {}
   }
   return res.status === 200;
 }
@@ -126,8 +122,7 @@ export async function sendApnsWatch(userKey: string, title: string, body: string
 
   let token: string | null = null;
   try {
-    const r = await fetch(`${RTDB}/watchTokens/${userKey}.json`, { cache: 'no-store' });
-    const j = (await r.json()) as { token?: string } | null;
+    const j = (await adminRtdb()?.ref(`watchTokens/${userKey}`).get())?.val() as { token?: string } | null | undefined;
     token = j?.token || null;
   } catch {
     return false;
@@ -147,7 +142,7 @@ export async function sendApnsWatch(userKey: string, title: string, body: string
   if (res.status === 200) console.log(`[apns:watch] ${userKey} ✅`);
   else console.warn(`[apns:watch] ${userKey} ❌ ${res.status} ${res.body.slice(0, 60)}`);
   if (res.status === 410 || (res.status === 400 && res.body.includes('BadDeviceToken'))) {
-    try { await fetch(`${RTDB}/watchTokens/${userKey}.json`, { method: 'DELETE' }); } catch {}
+    try { await adminRtdb()?.ref(`watchTokens/${userKey}`).remove(); } catch {}
   }
   return res.status === 200;
 }
@@ -163,8 +158,7 @@ export async function sendLiveActivity(
 
   let token: string | null = null;
   try {
-    const r = await fetch(`${RTDB}/liveActivityTokens/${userKey}.json`, { cache: 'no-store' });
-    const j = (await r.json()) as { token?: string } | null;
+    const j = (await adminRtdb()?.ref(`liveActivityTokens/${userKey}`).get())?.val() as { token?: string } | null | undefined;
     token = j?.token || null;
   } catch {
     return false;
@@ -190,7 +184,7 @@ export async function sendLiveActivity(
     res = await post('api.sandbox.push.apple.com', token, payload, laHeaders);
   }
   if (res.status === 410 || (res.status === 400 && res.body.includes('BadDeviceToken'))) {
-    try { await fetch(`${RTDB}/liveActivityTokens/${userKey}.json`, { method: 'DELETE' }); } catch {}
+    try { await adminRtdb()?.ref(`liveActivityTokens/${userKey}`).remove(); } catch {}
   }
   return res.status === 200;
 }
