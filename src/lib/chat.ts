@@ -3,7 +3,7 @@
 import { db, rtdb, storage } from './firebase';
 import {
   collection, addDoc, doc, setDoc, getDoc, getDocs, updateDoc, deleteField,
-  query, orderBy, limit, onSnapshot, serverTimestamp, Timestamp, where, startAfter, documentId,
+  query, orderBy, limit, onSnapshot, serverTimestamp, Timestamp, where, startAfter, documentId, getCountFromServer,
 } from 'firebase/firestore';
 import { ref as dbRef, set as dbSet, onValue, onDisconnect } from 'firebase/database';
 import { firstUrl, youTubeId } from './links';
@@ -380,16 +380,22 @@ export async function fetchMessagesBefore(before: Pick<ChatMessage, 'id' | 'crea
 export async function fetchMessagesFrom(
   from: Date | Pick<ChatMessage, 'id' | 'createdAt'>,
   n = 80,
-): Promise<{ msgs: ChatMessage[]; done: boolean }> {
+): Promise<{ msgs: ChatMessage[]; done: boolean; fromCache: boolean }> {
   const base = collection(db, 'messages');
   const q = from instanceof Date
     ? query(base, where('createdAt', '>=', Timestamp.fromDate(from)), orderBy('createdAt', 'asc'), orderBy(documentId(), 'asc'), limit(n))
     : from.createdAt
       ? query(base, orderBy('createdAt', 'asc'), orderBy(documentId(), 'asc'), startAfter(Timestamp.fromDate(from.createdAt), from.id), limit(n))
       : null;
-  if (!q) return { msgs: [], done: true };
+  if (!q) return { msgs: [], done: true, fromCache: false };
   const snap = await getDocs(q);
-  return { msgs: snap.docs.map((d) => toChatMessage(d.id, d.data())), done: snap.size < n };
+  return { msgs: snap.docs.map((d) => toChatMessage(d.id, d.data())), done: snap.size < n, fromCache: snap.metadata.fromCache };
+}
+
+/** 찾기 첫 수집의 진행률 분모. 본문은 받지 않고 Firestore의 개수 집계만 읽는다. */
+export async function fetchMessageCount(): Promise<number> {
+  const snap = await getCountFromServer(collection(db, 'messages'));
+  return snap.data().count;
 }
 
 // 최근 max개 실시간 구독 (오래된→최신 순으로 콜백).

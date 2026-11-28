@@ -18,12 +18,15 @@ const timeOf = (d: Date | null) => {
   return `${h < 12 ? '오전' : '오후'} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`;
 };
 
-export default function ChatHistorySheet({ open, onClose, me, renderText }: {
+export default function ChatHistorySheet({ open, onClose, me, renderText, initialDate, focusId }: {
   open: boolean;
   onClose: () => void;
   me: string;
   /** 본 대화창과 같은 글 그리기(미니 이모티콘·링크) */
   renderText: (text: string, from?: string, at?: Date | null) => React.ReactNode;
+  /** 찾기 결과에서 들어오면 그 날짜를 바로 열고 해당 메시지를 잠깐 표시한다. */
+  initialDate?: string;
+  focusId?: string;
 }) {
   const [date, setDate] = useState('');
   const [msgs, setMsgs] = useState<ChatMessage[] | null>(null);
@@ -31,27 +34,63 @@ export default function ChatHistorySheet({ open, onClose, me, renderText }: {
   const [doneBefore, setDoneBefore] = useState(false);
   const [doneAfter, setDoneAfter] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [flashId, setFlashId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const anchor = useRef<number | null>(null);   // 위로 이어 붙일 때 아래까지 거리(화면이 안 튀게)
+  const focused = useRef<string | null>(null);
 
   const visible = (m: ChatMessage) => !m.capsule || m.from === me || (m.createdAt != null && m.createdAt.getTime() <= Date.now());
 
-  useEffect(() => { if (!open) { setMsgs(null); setDate(''); setFailed(false); } }, [open]);
+  useEffect(() => {
+    if (!open) { setMsgs(null); setDate(''); setFailed(false); setFlashId(null); focused.current = null; }
+    else if (focusId !== focused.current) focused.current = null;
+  }, [open, focusId]);
 
   useLayoutEffect(() => {
     const el = listRef.current;
     if (el && anchor.current != null) { el.scrollTop = el.scrollHeight - anchor.current; anchor.current = null; }
-  }, [msgs]);
+    if (!open || !focusId || focused.current === focusId || !msgs?.some((m) => m.id === focusId)) return;
+    const target = document.getElementById(`history-msg-${focusId}`);
+    if (!target) return;
+    focused.current = focusId;
+    target.scrollIntoView({ block: 'center' });
+    setFlashId(focusId);
+  }, [msgs, open, focusId]);
 
-  const jump = async (d: Date) => {
+  useEffect(() => {
+    if (!flashId) return;
+    const timer = window.setTimeout(() => setFlashId(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [flashId]);
+
+  const jump = async (d: Date, targetId?: string) => {
     setDate(ymd(d)); setLoading('jump'); setFailed(false);
     try {
       const start = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-      const r = await fetchMessagesFrom(start, 80);
-      setMsgs(r.msgs.filter(visible)); setDoneAfter(r.done); setDoneBefore(false);
-      requestAnimationFrame(() => { if (listRef.current) listRef.current.scrollTop = 0; });
+      let r = await fetchMessagesFrom(start, 80);
+      let all = r.msgs;
+      let pages = 1;
+      // 왜: 같은 날 메시지가 80개보다 많아도 찾은 줄까지 실제로 읽어 와야 정확히 이동한다.
+      while (targetId && !all.some((m) => m.id === targetId) && !r.done && pages < 40) {
+        const last = [...all].reverse().find((m) => m.createdAt);
+        if (!last) break;
+        if (last.createdAt && ymd(last.createdAt) > ymd(start)) break;
+        r = await fetchMessagesFrom(last, 80);
+        all = [...all, ...r.msgs];
+        pages += 1;
+      }
+      setMsgs(all.filter(visible)); setDoneAfter(r.done); setDoneBefore(false);
+      if (!targetId) requestAnimationFrame(() => { if (listRef.current) listRef.current.scrollTop = 0; });
     } catch { setFailed(true); } finally { setLoading(''); }
   };
+
+  useEffect(() => {
+    if (!open || !initialDate || !/^\d{4}-\d\d-\d\d$/.test(initialDate)) return;
+    focused.current = null;
+    void jump(new Date(`${initialDate}T00:00:00`), focusId);
+    // initialDate/focusId가 바뀐 경우에만 새 위치로 간다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialDate, focusId]);
   const loadBefore = async () => {
     const first = msgs?.find((m) => m.createdAt);
     if (!first || loading) return;
@@ -85,7 +124,7 @@ export default function ChatHistorySheet({ open, onClose, me, renderText }: {
 
   let lastDay = '';
   return (
-    <div className="absolute inset-0 z-[67] flex flex-col" style={{ background: 'var(--ct-sheet, #FBF8F2)' }}>
+    <div className="absolute inset-0 z-[67] flex flex-col" style={{ background: 'linear-gradient(var(--ct-sheet, #FBF8F2), var(--ct-sheet, #FBF8F2)), var(--ct-solid, #FBF8F2)' }}>
       <div className="flex items-center gap-3 px-4 pb-2 border-b border-black/[0.05]" style={{ paddingTop: 'max(env(safe-area-inset-top), 2.75rem)' }}>
         <button onClick={onClose} aria-label="지난 대화 닫기" className="grid h-10 w-10 -ml-2 place-items-center rounded-full text-slate-400 active:scale-90"><X size={22} /></button>
         <div className="flex-1 font-['Dongle'] text-3xl font-bold leading-none" style={{ color: 'var(--ct-chip-text)' }}>지난 대화</div>
@@ -138,7 +177,7 @@ export default function ChatHistorySheet({ open, onClose, me, renderText }: {
               const mine = m.from === me;
               const photos = m.deleted ? [] : photosOf(m);
               return (
-                <div key={m.id}>
+                <div id={`history-msg-${m.id}`} key={m.id} className={`rounded-2xl transition-[background-color,box-shadow] duration-500 ${flashId === m.id ? 'bg-[#FB7BA8]/20 shadow-[0_0_0_4px_rgba(251,123,168,0.16)]' : ''}`}>
                   {showDay && day && (
                     <div className="flex justify-center my-4">
                       <span className="rounded-full bg-black/5 px-4 py-1.5 text-xs font-bold text-[#64748B]">{day}</span>
