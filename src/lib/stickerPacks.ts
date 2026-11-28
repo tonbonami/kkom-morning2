@@ -85,6 +85,15 @@ export const KKUL_STICKERS: { word: string; image: string }[] = [
   { word: '공기 나빠', image: '/emo/kkuldaeng/air-bad.webp' },  // 창밖 먼지 보고 놀라 공기청정기 가리킴 — 글자 없음(2026-11-29)
   { word: '귀여워', image: '/emo/kkuldaeng/cute2.webp' },   // 하트 눈, 두 볼 감싸고 꺅 — 포차코 앙 귀여워 대신(글자 없음, 2026-11-29)
   { word: '졸려', image: '/emo/kkuldaeng/sleepy.webp' },     // 잠옷·고깔모자, 베개 안고 하품 — 포차코 푸데데 대신
+  // 꿀됑 일상 8 — 글자 없이(우댕 「일상 24장이랑 새해 4장도 OK」 2026-11-29, 원본 kkom-upgrade/art/kkul8)
+  { word: '잘자', image: '/emo/kkuldaeng/d-night.webp' },
+  { word: '퇴근!', image: '/emo/kkuldaeng/d-offwork.webp' },
+  { word: '씻고 올게', image: '/emo/kkuldaeng/d-shower.webp' },
+  { word: '밥 먹었어?', image: '/emo/kkuldaeng/d-ate.webp' },
+  { word: '잠깐만', image: '/emo/kkuldaeng/d-wait.webp' },
+  { word: '힘내', image: '/emo/kkuldaeng/d-fighting.webp' },
+  { word: '어디야?', image: '/emo/kkuldaeng/d-where.webp' },
+  { word: '오케이', image: '/emo/kkuldaeng/d-okay.webp' },
 ];
 // 꿀됑 움짤 탭(우댕 지시: 따로) — sai-anim 경로에 둬서 서랍은 정지컷(-still.png), 채팅은 흔들기 없이 재생(기존 움짤 규칙 그대로).
 //   만든 법·원본은 art/kkuldaeng/{euak,…} (Codex 키프레임 → Kling → 편집 → make_anim.py).
@@ -192,9 +201,18 @@ export const URI_STICKERS: { word: string; image: string }[] = [
   { word: '보고파',     image: '/emo/uri/20-miss.webp' },     // 구름 둘 끝에서 서로 바라봄, 하트 실 — 포차코 보고파 대신(글자 없음, 2026-11-29)
   { word: '뽀뽀',       image: '/emo/uri/21-kiss.webp' },     // 꿀됑이 꼼이 볼에 쪽 — 포차코 뽀뽀 대신
   { word: '날아가자',   image: '/emo/uri/22-fly.webp' },      // 하늘 배경 꽉 찬 장면(FULL_STICKERS) — 포차코 날아가자 대신
+  // 우리 일상 8 — 글자 없이(같은 날 OK, 원본 kkom-upgrade/art/uri8)
+  { word: '산책 가자',  image: '/emo/uri/23-walk.webp' },
+  { word: '영화 보자',  image: '/emo/uri/24-movie.webp' },
+  { word: '여행 가자',  image: '/emo/uri/25-trip.webp' },
+  { word: '드라이브',   image: '/emo/uri/26-drive.webp' },
+  { word: '집콕',       image: '/emo/uri/27-home.webp' },
+  { word: '백허그',     image: '/emo/uri/28-backhug.webp' },
+  { word: '우산 같이',  image: '/emo/uri/29-umbrella.webp' },
+  { word: '짠!',        image: '/emo/uri/30-cheers.webp' },
 ];
 
-// 겨울 탭 — 크리스마스 8 + 겨울 일상 8 + 연말 인사 4(꿀됑·꼼이). 우댕 「크리스마스 그림 다 OK」「겨울·연말도 다 OK, 꼼톡에 넣어줘」 2026-11-29.
+// 겨울 탭 — 크리스마스 8 + 겨울 일상 8 + 연말 인사 4 + 새해 4(꿀됑·꼼이). 우댕 「크리스마스 그림 다 OK」「겨울·연말도 다 OK, 꼼톡에 넣어줘」 2026-11-29.
 //   원본 kkom-upgrade/art/{xmas8,winter8,ye8}, 만드는 스크립트 art/winter-pack.py. ⚠️ 파일 이름 = 편지 이모티콘 id 라 바꾸지 말 것.
 export const WINTER_STICKERS: { word: string; image: string }[] = [
   { word: '메리크리스마스', image: '/emo/winter/w01-merry.webp' },
@@ -217,6 +235,11 @@ export const WINTER_STICKERS: { word: string; image: string }[] = [
   { word: '내년에도 함께', image: '/emo/winter/w18-nextyear.webp' },
   { word: '해피뉴이어', image: '/emo/winter/w19-fireworks.webp' },
   { word: '송년회', image: '/emo/winter/w20-party.webp' },
+  // 새해 4(같은 날 OK, 원본 kkom-upgrade/art/ny8)
+  { word: '새해 복 많이', image: '/emo/winter/w21-bow.webp' },
+  { word: '떡국', image: '/emo/winter/w22-tteokguk.webp' },
+  { word: '해돋이', image: '/emo/winter/w23-sunrise.webp' },
+  { word: '복 받아', image: '/emo/winter/w24-luck.webp' },
 ];
 
 // 사이 탭 — 사이담 말티푸 '사이' 팩(하루에 제일 많이 하는 말). 글자가 그림 안에 들어있음.
@@ -258,6 +281,14 @@ export const SAI_STICKERS: { word: string; image: string }[] = [
   { word: '달려가는 중', image: '/emo/sai/run.webp' },       // 귀 날리며 달려옴, 먼지
   { word: '꾸미는 중', image: '/emo/sai/makeup.webp' },      // 손거울·볼터치, 리본
   { word: '야호!', image: '/emo/sai/yaho.webp' },            // 펄쩍, 색종이
+  // 꼼이 일상 7 — 글자 없이(같은 날 OK, 원본 kkom-upgrade/art/kkom8 — 그 안 쓰담쓰담은 어색해 다시 그린 ye8 판을 위에 씀)
+  { word: '사랑해', image: '/emo/sai/d-love.webp' },
+  { word: '고마워', image: '/emo/sai/d-thanks.webp' },
+  { word: '보고싶어', image: '/emo/sai/d-miss.webp' },
+  { word: '아파', image: '/emo/sai/d-sick.webp' },
+  { word: '오케이', image: '/emo/sai/d-ok.webp' },
+  { word: '기다릴게', image: '/emo/sai/d-wait.webp' },
+  { word: '최고야', image: '/emo/sai/d-best.webp' },
 ];
 
 // 꽉이 탭 — 사이담 오리 「꽉이」 12종 그대로(우댕 2026-11-19 「꽉이 이모티콘도 전부 우리걸로 가져다 줘」).
