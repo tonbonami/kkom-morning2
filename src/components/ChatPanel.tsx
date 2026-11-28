@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X, Send, ImagePlus, Smile, CornerDownRight, Copy, Trash2, Pencil, Mic, Play, Pause, Bookmark, BookmarkCheck, Hourglass, Download, Loader2, Palette, Check, Sparkles, Plus, Keyboard, Search, ChevronLeft, ChevronRight, History, ChevronDown } from 'lucide-react';
 import ChatHistorySheet from './ChatHistorySheet';
+import ChatSearchSheet from './ChatSearchSheet';
 import { linkKindOf, linkSubline, normalizePreview } from '@/lib/linkPreview';
 import { saveMedia, saveMediaMany, saveToastText } from '@/lib/saveMedia';
 import { firstUrl, youTubeId } from '@/lib/links';
@@ -1067,6 +1068,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const [effect, setEffect] = useState<ChatEffect | null>(null);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);   // 「지난 대화」 — 날짜로 가기(읽기 전용)
+  const [searchOpen, setSearchOpen] = useState(false);     // 「메시지 찾기」 — 이 기기 안의 글자 자료만 찾는다
+  const [historyTarget, setHistoryTarget] = useState<{ date: string; id: string } | null>(null);
   const [memoryTab, setMemoryTab] = useState<'star' | 'photo' | 'link'>('star');
   // "이거봐봐" — 저장한 링크들. 링크 보내면 저장할지 묻는 프롬프트.
   const [links, setLinks] = useState<ShareItemView[] | null>(null);
@@ -1332,6 +1335,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.isComposing) return;
       if (actionMsg) setActionMsg(null);
+      else if (searchOpen) setSearchOpen(false);
       else if (historyOpen) setHistoryOpen(false);
       else if (themeOpen) setThemeOpen(false);
       else if (memoryOpen) setMemoryOpen(false);
@@ -1341,7 +1345,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, actionMsg, historyOpen, themeOpen, memoryOpen, stickerOpen, attachOpen]);
+  }, [open, actionMsg, searchOpen, historyOpen, themeOpen, memoryOpen, stickerOpen, attachOpen]);
 
   // 지난 대화 받아 오기 — 위쪽 끝에 닿기 **전에**(600px 남았을 때) 미리. 화면은 아래까지 거리를 지켜 그대로 둔다.
   const loadOlder = () => {
@@ -1981,7 +1985,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           transition={{ type: 'spring', stiffness: 380, damping: 40 }}
           // 넓은 화면(768px↑)에선 끌어서 닫기를 끈다 — 손가락 기기가 아니고, 드래그 제한값이 닫힘 애니메이션과 부딪혀
           //   채팅이 화면 밖에 남고 어두운 배경도 안 걷혔다(Aside 3부 'B1 걸려 남음'의 실체).
-          drag={(isWide || memoryOpen || viewerImage || photoAsk || actionMsg || capsuleOpen || stickerOpen) ? false : 'x'}
+          drag={(isWide || memoryOpen || searchOpen || historyOpen || viewerImage || photoAsk || actionMsg || capsuleOpen || stickerOpen) ? false : 'x'}
           dragDirectionLock
           dragConstraints={{ left: 0, right: 0 }}
           dragElastic={{ left: 0, right: 0.9 }}
@@ -2023,8 +2027,11 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               <button onClick={() => { setMemoryOpen(false); setThemeOpen(true); }} aria-label="챗 테마" title="챗 테마" className="p-1.5 text-[#FB7BA8] hover:opacity-80">
                 <Palette size={20} />
               </button>
-              <button onClick={() => { setThemeOpen(false); setMemoryOpen(false); setHistoryOpen(true); }} aria-label="지난 대화 보기" title="지난 대화 — 날짜로 가기" className="p-1.5 text-[#FB7BA8] hover:opacity-80">
+              <button onClick={() => { setThemeOpen(false); setMemoryOpen(false); setSearchOpen(false); setHistoryTarget(null); setHistoryOpen(true); }} aria-label="지난 대화 보기" title="지난 대화 — 날짜로 가기" className="p-1.5 text-[#FB7BA8] hover:opacity-80">
                 <History size={20} />
+              </button>
+              <button onClick={() => { setThemeOpen(false); setMemoryOpen(false); setHistoryOpen(false); setHistoryTarget(null); setSearchOpen(true); }} aria-label="메시지 찾기" title="메시지 찾기" className="p-1.5 text-[#FB7BA8] hover:opacity-80">
+                <Search size={20} />
               </button>
               <button onClick={openMemory} aria-label="추억 보관함" title="추억 보관함" className="p-1.5 text-[#FB7BA8] hover:opacity-80">
                 <Bookmark size={20} />
@@ -2098,7 +2105,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               </div>
             ) : withDays.length > 0 && (
               <div className="flex justify-center py-1">
-                <button onClick={() => setHistoryOpen(true)} className="text-[11px] font-bold text-slate-400 px-3 py-1">대화의 처음이에요</button>
+                <button onClick={() => { setHistoryTarget(null); setHistoryOpen(true); }} className="text-[11px] font-bold text-slate-400 px-3 py-1">대화의 처음이에요</button>
               </div>
             )}
             {withDays.length === 0 && (
@@ -2838,8 +2845,13 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
 
           {/* (액션 시트 → 사이담식 인라인 줄로 교체됨: 말풍선 아래에 렌더) */}
 
-          {/* 지난 대화 — 날짜로 가기 */}
-          <ChatHistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} me={me} renderText={renderRich} />
+          {/* 메시지 찾기·링크 — 폰 안의 글자 찾기 자료만 쓴다. */}
+          <ChatSearchSheet open={searchOpen} onClose={() => setSearchOpen(false)} me={me}
+            onOpenHistory={(target) => { setSearchOpen(false); setHistoryTarget(target); setHistoryOpen(true); }} />
+
+          {/* 지난 대화 — 날짜로 가기. 찾기에서 오면 해당 줄까지 이동한다. */}
+          <ChatHistorySheet open={historyOpen} onClose={() => { setHistoryOpen(false); setHistoryTarget(null); }} me={me} renderText={renderRich}
+            initialDate={historyTarget?.date} focusId={historyTarget?.id} />
 
           {/* 추억 보관함 */}
           <AnimatePresence>
