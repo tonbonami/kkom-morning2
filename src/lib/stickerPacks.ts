@@ -83,6 +83,8 @@ export const KKUL_STICKERS: { word: string; image: string }[] = [
   { word: '귀엽꼬미', image: '/emo/kkuldaeng/22-gwiyeopkkomi.webp' }, // 두 발로 서서 배 톡톡 + 반짝 — 포차코 「귀엽꼬미」(83번 씀) 대신(우댕 A안 OK 2026-11-28, 원본 kkom-upgrade/art/gwiyeop)
   { word: '치카치카', image: '/emo/kkuldaeng/23-chicca.webp' },  // 두 발로 서서 양치, 컵·거품 — 포차코 치카치카 대신(원본 kkom-upgrade/art/batch1, 우댕 「다 OK」 2026-11-28)
   { word: '공기 나빠', image: '/emo/kkuldaeng/air-bad.webp' },  // 창밖 먼지 보고 놀라 공기청정기 가리킴 — 글자 없음(2026-11-29)
+  { word: '귀여워', image: '/emo/kkuldaeng/cute2.webp' },   // 하트 눈, 두 볼 감싸고 꺅 — 포차코 앙 귀여워 대신(글자 없음, 2026-11-29)
+  { word: '졸려', image: '/emo/kkuldaeng/sleepy.webp' },     // 잠옷·고깔모자, 베개 안고 하품 — 포차코 푸데데 대신
 ];
 // 꿀됑 움짤 탭(우댕 지시: 따로) — sai-anim 경로에 둬서 서랍은 정지컷(-still.png), 채팅은 흔들기 없이 재생(기존 움짤 규칙 그대로).
 //   만든 법·원본은 art/kkuldaeng/{euak,…} (Codex 키프레임 → Kling → 편집 → make_anim.py).
@@ -187,6 +189,9 @@ export const URI_STICKERS: { word: string; image: string }[] = [
   { word: '토닥토닥',   image: '/emo/uri/17-pat.webp' },       // 담요 위 꿀됑이 꼼이 머리 쓰담 — 포차코 토닥토닥 대신(원본 kkom-upgrade/art/batch1, 우댕 「다 OK」 2026-11-28)
   { word: '헹가래',     image: '/emo/uri/18-cheer.webp' },     // 꼼이가 꿀됑을 위로 번쩍, 색종이 — 포차코 헹가래 대신
   { word: '헹가래!',    image: '/emo/uri/19-cheer2.webp' },    // 거꾸로 꿀됑이 꼼이를 번쩍(우댕 「꿀됑이 꼼이 헹가래하는 것도」→「ok」 2026-11-28, 원본 kkom-upgrade/art/batch2)
+  { word: '보고파',     image: '/emo/uri/20-miss.webp' },     // 구름 둘 끝에서 서로 바라봄, 하트 실 — 포차코 보고파 대신(글자 없음, 2026-11-29)
+  { word: '뽀뽀',       image: '/emo/uri/21-kiss.webp' },     // 꿀됑이 꼼이 볼에 쪽 — 포차코 뽀뽀 대신
+  { word: '날아가자',   image: '/emo/uri/22-fly.webp' },      // 하늘 배경 꽉 찬 장면(FULL_STICKERS) — 포차코 날아가자 대신
 ];
 
 // 겨울 탭 — 크리스마스 8 + 겨울 일상 8 + 연말 인사 4(꿀됑·꼼이). 우댕 「크리스마스 그림 다 OK」「겨울·연말도 다 OK, 꼼톡에 넣어줘」 2026-11-29.
@@ -249,6 +254,10 @@ export const SAI_STICKERS: { word: string; image: string }[] = [
   { word: '마스크 챙겨', image: '/emo/sai/air-mask.webp' },   // 마스크 쓰고 엄지, 울상 먼지들 도망
   { word: '공기 좋아', image: '/emo/sai/air-clear.webp' },    // 파란 하늘 아래 크게 숨 들이쉬기
   { word: '쓰담쓰담', image: '/emo/sai/pat.webp' },           // 머리 내밀며 쓰다듬어 달라고
+  // 포차코 대신 — 글자 없이(우댕 「포차코 대신 8장도 OK, 꼼톡에 넣어줘」 2026-11-29, 원본 kkom-upgrade/art/chat8)
+  { word: '달려가는 중', image: '/emo/sai/run.webp' },       // 귀 날리며 달려옴, 먼지
+  { word: '꾸미는 중', image: '/emo/sai/makeup.webp' },      // 손거울·볼터치, 리본
+  { word: '야호!', image: '/emo/sai/yaho.webp' },            // 펄쩍, 색종이
 ];
 
 // 꽉이 탭 — 사이담 오리 「꽉이」 12종 그대로(우댕 2026-11-19 「꽉이 이모티콘도 전부 우리걸로 가져다 줘」).

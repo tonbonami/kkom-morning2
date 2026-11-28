@@ -31,7 +31,7 @@ const MAX = 60;
 
 /** 편지 큰 이모티콘 팩 id → 꼼톡 서랍 팩 id. 여기 없는 편지 팩(사랑 빠샤)은 꼼톡에 없어서 관리 대상이 아니다(늘 보임). */
 export const LETTER_SET_TO_PACK: Record<string, string> = {
-  kkom_anim: 'gif', kkom_sai: 'maltipoo', kkom_office: 'office', kkul: 'kkul', kkul_anim: 'kkulgif', kkul_glasses: 'kkulg', uri: 'uri', winter: 'winter', pochacco_dang: 'dang', pochacco_kkom: 'kkom',
+  kkom_anim: 'gif', kkom_sai: 'maltipoo', kkom_office: 'office', kkul: 'kkul', kkul_anim: 'kkulgif', kkul_glasses: 'kkulg', uri: 'uri', winter: 'winter', pochacco: 'pochacco',
 };
 
 const PERSON_KEY: Record<string, string> = { '우댕': 'udaeng', '꼼이': 'kkomi' };
@@ -47,21 +47,19 @@ export const CHAT_PACKS = [
   { id: 'maltipoo', name: '말티푸',    thumb: '/emo/sai/kkk.webp', face: '/emo/tabs/maltipoo.webp' },
   { id: 'office',   name: '직장인 꼼이', thumb: '/emo/kkom/office/k04-salryeojwo.webp', face: '/emo/tabs/office.webp' }, // 찍찍이 출근길 꼼이 16종(2026-11-26 전면 교체)
   { id: 'basic',    name: '기분',      thumb: '/emo/kkuldaeng/mood/happy.png', face: '/emo/tabs/basic-u.webp' }, // 기분 얼굴 12 — 우댕=꿀됑·꼼이=꼼이(2026-11-28 포차코에서 교체, 썸네일은 defaultPacks 가 사람별로)
-  { id: 'dang',     name: '우댕',      thumb: '/pochacco_dang/cutekkomi.png', face: '/emo/tabs/dang.webp' },
-  { id: 'kkom',     name: '꼼이',      thumb: '/pochacco_kkom/kkomiyap.png', face: '/emo/tabs/kkom.webp' },
-  { id: 'couple',   name: '커플',      thumb: '/pochacco_couple/love.png', face: '/emo/tabs/couple.webp' },
   { id: 'mini',     name: '미니',      thumb: '/emo/saidami/love.webp', face: '/emo/tabs/mini.webp', badge: 'sparkle' as const },
   { id: 'kkul',     name: '꿀됑',      thumb: '/emo/kkuldaeng/01-ggomsyun.webp', face: '/emo/tabs/kkul.webp' },   // 우댕 지시: 탭 맨 끝
   { id: 'kkulgif',  name: '꿀됑 움짤', thumb: '/emo/sai-anim/kkul-euak-still.png', face: '/emo/tabs/kkulgif.webp', badge: 'play' as const },  // 우댕 지시: 움짤은 탭 따로
   { id: 'kkulg',    name: '안경 꿀됑', thumb: '/emo/kkuldaeng/glasses/g01-algesseo.webp', face: '/emo/tabs/kkulg.webp' }, // 안경 쓴 지적인 꿀됑 12종(2026-11-25)
   { id: 'uri',      name: '우리',      thumb: '/emo/uri/03-love.webp', face: '/emo/tabs/uri.webp' },               // 꿀됑+꼼이 커플 16종 — 맨 끝(2026-10-27)
   { id: 'winter',   name: '겨울',      thumb: '/emo/winter/w02-santa.webp', face: '/emo/tabs/winter.webp' },   // 크리스마스·겨울·연말 20종(2026-11-29)
+  { id: 'pochacco', name: '포차코',    thumb: '/pochacco_couple/love.png', face: '/emo/tabs/couple.webp' },   // 우댕·꼼이·커플 포차코를 한 탭에(소제목 셋) — 우댕 「없애지는 말고 한 탭에 다 모아서」 2026-11-29
 ] as const;
 export type ChatPackId = (typeof CHAT_PACKS)[number]['id'];
 /** 포차코(산리오) 그림 팩 — 시연 모드(공모전 영상)에선 서랍·관리 화면에서 뺀다. */
-export const POCHACCO_PACKS: string[] = ['dang', 'kkom', 'couple'];
+export const POCHACCO_PACKS: string[] = ['pochacco', 'dang', 'kkom', 'couple'];   // 'pochacco' = 한 탭(11/29~), 셋은 그 안 그림의 mode
 /** 내 캐릭터 팩 — 우댕은 꿀됑·꿀됑 움짤·우댕 포차코, 꼼이는 꼼이 움짤·꼼이 포차코·미니. 탭 앞자리 + 추천 가산점. */
-export const OWN_PACKS: Record<string, ChatPackId[]> = { '우댕': ['kkul', 'kkulgif', 'kkulg', 'dang'], '꼼이': ['gif', 'office', 'kkom', 'mini'] };
+export const OWN_PACKS: Record<string, ChatPackId[]> = { '우댕': ['kkul', 'kkulgif', 'kkulg'], '꼼이': ['gif', 'office', 'mini'] };
 /** 기본 탭 순서 — 내 캐릭터 팩 먼저, 나머지는 원래 순서. 사용자 순서(withOrder)는 이 위에 입힌다. */
 export type PackTab = { id: ChatPackId; name: string; thumb: string; face?: string; badge?: 'play' | 'sparkle' };
 export function defaultPacks(me: string): PackTab[] {

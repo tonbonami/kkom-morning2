@@ -241,6 +241,16 @@ for (const pack of PACKS) {
   const first = EMOTICONS.find((e) => e.id === ids[0]);
   PACK_SETS.push({ ...pack.set, emoticonIds: ids, thumbnailUrl: first?.thumbUrl ?? first?.imageUrl ?? '' });
 }
+// 포차코 우댕·꼼이 → 「포차코」 한 묶음(우댕 「없애지는 말고 한 탭에 다 모아서」 2026-11-29). id(pdang/·pkkom/)는 그대로라 옛 편지 그대로.
+{
+  const a = PACK_SETS.findIndex((x) => x.id === 'pochacco_dang');
+  const b = PACK_SETS.findIndex((x) => x.id === 'pochacco_kkom');
+  if (a >= 0 && b >= 0) {
+    const merged: EmoticonSet = { id: 'pochacco', title: '포차코', description: '우댕·꼼이 포차코', thumbnailUrl: PACK_SETS[a].thumbnailUrl,
+      emoticonIds: [...PACK_SETS[a].emoticonIds, ...PACK_SETS[b].emoticonIds] };
+    PACK_SETS.splice(Math.max(a, b), 1); PACK_SETS.splice(Math.min(a, b), 1, merged);
+  }
+}
 // 서랍에서 뺀 그림 — 옛 편지가 저장한 id 로 계속 찾게 숨김(legacy_hidden)으로만 둔다(고르는 창엔 안 뜸).
 for (const item of KKOM_OFFICE_RETIRED) {
   const id = `kkomoff/${fileKey(item.image)}`;

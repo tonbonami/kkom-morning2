@@ -23,7 +23,7 @@ export default function EmoticonSettings() {
   const [demo, setDemo] = useState(false);
   useEffect(() => setDemo(isDemo()), []);
   const sets = useMemo(
-    () => (me ? defaultPacks(me).filter((t) => !(demo && POCHACCO_PACKS.includes(t.id))).map((t) => ({ id: t.id, title: t.name, thumbnailUrl: t.thumb })) : []),
+    () => (me ? defaultPacks(me).filter((t) => !(demo && POCHACCO_PACKS.includes(t.id))).map((t) => ({ id: t.id, title: t.name, thumbnailUrl: t.face ?? t.thumb })) : []),
     [me, demo],
   );
   const { prefs, setShown, setSuggestions, setOrder, resetOrder } = useEmoPrefs(me ?? '');

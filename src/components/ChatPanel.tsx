@@ -143,7 +143,7 @@ const TEXT_STICKERS: Record<string, string> = {
   '장미': '/letter-stickers/pochacco-rose.mp4',
 };
 // 배경 있는 풀씬 스티커 — 채팅에서 꽉 차게 크게 렌더한다.
-const FULL_STICKERS = new Set(['/pochacco_couple/heli.webp']);
+const FULL_STICKERS = new Set(['/pochacco_couple/heli.webp', '/emo/uri/22-fly.webp']);
 // 스티커 소스가 동영상(mp4/webm/mov)인지 → <video>로 진짜 재생. 아니면 정지 이미지.
 const isVideoSrc = (src: string) => /\.(mp4|webm|mov)$/i.test(src);
 const posterOf = (src: string) => src.replace(/\.(mp4|webm|mov)$/i, '-poster.webp');
@@ -212,14 +212,14 @@ const SUGGEST_RULES: { re: RegExp; get: () => (Suggestion | undefined)[] }[] = [
   { re: /안녕|하이|방가|ㅎㅇ|하잉|헬로|하이염/,                  get: () => [sugAnim('안녕!')] },
   { re: /잘\s?자|굿\s?밤|굿나잇|자자|자야|잘게|취침|나이트|굿밤/, get: () => [sugAnim('잘자'), sugSai('굿밤')] },
   { re: /일어나|기상|깨워|깨어나|모닝\s?콜|늦잠|그만\s?자/,      get: () => [sugKkulAnim('일어나 붕붕'), sugKkul('좋은아침')] },
-  { re: /졸려|졸립|하품|잠\s?와|잠온|눈\s?감|나른/,             get: () => [sugAnim('졸려'), sugSai('졸려'), sugMini('졸려')] },
+  { re: /졸려|졸립|하품|잠\s?와|잠온|눈\s?감|나른/,             get: () => [sugAnim('졸려'), sugKkul('졸려'), sugSai('졸려'), sugMini('졸려')] },
   { re: /일어나기\s?싫|이불|늦잠|더\s?잘래|눕고|자고\s?싶/,      get: () => [sugAnim('일어나기 싫어')] },
 
   // ── 사랑·보고싶·설렘·스킨십 ──
   { re: /사랑|러브|❤|💕|💗|좋아해|조아해|사랑해|알러뷰/,        get: () => [sugAnim('사랑해'), sugMini('사랑해'), sugCouple('사랑해'), sugAnim('두근두근'), sugKkul('사랑해')] },
   { re: /보고\s?싶|보고파|그리워|보곺|생각나|보고시퍼/,          get: () => [sugAnim('보고싶어'), sugMini('보고파'), sugCouple('보고파'), sugKkul('보고싶어')] },
   { re: /두근|설레|떨려|콩닥|심쿵/,                            get: () => [sugAnim('두근두근')] },
-  { re: /뽀뽀|쪽쪽|쪽!|😘|💋|키스|입맞/,                       get: () => [sugAnim('뽀뽀'), sugKkulAnim('기습 뽀뽀'), sugKkul('뽀뽀'), sugCouple('뽀뽀')] },
+  { re: /뽀뽀|쪽쪽|쪽!|😘|💋|키스|입맞/,                       get: () => [sugAnim('뽀뽀'), sugKkulAnim('기습 뽀뽀'), sugKkul('뽀뽀'), sugUri('뽀뽀'), sugCouple('뽀뽀')] },
   { re: /안아(?!파|프)|포옹|꼬옥|폭\s?안|안겨|허그|안아줘|꼭\s?안/, get: () => [sugAnim('꼬옥'), sugMini('안아줘'), sugCouple('토닥토닥'), sugKkul('꼬옥'), sugKkulAnim('안아줘 꼬리하트')] },
   { re: /토닥|다독|위로|괜찮아|다\s?잘\s?될/,                   get: () => [sugCouple('토닥토닥'), sugMini('평온'), sugKkul('괜찮아?')] },
 
@@ -273,10 +273,10 @@ const SUGGEST_RULES: { re: RegExp; get: () => (Suggestion | undefined)[] }[] = [
   { re: /심심|노잼|재미없|지루|할\s?거\s?없|심심해/,            get: () => [sugSai('심심해')] },
   { re: /씻고\s?올|샤워하고|씻으러|목욕/,                       get: () => [sugAnim('씻고 올게')] },
   { re: /양치|이\s?닦|치카|칫솔/,                              get: () => [sugDang('치카치카'), sugKkom('치카치카')] },
-  { re: /꾸미는|화장|메이크업|단장|꾸안꾸/,                     get: () => [sugKkom('꾸미는 중')] },
+  { re: /꾸미는|화장|메이크업|단장|꾸안꾸/,                     get: () => [sugSai('꾸미는 중'), sugKkom('꾸미는 중')] },
   { re: /달려가|뛰어가|급하게\s?가|헐레벌떡/,                   get: () => [sugKkom('달려가는 중')] },
   { re: /인싸|파티\s?가|놀러\s?가/,                            get: () => [sugKkom('인싸강아지')] },
-  { re: /날아|훨훨|날아가|떠나자|여행\s?가|어디론가|날아오/,      get: () => [sugCouple('날아가자')] },
+  { re: /날아|훨훨|날아가|떠나자|여행\s?가|어디론가|날아오/,      get: () => [sugUri('날아가자'), sugCouple('날아가자')] },
   { re: /귀여|커여|기여|졸귀|귀엽|커엽/,                        get: () => [sugDang('귀엽꼬미'), sugDang('앙 귀여워'), sugKkul('앙귀여워')] },
   { re: /푸데데|푸데뎅|꿀잠|낮잠|쿨쿨|새근새근|곤히\s?자/,        get: () => [sugKkul('푸데데'), sugDang('푸데데'), sugKkom('푸데데')] },  // 둘만의 말 = 꿀잠
 
@@ -307,7 +307,7 @@ const INTENTS: Intent[] = [
   { id: 'morning',  pop: 3, aliases: ['좋은아침', '굿모닝', '모닝', '잘잤어', '잘잤니', '일어났어', '기상', '아침이야', '조은아침', '굿몽', 'ㄱㅁ'], get: () => [sugKkulAnim('좋은 아침'), sugKkul('좋은아침'), sugUri('꼼모닝'), sugAnim('좋은 아침'), sugSai('굿모닝'), sugCouple('굿모닝')] },
   { id: 'doki',     aliases: ['두근두근', '두근', '설레', '설렌다', '떨려', '콩닥콩닥', '심쿵', '긴장돼', 'ㄷㄱㄷㄱ'], get: () => [sugAnim('두근두근')] },
   { id: 'love',     pop: 6, aliases: ['사랑해', '사랑', '사랑해요', '사랑한다', '좋아해', '조아해', '알러뷰', '러브', '러브유', '내사랑', '사룽해', 'ㅅㄹㅎ', 'ㅅㄹ', 'love', '❤', '❤️', '💕', '💗'], get: () => [sugKkul('사랑해'), sugUri('사랑해'), sugAnim('사랑해'), sugMini('사랑해'), sugCouple('사랑해'), sugMini('하트')] },
-  { id: 'miss',     pop: 5, aliases: ['보고싶어', '보고싶다', '보고파', '그리워', '생각나', '생각나서', '보곺', '보고시퍼', '언제봐', '만나고싶어', 'ㅂㄱㅅㅇ', 'ㅂㄱㅍ'], get: () => [sugKkul('보고싶어'), sugAnim('보고싶어'), sugMini('보고파'), sugCouple('보고파')] },
+  { id: 'miss',     pop: 5, aliases: ['보고싶어', '보고싶다', '보고파', '그리워', '생각나', '생각나서', '보곺', '보고시퍼', '언제봐', '만나고싶어', 'ㅂㄱㅅㅇ', 'ㅂㄱㅍ'], get: () => [sugKkul('보고싶어'), sugUri('보고파'), sugAnim('보고싶어'), sugMini('보고파'), sugCouple('보고파')] },
   { id: 'thanks',   pop: 3, aliases: ['고마워', '고맙다', '고마웡', '고마워요', '고맙', '감사해', '감사', '땡큐', '감솨', 'ㄱㅅ', 'ㄳ', 'thanks', 'thx'], get: () => [sugKkul('고마워'), sugAnim('고마워'), sugMini('고마워')] },
   { id: 'sulk',     aliases: ['삐짐', '삐졌어', '삐질거야', '삐졌다', '서운해', '서운', '토라졌어', '시무룩', '흥칫뿡', 'ㅃㅈ'], get: () => [sugAnim('삐짐'), sugUri('삐짐'), sugMini('삐졌어'), sugAnim('흥!')] },
   { id: 'hmph',     aliases: ['흥', '흥칫', '칫', '몰라', '흥이다', '에잇'], get: () => [sugAnim('흥!'), sugAnim('삐짐')] },
@@ -336,9 +336,9 @@ const INTENTS: Intent[] = [
   { id: 'rain',     aliases: ['비온다', '비와', '비오네', '비올듯', '장마', '우중충', '빗소리', '비내려', '우산', '☔'], get: () => [sugAnim('비온다')] },
   { id: 'cheer',    pop: 2, aliases: ['힘내', '힘내자', '화이팅', '파이팅', '아자', '아자아자', '응원', '응원할게', '잘할수있어', '기운내', '힘들어', '지쳤어', '고생했어', '고생해', 'ㅎㄴ'], get: () => [sugAnim('힘내!'), sugMini('힘내'), sugCouple('헹가래')] },
   { id: 'pudede',   aliases: ['푸데데', '푸데뎅', '꿀잠', '낮잠', '쿨쿨', '새근새근', 'ㅍㄷㄷ'], get: () => [sugKkul('푸데데'), sugUri('푸데데'), sugDang('푸데데'), sugKkom('푸데데')] },  // 둘만의 말 「푸데데」=꿀잠(삐짐 아님)
-  { id: 'sleepy',   aliases: ['졸려', '졸립다', '졸림', '잠와', '잠온다', '하품', '나른해', '눈감겨', '꾸벅꾸벅', '피곤해', '피곤', 'ㅈㄹ'], get: () => [sugAnim('졸려'), sugSai('졸려'), sugMini('졸려')] },
-  { id: 'kiss',     pop: 2, aliases: ['뽀뽀', '뽀뽀해줘', '쪽', '쪽쪽', '키스', '입맞춤', '음마', 'ㅃㅃ', '😘', '💋'], get: () => [sugAnim('뽀뽀'), sugKkulAnim('기습 뽀뽀'), sugKkul('뽀뽀'), sugCouple('뽀뽀')] },
-  { id: 'cute',     pop: 4, aliases: ['귀여워', '귀엽다', '귀엽', '앙귀여워', '귀엽꼬미', '기여워', '커여워', '커엽다', '졸귀', '귀요미', '깨물고싶어', 'ㄱㅇㅇ'], get: () => [sugKkul('앙귀여워'), sugDang('귀엽꼬미'), sugDang('앙 귀여워')] },
+  { id: 'sleepy',   aliases: ['졸려', '졸립다', '졸림', '잠와', '잠온다', '하품', '나른해', '눈감겨', '꾸벅꾸벅', '피곤해', '피곤', 'ㅈㄹ'], get: () => [sugAnim('졸려'), sugKkul('졸려'), sugSai('졸려'), sugMini('졸려')] },
+  { id: 'kiss',     pop: 2, aliases: ['뽀뽀', '뽀뽀해줘', '쪽', '쪽쪽', '키스', '입맞춤', '음마', 'ㅃㅃ', '😘', '💋'], get: () => [sugAnim('뽀뽀'), sugKkulAnim('기습 뽀뽀'), sugKkul('뽀뽀'), sugUri('뽀뽀'), sugCouple('뽀뽀')] },
+  { id: 'cute',     pop: 4, aliases: ['귀여워', '귀엽다', '귀엽', '앙귀여워', '귀엽꼬미', '기여워', '커여워', '커엽다', '졸귀', '귀요미', '깨물고싶어', 'ㄱㅇㅇ'], get: () => [sugKkul('앙귀여워'), sugKkul('귀여워'), sugDang('귀엽꼬미'), sugDang('앙 귀여워')] },
   { id: 'lol',      pop: 6, aliases: ['ㅋㅋ', 'ㅋㅋㅋ', 'ㅎㅎ', '웃겨', '개웃겨', '빵터짐', '빵터져', '웃김', '풉', '낄낄', '웃기다', 'ㅋ큐', 'lol'], get: () => [sugKkulAnim('ㅋㅋㅋ 발라당'), sugKkul('ㅋㅋㅋ'), sugSai('ㅋㅋㅋ')] },
   { id: 'hungry',   pop: 5, aliases: ['배고파', '배고픔', '배곺', '꼬르륵', '출출해', '출출', '허기져', '허기', '밥줘', '뭐먹지', '먹고싶어', '야식', '간식', '굶었어', 'ㅂㄱㅍ'], get: () => [sugKkul('배고파'), sugSai('배고파'), sugSai('맛점')] },
   { id: 'going',    pop: 4, aliases: ['가는중', '가고있어', '출발', '출발했어', '출발한다', '이동중', '오는중', '퇴근', '퇴근중', '퇴근길', '집가는중', '집에가', '곧가', '금방가', '버스탔어', '지하철', '버스', '지금가', 'ㄱㄴㅈ'], get: () => [sugKkul('가는중'), sugSai('가는중'), sugKkom('달려가는 중'), sugSai('출근중')] },
@@ -356,7 +356,7 @@ const INTENTS: Intent[] = [
   { id: 'busy',     aliases: ['바빠', '바쁘다', '바쁨', '정신없어', '일하는중', '업무중', '회의중', '회의', '답장늦어', 'ㅂㅃ'], get: () => [sugSai('바빠')] },
   { id: 'cold',     aliases: ['추워', '춥다', '추움', '너무추워', '추워죽겠어', '한파', '쌀쌀해', '덜덜', '오들오들', '손시려', '발시려', '감기걸리겠다', '롱패딩', 'ㅊㅇ'], get: () => [sugSai('추워'), sugKkulAnim('추워')] },
   { id: 'happy',    aliases: ['행복', '행복해', '기분좋아', '너무좋아', '즐거워', '행복하다', '햄볶아', 'ㅎㅂ'], get: () => [sugMini('행복'), sugAnim('좋아!')] },
-  { id: 'excited',  aliases: ['신나', '신난다', '들떴어', '룰루랄라', '개신남', '기대돼', '재밌겠다', '놀자', '야호', '우와', '와아', 'ㅅㄴ'], get: () => [sugMini('신나'), sugKkul('야호!'), sugCouple('야호')] },
+  { id: 'excited',  aliases: ['신나', '신난다', '들떴어', '룰루랄라', '개신남', '기대돼', '재밌겠다', '놀자', '야호', '우와', '와아', 'ㅅㄴ'], get: () => [sugMini('신나'), sugKkul('야호!'), sugSai('야호!'), sugCouple('야호')] },
   { id: 'calm',     aliases: ['평온', '편안해', '힐링', '여유', '느긋해', '고요해', '평화롭다'], get: () => [sugMini('평온')] },
   { id: 'sad',      aliases: ['속상해', '속상', '슬퍼', '슬프다', '우울해', '서러워', '눈물나', '울고싶어', '마음아파', '훌쩍', 'ㅠㅠ', 'ㅜㅜ'], get: () => [sugMini('속상해'), sugCouple('토닥토닥')] },
   { id: 'angry',    aliases: ['화났어', '화나', '화남', '짜증나', '짜증', '빡쳐', '열받아', '킹받아', '개빡침', '성질나'], get: () => [sugMini('화났어')] },
@@ -368,13 +368,13 @@ const INTENTS: Intent[] = [
   { id: 'praiseme', aliases: ['칭찬해줘', '칭찬', '잘했지', '나잘했지', '인정해줘', '쓰담해줘'], get: () => [sugMini('칭찬해줘'), sugMini('잘했어')] },
   { id: 'best',     aliases: ['최고야', '최고', '짱', '짱이야', '멋져', '완벽해', '쩐다', '리스펙', '👍'], get: () => [sugMini('최고야'), sugAnim('좋아!')] },
   { id: 'brush',    aliases: ['치카치카', '치카', '양치', '이닦아', '이닦는중', '칫솔', '양치하고올게'], get: () => [sugDang('치카치카'), sugKkom('치카치카')] },
-  { id: 'run',      aliases: ['달려가는중', '달려가', '뛰어가', '급하게가', '헐레벌떡', '후다닥', '곧도착'], get: () => [sugKkom('달려가는 중'), sugKkul('가는중')] },
-  { id: 'makeup',   aliases: ['꾸미는중', '화장중', '화장', '메이크업', '단장중', '준비중', '옷입는중'], get: () => [sugKkom('꾸미는 중')] },
+  { id: 'run',      aliases: ['달려가는중', '달려가', '뛰어가', '급하게가', '헐레벌떡', '후다닥', '곧도착'], get: () => [sugSai('달려가는 중'), sugKkom('달려가는 중'), sugKkul('가는중')] },
+  { id: 'makeup',   aliases: ['꾸미는중', '화장중', '화장', '메이크업', '단장중', '준비중', '옷입는중'], get: () => [sugSai('꾸미는 중'), sugKkom('꾸미는 중')] },
   { id: 'yap',      aliases: ['얍', '얏', '받아라', '공격', '펀치', '얍얍'], get: () => [sugKkom('얍')] },
   { id: 'party',    aliases: ['인싸', '파티', '놀러가', '모임', '약속', '친구만나', '핫플'], get: () => [sugKkom('인싸강아지')] },
   { id: 'pat',      aliases: ['토닥토닥', '토닥', '다독다독', '위로', '울지마', '쓰담쓰담', '쓰담', '쓰다듬어', '옆에있을게', 'ㅌㄷㅌㄷ', 'ㅆㄷ'], get: () => [sugUri('토닥토닥'), sugSai('쓰담쓰담'), sugCouple('토닥토닥'), sugMini('안아줘')] },
   { id: 'toss',     aliases: ['헹가래', '합격', '해냈다', '성공', '만세'], get: () => [sugCouple('헹가래'), sugAnim('축하해!')] },
-  { id: 'fly',      aliases: ['날아가자', '날아가', '훨훨', '떠나자', '여행가자', '여행', '어디론가'], get: () => [sugCouple('날아가자')] },
+  { id: 'fly',      aliases: ['날아가자', '날아가', '훨훨', '떠나자', '여행가자', '여행', '어디론가'], get: () => [sugUri('날아가자'), sugCouple('날아가자')] },
   // ── 우리 탭(꿀됑+꼼이 커플 16종, 2026-10-27) — 다른 묶음에 없던 말 ──
   { id: 'mukbang',  pop: 2, aliases: ['냠냠', '냠냠냠', '먹방', '맛있다', '맛있어', '맛있겠다', '같이먹자', '먹자', '얌얌', '쩝쩝'], get: () => [sugUri('냠냠냠'), sugKkul('배고파')] },
   { id: 'photo',    pop: 2, aliases: ['찰칵', '사진', '사진찍자', '셀카', '셀카찍자', '인생샷', '찍어줘', '네컷', '📸'], get: () => [sugUri('찰칵')] },
@@ -477,7 +477,7 @@ const STICKER_RE = new RegExp(`\\((${STICKER_ALT})\\)`, 'g');
 // 이모티콘 서랍 탭 — 사이챗과 동일 구조(썸네일 + 이름). id/데이터는 꼼모닝 것.
 // 카톡식 탭 — 최근·자주(🕒) + 세트별 탭. 아이콘은 '실제 스티커 대표 그림'(썸네일)이라
 //   어떤 세트인지 한눈에 보인다(윈도우 이모지 X). 포차코는 한 탭에 몰지 않고 기본/우댕/꼼이/커플로 분리.
-type StickerMode = 'recent' | 'gif' | 'kkul' | 'kkulgif' | 'kkulg' | 'office' | 'uri' | 'winter' | 'maltipoo' | 'basic' | 'dang' | 'kkom' | 'couple' | 'mini';
+type StickerMode = 'recent' | 'gif' | 'kkul' | 'kkulgif' | 'kkulg' | 'office' | 'uri' | 'winter' | 'pochacco' | 'maltipoo' | 'basic' | 'dang' | 'kkom' | 'couple' | 'mini';
 //   팩 목록은 lib/emoPrefs.ts CHAT_PACKS(이모티콘 관리 화면과 같이 쓴다). 「최근·자주」만 여기서 맨 앞에.
 const STICKER_TABS: { id: StickerMode; name: string; thumb?: string; icon?: string }[] = [
   { id: 'recent',   name: '최근·자주', icon: '🕒' },
@@ -923,7 +923,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     [demoChat, emo.prefs],
   );
   const hiddenPacks = useMemo(() => new Set(pickPrefs.hiddenSetIds), [pickPrefs.hiddenSetIds]);
-  const packShown = useCallback((m: StickerMode) => m === 'recent' || !hiddenPacks.has(m), [hiddenPacks]);
+  // 포차코 셋(dang·kkom·couple)은 11/29부터 「포차코」 한 탭 — 그 탭을 숨기면 셋 다 빠진다(예전에 따로 숨긴 것도 그대로 존중).
+  const packShown = useCallback((m: StickerMode) => m === 'recent'
+    || (!hiddenPacks.has(m) && !((m === 'dang' || m === 'kkom' || m === 'couple') && hiddenPacks.has('pochacco'))), [hiddenPacks]);
   const [emoManage, setEmoManage] = useState(false);    // 서랍 안 「관리」 화면
   const tabRowRef = useRef<HTMLDivElement | null>(null);
   // 최근·자주 쓴 이모티콘(기기별). 첫 탭이 이걸 보여주고, pick 할 때마다 기록된다.
@@ -982,7 +984,10 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const recentShown = recentPicks.filter((p) => packShown(p.mode));
   const frequentList = Object.values(freqPicks).filter((p) => packShown(p.mode)).sort((a, b) => b.count - a.count).slice(0, 8);
   // 보던 탭의 팩을 숨기면 맨 앞 팩(없으면 「최근·자주」)으로.
-  useEffect(() => { if (!packShown(stickerMode)) setStickerMode(dragTabs[0]?.id ?? 'recent'); }, [packShown, stickerMode, dragTabs]);
+  // 숨긴 탭이거나 이제 탭 줄에 없는 팩(예: 예전 포차코 우댕 탭)에 머물러 있으면 첫 탭으로.
+  useEffect(() => {
+    if (!packShown(stickerMode) || (stickerMode !== 'recent' && !dragTabs.some((t) => t.id === stickerMode))) setStickerMode(dragTabs[0]?.id ?? 'recent');
+  }, [packShown, stickerMode, dragTabs]);
   // 카톡식 추천 — 입력할 때마다 갱신(freqPicks 선언 뒤에 둬야 한다: 위에 두면 TDZ로 렌더가 죽는다).
   //   지금 치는 단어(자모 앞부분·초성·한 글자 단축키) + 문맥 + 내가 자주 쓴 것. 같은 점수면 직전 순서를 유지해 깜빡임을 줄인다.
   //   ⚠️ 2026-10-28 우댕 「추천이 불편해」(카톡 화면 비교): 글을 칠 때마다 입력바 위에 큰 추천 줄(112px)이 떠서 대화를 가렸고,
@@ -1550,7 +1555,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
 
   // 이모티콘 서랍 — 현재 탭의 섹션 목록. 대부분 섹션 하나(label 없음)지만, '포차코'는 여러 섹션(sticky header)으로.
   //   서랍엔 정지컷(thumb 있으면), 전송·채팅엔 image(움짤 webp 포함). label 있으면 소제목이 걸린다.
-  type SItem = { key: string; image: string; video?: boolean; thumb?: string };
+  type SItem = { key: string; image: string; video?: boolean; thumb?: string; mode?: StickerMode };   // mode = 한 탭에 여러 팩(포차코)일 때 그림 원래 팩
   // 찾기 순위에 쓰는 「자주·★」는 서랍을 열 때 한 번만 찍어 둔다 — 고르거나 ★를 누를 때마다 결과 순서가 바뀌어
   //   같은 자리를 다시 누르면 다른 그림이 나왔다(Aside 실사용 2026-10-28).
   const [rankSnap, setRankSnap] = useState<{ freq: Record<string, { count: number }>; fav: Set<string> }>({ freq: {}, fav: new Set() });
@@ -1607,6 +1612,12 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       case 'office': return [{ items: KKOM_OFFICE_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
       case 'mini': return [{ items: SAIDAMI_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
       case 'basic': return [{ items: MOOD_OPTIONS.map((o) => ({ key: o.id, image: moodImage(o, me) })) }];
+      // 포차코 — 우댕·꼼이·커플 셋을 한 탭에(소제목). 그림마다 원래 팩(mode)을 달아 최근·★·자주 기록이 예전 그대로 이어진다.
+      case 'pochacco': return [
+        { label: '우댕 포차코', items: DANG_STICKERS.map((s) => ({ key: s.word, image: s.image, mode: 'dang' as const })) },
+        { label: '꼼이 포차코', items: KKOM_STICKERS.map((s) => ({ key: s.word, image: s.image, mode: 'kkom' as const })) },
+        { label: '커플 포차코', items: POCKET_STICKERS.map((s) => ({ key: s.word, image: s.image, video: isVideoSrc(s.image), mode: 'couple' as const })) },
+      ];
       case 'dang': return [{ items: DANG_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
       case 'kkom': return [{ items: KKOM_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
       case 'couple': return [{ items: POCKET_STICKERS.map((s) => ({ key: s.word, image: s.image, video: isVideoSrc(s.image) })) }];
@@ -2751,7 +2762,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                               </div>
                             )}
                             <div className="grid grid-cols-4 gap-1.5">
-                              {sec.items.map((it) => emoCell({ mode: stickerMode, key: it.key, image: it.image, thumb: it.thumb, video: it.video }, 'aspect-square'))}
+                              {sec.items.map((it) => emoCell({ mode: it.mode ?? stickerMode, key: it.key, image: it.image, thumb: it.thumb, video: it.video }, 'aspect-square'))}
                             </div>
                           </div>
                         ))
