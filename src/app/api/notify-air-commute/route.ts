@@ -2,12 +2,14 @@
 // 평일(월~금): 서울 중구 (직장 근처)
 // 주말(토·일): 금곡동 (집)
 //
-// '나쁨' 이상이면 발송. 수동 테스트는 ?key=CRON_SECRET&force=1
+// 좋음~매우 나쁨 매일 발송(B안). 수동 테스트는 ?key=CRON_SECRET&force=1
+// 2026-11-29 우댕 「할래」: 웹푸시만 가던 걸 APNs(앱·워치)도 태움 + 평일엔 집(호평동) 한 줄 덧붙임.
 
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { db } from '@/lib/firebase';
 import { collection, getDocs, deleteDoc } from 'firebase/firestore';
+import { sendApns } from '@/lib/apns';
 import { promotePendingLetters } from '@/lib/promoteLetters';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
@@ -95,7 +97,25 @@ export async function GET(req: NextRequest) {
   }
 
   const payload = makePayload(grade || '나쁨', label, isWeekend);
+  // 평일엔 퇴근해서 도착할 집(호평동) 공기도 한 줄 — 아침 브리핑의 「상대 지역 한 줄」과 같은 꼴.
+  if (!isWeekend) {
+    try {
+      const h = await (await fetch(`${url.origin}/api/air?station=${encodeURIComponent('금곡동')}&region=${encodeURIComponent('경기북부')}`, { cache: 'no-store' })).json();
+      if (h?.grade && validGrades.includes(h.grade)) {
+        const e = makePayload(h.grade, '', true).title.split(' ')[0];
+        payload.body = [payload.body, `호평동 ${h.grade}${e}`].filter(Boolean).join(' · ');
+      }
+    } catch {}
+  }
   const payloadStr = JSON.stringify(payload);
+
+  // ── APNs (네이티브 앱 · 애플워치) — 웹푸시 구독이 없는 앱 폰에도 가게 ──
+  const apns: Record<string, boolean> = {};
+  await Promise.all(
+    (['udaeng', 'kkomi'] as const).map(async (k) => {
+      apns[k] = await sendApns(k, payload.title, payload.body).catch(() => false);
+    })
+  );
 
   const snap = await getDocs(collection(db, 'pushSubscriptions'));
   const results: { name: string; ok: boolean; status?: number; err?: string }[] = [];
@@ -125,6 +145,7 @@ export async function GET(req: NextRequest) {
     station: label,
     grade,
     force,
+    apns,
     results,
   });
 }
