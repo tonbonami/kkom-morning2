@@ -82,6 +82,7 @@ export const KKUL_STICKERS: { word: string; image: string }[] = [
   { word: '약속!',    image: '/emo/kkuldaeng/21-yaksok.webp' },  // 하트 카드에 코 도장(콧구멍 두 개), 코끝에 잉크 — 글 속 (약속)과 같은 그림(art/yaksok)
   { word: '귀엽꼬미', image: '/emo/kkuldaeng/22-gwiyeopkkomi.webp' }, // 두 발로 서서 배 톡톡 + 반짝 — 포차코 「귀엽꼬미」(83번 씀) 대신(우댕 A안 OK 2026-11-28, 원본 kkom-upgrade/art/gwiyeop)
   { word: '치카치카', image: '/emo/kkuldaeng/23-chicca.webp' },  // 두 발로 서서 양치, 컵·거품 — 포차코 치카치카 대신(원본 kkom-upgrade/art/batch1, 우댕 「다 OK」 2026-11-28)
+  { word: '공기 나빠', image: '/emo/kkuldaeng/air-bad.webp' },  // 창밖 먼지 보고 놀라 공기청정기 가리킴 — 글자 없음(2026-11-29)
 ];
 // 꿀됑 움짤 탭(우댕 지시: 따로) — sai-anim 경로에 둬서 서랍은 정지컷(-still.png), 채팅은 흔들기 없이 재생(기존 움짤 규칙 그대로).
 //   만든 법·원본은 art/kkuldaeng/{euak,…} (Codex 키프레임 → Kling → 편집 → make_anim.py).
@@ -244,6 +245,10 @@ export const SAI_STICKERS: { word: string; image: string }[] = [
   { word: '치카치카', image: '/emo/sai/chicca.webp' },  // 분홍 칫솔·컵
   { word: '푸데데', image: '/emo/sai/pudede.webp' },    // 잠옷·고깔모자 하품, 베개
   { word: '인싸강아지', image: '/emo/sai/insa.webp' },  // 선글라스·가방 메고 당당히, 하트
+  // 미세먼지·쓰담쓰담 — 글자 없이 그림만(우댕 「미세먼지 3장이랑 쓰담쓰담도 OK」 2026-11-29, 원본 kkom-upgrade/art/ye8, art/plain_sticker.py)
+  { word: '마스크 챙겨', image: '/emo/sai/air-mask.webp' },   // 마스크 쓰고 엄지, 울상 먼지들 도망
+  { word: '공기 좋아', image: '/emo/sai/air-clear.webp' },    // 파란 하늘 아래 크게 숨 들이쉬기
+  { word: '쓰담쓰담', image: '/emo/sai/pat.webp' },           // 머리 내밀며 쓰다듬어 달라고
 ];
 
 // 꽉이 탭 — 사이담 오리 「꽉이」 12종 그대로(우댕 2026-11-19 「꽉이 이모티콘도 전부 우리걸로 가져다 줘」).
