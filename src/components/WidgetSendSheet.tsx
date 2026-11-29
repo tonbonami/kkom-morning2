@@ -17,8 +17,9 @@ import {
 interface WidgetSendSheetProps {
   open: boolean;
   partner: string;                 // "꼼이" | "우댕"
+  from?: string;                   // "우댕" | "꼼이" (sender)
   onClose: () => void;
-  onSend: (file: Blob, caption: string) => Promise<void>;   // parent uploads; throw on failure
+  onSend: (file: Blob, caption: string, withChar: boolean) => Promise<void>;   // parent uploads; throw on failure
   onOpenDoodle: () => void;        // "낙서로 보내기" → opens the doodle board
 }
 
@@ -26,12 +27,24 @@ type SendStatus = 'idle' | 'sending' | 'success' | 'error';
 
 const MAX_CAPTION = 20;
 
+const SENDER_CHAR: Record<string, { src: string; label: string }> = {
+  우댕: {
+    src: '/emo/vpose/kkul-v.webp',
+    label: '꿀됑도 같이 보내기',
+  },
+  꼼이: {
+    src: '/emo/vpose/kkom-v.webp',
+    label: '꼼이도 같이 보내기',
+  },
+};
+
 const clampChars = (value: string, max: number) =>
   Array.from(value).slice(0, max).join('');
 
 export function WidgetSendSheet({
   open,
   partner,
+  from,
   onClose,
   onSend,
   onOpenDoodle,
@@ -46,12 +59,15 @@ export function WidgetSendSheet({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
+  const [withChar, setWithChar] = useState(true);
   const [status, setStatus] = useState<SendStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isSending = status === 'sending';
   const isSuccess = status === 'success';
   const charCount = Array.from(caption).length;
+  const senderChar = from ? SENDER_CHAR[from.trim()] ?? null : null;
+  const showCharOverlay = Boolean(previewUrl && senderChar && withChar);
 
   // Clean up object URL on change/unmount
   useEffect(() => {
@@ -66,6 +82,7 @@ export function WidgetSendSheet({
     setSelectedFile(null);
     setPreviewUrl(null);
     setCaption('');
+    setWithChar(true);
     setStatus('idle');
     setErrorMessage(null);
   }, [open]);
@@ -127,7 +144,7 @@ export function WidgetSendSheet({
     setErrorMessage(null);
 
     try {
-      await onSend(selectedFile, finalCaption);
+      await onSend(selectedFile, finalCaption, senderChar ? withChar : false);
       setStatus('success');
     } catch (err) {
       setStatus('error');
@@ -223,57 +240,102 @@ export function WidgetSendSheet({
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Big Preview Area (mimics the partner's square 22px widget) */}
               {previewUrl ? (
-                <div className="relative mx-auto w-full max-w-[252px] aspect-square rounded-[22px] overflow-hidden border border-[var(--sd-faint)] shadow-md bg-black/5">
-                  <img
-                    src={previewUrl}
-                    alt="위젯 미리보기"
-                    className="w-full h-full object-cover"
-                  />
+                <div className="space-y-2">
+                  <div className="relative mx-auto w-full max-w-[252px] aspect-square rounded-[22px] overflow-hidden border border-[var(--sd-faint)] shadow-md bg-black/5">
+                    <img
+                      src={previewUrl}
+                      alt="위젯 미리보기"
+                      className="w-full h-full object-cover"
+                    />
 
-                  {/* Soft bottom gradient matching KkomPhotoWidgetView */}
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
+                    {/* Soft bottom gradient matching KkomPhotoWidgetView */}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
 
-                  {/* Live widget label preview */}
-                  <div className="pointer-events-none absolute inset-x-3.5 bottom-3 text-left">
-                    {caption.trim() && (
-                      <p className="text-[13px] font-semibold text-white truncate drop-shadow-sm">
-                        {clampChars(caption.trim(), MAX_CAPTION)}
-                      </p>
-                    )}
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/90 mt-0.5">
-                      <span
-                        className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: 'var(--sd-rel)' }}
+                    {/* Sender character V-pose sticker overlay */}
+                    {showCharOverlay && senderChar && (
+                      <img
+                        src={senderChar.src}
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none select-none absolute right-1.5 bottom-0 translate-y-[4%] h-[40%] aspect-square object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.16)]"
                       />
-                      <span>방금 전</span>
+                    )}
+
+                    {/* Live widget label preview */}
+                    <div
+                      className={`pointer-events-none absolute bottom-3 left-3.5 text-left ${
+                        showCharOverlay ? 'right-[44%]' : 'right-3.5'
+                      }`}
+                    >
+                      {caption.trim() && (
+                        <p className="text-[13px] font-semibold text-white truncate drop-shadow-sm">
+                          {clampChars(caption.trim(), MAX_CAPTION)}
+                        </p>
+                      )}
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/90 mt-0.5">
+                        <span
+                          className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: 'var(--sd-rel)' }}
+                        />
+                        <span>방금 전</span>
+                      </div>
                     </div>
+
+                    {/* Replace photo button (when not sent/sending) */}
+                    {!isSuccess && !isSending && (
+                      <button
+                        type="button"
+                        onClick={handleClearPhoto}
+                        aria-label="다른 사진 고르기"
+                        className="absolute top-2.5 right-2.5 min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-full bg-black/50 backdrop-blur-md text-white text-[12px] font-medium hover:bg-black/65 active:scale-95 transition"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>다시 고르기</span>
+                      </button>
+                    )}
+
+                    {/* Success overlay */}
+                    {isSuccess && (
+                      <div className="absolute inset-0 bg-black/35 backdrop-blur-[1px] flex flex-col items-center justify-center p-4 text-center">
+                        <div
+                          className="w-12 h-12 rounded-full flex items-center justify-center text-white shadow-lg mb-2.5"
+                          style={{ backgroundColor: 'var(--sd-rel)' }}
+                        >
+                          <Check className="w-6 h-6 stroke-[2.5]" />
+                        </div>
+                        <p className="text-[14px] font-semibold text-white drop-shadow-sm leading-snug">
+                          보냈어! {partner} 홈 화면에 떴을 거야
+                        </p>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Replace photo button (when not sent/sending) */}
-                  {!isSuccess && !isSending && (
-                    <button
-                      type="button"
-                      onClick={handleClearPhoto}
-                      aria-label="다른 사진 고르기"
-                      className="absolute top-2.5 right-2.5 min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-full bg-black/50 backdrop-blur-md text-white text-[12px] font-medium hover:bg-black/65 active:scale-95 transition"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>다시 고르기</span>
-                    </button>
-                  )}
-
-                  {/* Success overlay */}
-                  {isSuccess && (
-                    <div className="absolute inset-0 bg-black/35 backdrop-blur-[1px] flex flex-col items-center justify-center p-4 text-center">
-                      <div
-                        className="w-12 h-12 rounded-full flex items-center justify-center text-white shadow-lg mb-2.5"
-                        style={{ backgroundColor: 'var(--sd-rel)' }}
+                  {/* Character inclusion toggle */}
+                  {senderChar && !isSuccess && (
+                    <div className="mx-auto w-full max-w-[252px] flex items-center justify-between gap-3 px-1">
+                      <span className="text-[13px] font-medium text-[var(--sd-ink)]">
+                        {senderChar.label}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={withChar}
+                        aria-label={senderChar.label}
+                        disabled={isSending}
+                        onClick={() => setWithChar((prev) => !prev)}
+                        className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50"
+                        style={{
+                          backgroundColor: withChar
+                            ? 'var(--sd-rel)'
+                            : 'var(--sd-faint)',
+                        }}
                       >
-                        <Check className="w-6 h-6 stroke-[2.5]" />
-                      </div>
-                      <p className="text-[14px] font-semibold text-white drop-shadow-sm leading-snug">
-                        보냈어! {partner} 홈 화면에 떴을 거야
-                      </p>
+                        <span
+                          className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                            withChar ? 'translate-x-[22px]' : 'translate-x-[2px]'
+                          }`}
+                        />
+                      </button>
                     </div>
                   )}
                 </div>

@@ -21,6 +21,8 @@ struct PhotoEntry: TimelineEntry {
     let from: String?
     let caption: String?
     let sentAt: Date?
+    /// 보낸 사람 캐릭터(브이)를 사진 위에 얹을지 — 없으면(옛 문서) 얹는다. 우댕 11/29 「찍으면 꿀됑이 브이」.
+    var withChar: Bool? = nil
 
     static func empty(at date: Date = Date()) -> PhotoEntry {
         PhotoEntry(date: date, kind: .empty, image: nil, doodle: nil,
@@ -35,6 +37,7 @@ private struct CachedPhotoMeta: Codable {
     let caption: String?
     let from: String?
     let atMs: Double
+    var withChar: Bool? = nil
 }
 
 private enum PhotoWidgetStore {
@@ -146,12 +149,17 @@ private enum PhotoWidgetLoader {
             doodle: string(fields, "doodle"),
             caption: string(fields, "caption"),
             from: from,
-            atMs: atMs
+            atMs: atMs,
+            withChar: bool(fields, "withChar")
         )
     }
 
     private static func string(_ fields: [String: Any], _ key: String) -> String? {
         (fields[key] as? [String: Any])?["stringValue"] as? String
+    }
+
+    private static func bool(_ fields: [String: Any], _ key: String) -> Bool? {
+        (fields[key] as? [String: Any])?["booleanValue"] as? Bool
     }
 
     private static func number(_ fields: [String: Any], _ key: String) -> Double? {
@@ -166,7 +174,7 @@ private enum PhotoWidgetLoader {
         let sentAt = Date(timeIntervalSince1970: meta.atMs / 1000)
         if meta.kind == "photo", let image {
             return PhotoEntry(date: date, kind: .photo, image: image, doodle: nil,
-                              from: meta.from, caption: meta.caption, sentAt: sentAt)
+                              from: meta.from, caption: meta.caption, sentAt: sentAt, withChar: meta.withChar)
         }
         if meta.kind == "doodle", let doodle = decodeDoodle(meta.doodle) {
             return PhotoEntry(date: date, kind: .doodle, image: nil, doodle: doodle,
@@ -190,7 +198,8 @@ struct KkomPhotoProvider: TimelineProvider {
             // 같은 사진으로 5분 간격 항목 6개 — 「N분 전」 글자만 새로 그린다(새 사진 확인은 30분마다·알림 때).
             let entries = (0..<6).map { i in
                 PhotoEntry(date: now.addingTimeInterval(Double(i) * 300), kind: entry.kind, image: entry.image,
-                           doodle: entry.doodle, from: entry.from, caption: entry.caption, sentAt: entry.sentAt)
+                           doodle: entry.doodle, from: entry.from, caption: entry.caption, sentAt: entry.sentAt,
+                           withChar: entry.withChar)
             }
             completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(30 * 60))))
         }

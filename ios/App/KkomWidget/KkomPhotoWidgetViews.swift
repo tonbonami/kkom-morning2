@@ -11,6 +11,23 @@ struct KkomPhotoWidgetView: View {
     KkomWidgetTheme(isDark: colorScheme == .dark)
   }
 
+  private var characterAssetName: String? {
+    guard entry.kind == .photo,
+          entry.image != nil,
+          (entry.withChar ?? true) else {
+      return nil
+    }
+    switch entry.from?.trimmingCharacters(in: .whitespacesAndNewlines) {
+    case "우댕": return "vpose_kkul"
+    case "꼼이": return "vpose_kkom"
+    default: return nil
+    }
+  }
+
+  private var hasCharacter: Bool {
+    characterAssetName != nil
+  }
+
   var body: some View {
     KkomWidgetContainer(
       background: { widgetBackground },
@@ -23,25 +40,35 @@ struct KkomPhotoWidgetView: View {
   private var widgetBackground: some View {
     switch entry.kind {
     case .photo:
-      if let image = entry.image, family != .systemMedium {
-        ZStack(alignment: .bottom) {
-          Color.clear
-            .overlay {
-              Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-            }
-            .clipped()
+      if let image = entry.image {
+        ZStack(alignment: .bottomTrailing) {
+          if family != .systemMedium {
+            ZStack(alignment: .bottom) {
+              Color.clear
+                .overlay {
+                  Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                }
+                .clipped()
 
-          LinearGradient(
-            colors: [
-              .clear,
-              Color.black.opacity(0.18),
-              Color.black.opacity(0.68),
-            ],
-            startPoint: .center,
-            endPoint: .bottom
-          )
+              LinearGradient(
+                colors: [
+                  .clear,
+                  Color.black.opacity(0.18),
+                  Color.black.opacity(0.68),
+                ],
+                startPoint: .center,
+                endPoint: .bottom
+              )
+            }
+          } else {
+            theme.cream
+          }
+
+          if let assetName = characterAssetName {
+            characterOverlay(assetName: assetName)
+          }
         }
       } else {
         theme.cream
@@ -105,9 +132,51 @@ struct KkomPhotoWidgetView: View {
       VStack(alignment: .leading, spacing: 4) {
         Spacer(minLength: 0)
         overlayMetaLabel
+          .padding(.trailing, overlayTrailingClearance)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
       .kkomWidgetPadding(family == .systemLarge ? 16 : 13)
+    }
+  }
+
+  private func characterOverlay(assetName: String) -> some View {
+    GeometryReader { geo in
+      let charSize = geo.size.height * characterHeightRatio
+      Image(assetName)
+        .resizable()
+        .scaledToFit()
+        .frame(width: charSize, height: charSize)
+        .shadow(color: Color.black.opacity(0.16), radius: 4, x: 0, y: 2)
+        .offset(y: charSize * 0.04)
+        .padding(.trailing, characterTrailingInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+    }
+  }
+
+  private var characterHeightRatio: CGFloat {
+    switch family {
+    case .systemSmall: return 0.40
+    case .systemMedium: return 0.52
+    case .systemLarge: return 0.32
+    default: return 0.40
+    }
+  }
+
+  private var characterTrailingInset: CGFloat {
+    switch family {
+    case .systemSmall: return 4
+    case .systemMedium: return 6
+    case .systemLarge: return 8
+    default: return 4
+    }
+  }
+
+  private var overlayTrailingClearance: CGFloat {
+    guard hasCharacter else { return 0 }
+    switch family {
+    case .systemSmall: return 54
+    case .systemLarge: return 114
+    default: return 0
     }
   }
 
@@ -217,7 +286,9 @@ struct KkomPhotoWidgetView: View {
         Text(caption)
           .font(.system(size: family == .systemLarge ? 15 : 12.5, weight: .semibold))
           .foregroundStyle(Color.white)
-          .lineLimit(1)
+          // 작은 위젯에 캐릭터가 서면 글자 칸이 좁아 「케이크 반 남…」으로 잘렸다(시뮬 확인) → 두 줄까지.
+          .lineLimit(family == .systemSmall && hasCharacter ? 2 : 1)
+          .minimumScaleFactor(family == .systemSmall && hasCharacter ? 0.85 : 1.0)
           .shadow(color: .black.opacity(0.55), radius: 2, x: 0, y: 1)
       }
 
@@ -241,6 +312,7 @@ struct KkomPhotoWidgetView: View {
         .font(.system(size: family == .systemLarge ? 12 : 10.5, weight: .medium))
         .foregroundStyle(Color.white.opacity(0.92))
         .lineLimit(1)
+        .minimumScaleFactor(family == .systemSmall && hasCharacter ? 0.7 : 1.0)   // 「꼼이 · 3시간 전」이 「3시간…」으로 잘리던 것
         .shadow(color: .black.opacity(0.5), radius: 2, x: 0, y: 1)
       }
     }
@@ -282,7 +354,7 @@ struct KkomPhotoWidgetView: View {
 
   @ViewBuilder
   private var polaroidMetaColumn: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: hasCharacter ? 4 : 6) {
       if let from = entry.from, !from.isEmpty {
         HStack(spacing: 6) {
           Circle()
@@ -310,9 +382,10 @@ struct KkomPhotoWidgetView: View {
           .font(.system(size: 11, weight: .medium))
           .foregroundStyle(metaPrimaryInk.opacity(0.55))
           .lineLimit(1)
+          .padding(.trailing, hasCharacter ? 78 : 0)
       }
     }
-    .padding(.vertical, 4)
+    .padding(.vertical, hasCharacter ? 0 : 4)
   }
 
   private var metaPrimaryInk: Color {
