@@ -15,17 +15,16 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { sendApns } from '@/lib/apns';
 import { promotePendingLetters } from '@/lib/promoteLetters';
-import { eveningBrief, type WeatherLite, type AirLite } from '@/lib/morningBrief';
+import { eveningBrief } from '@/lib/morningBrief';
+import { fetchBriefData } from '@/lib/briefFetch';
+
+export const maxDuration = 60;
 
 const WORK = { nx: 60, ny: 127, station: '중구', region: '서울' };   // 서울 중구 — 홈 화면 위치와 같은 값
 
-async function eveningWorkBrief(origin: string, at = Date.now()) {
-  const [w, air] = await Promise.all([
-    fetch(`${origin}/api/weather?nx=${WORK.nx}&ny=${WORK.ny}`, { cache: 'no-store' }).then((r) => r.json() as Promise<WeatherLite>).catch(() => ({} as WeatherLite)),
-    fetch(`${origin}/api/air?station=${encodeURIComponent(WORK.station)}&region=${encodeURIComponent(WORK.region)}`, { cache: 'no-store' })
-      .then((r) => r.json() as Promise<AirLite>).catch(() => ({ grade: '정보 없음' } as AirLite)),
-  ]);
-  return eveningBrief(w, { grade: air?.grade ?? '정보 없음' }, at);
+async function eveningWorkBrief(origin: string, at = Date.now(), tries = 4) {
+  const { w, air } = await fetchBriefData(origin, WORK, at, tries);
+  return eveningBrief(w, air, at);
 }
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
@@ -90,7 +89,7 @@ export async function GET(req: NextRequest) {
   const url0 = new URL(req.url);
   if (url0.searchParams.get('dry') === '1') {
     const atMs = Date.parse(url0.searchParams.get('at') ?? '');   // 시험: 그 시각에 보낸다고 치고
-    return NextResponse.json({ dry: true, to: 'kkomi', ...(await eveningWorkBrief(url0.origin, Number.isFinite(atMs) ? atMs : Date.now())) });
+    return NextResponse.json({ dry: true, to: 'kkomi', ...(await eveningWorkBrief(url0.origin, Number.isFinite(atMs) ? atMs : Date.now(), 1)) });
   }
   if (!authorized(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });

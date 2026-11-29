@@ -9,7 +9,10 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { sendApns, keyForName } from '@/lib/apns';
 import { promotePendingLetters } from '@/lib/promoteLetters';
-import { morningBrief, type WeatherLite, type AirLite } from '@/lib/morningBrief';
+import { morningBrief } from '@/lib/morningBrief';
+import { fetchBriefData } from '@/lib/briefFetch';
+
+export const maxDuration = 60;   // 빈 값이면 12초 쉬고 다시 받아서(briefFetch) 넉넉히
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 const HOME = { nx: 64, ny: 128, station: '금곡동', region: '경기북부' };   // 호평동(남양주) — 홈 화면 위치와 같은 값
@@ -27,14 +30,11 @@ export async function GET(req: NextRequest) {
   if (!dry && !authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const origin = url.origin;
 
-  const [w, air] = await Promise.all([
-    fetch(`${origin}/api/weather?nx=${HOME.nx}&ny=${HOME.ny}`, { cache: 'no-store' }).then((r) => r.json() as Promise<WeatherLite>).catch(() => ({} as WeatherLite)),
-    fetch(`${origin}/api/air?station=${encodeURIComponent(HOME.station)}&region=${encodeURIComponent(HOME.region)}`, { cache: 'no-store' })
-      .then((r) => r.json() as Promise<AirLite>).catch(() => ({ grade: '정보 없음' } as AirLite)),
-  ]);
   // 시험: ?dry=1&at=2026-12-01T07:10:00%2B09:00 — 그 시각에 보낸다고 치고 글을 만든다(보내기엔 안 씀)
   const atMs = dry ? Date.parse(url.searchParams.get('at') ?? '') : NaN;
-  const msg = morningBrief(w, { grade: air?.grade ?? '정보 없음', pm10: air?.pm10 ?? null, pm25: air?.pm25 ?? null }, Number.isFinite(atMs) ? atMs : Date.now());
+  const now = Number.isFinite(atMs) ? atMs : Date.now();
+  const { w, air, attempts } = await fetchBriefData(origin, HOME, now, dry ? 1 : 4);
+  const msg = morningBrief(w, air, now);
   if (dry) return NextResponse.json({ dry: true, ...msg });
 
   await ensureServerFirebaseAuth();
@@ -63,5 +63,5 @@ export async function GET(req: NextRequest) {
     }
   }));
 
-  return NextResponse.json({ ...msg, apns, web: { sent: web.filter((r) => r.ok).length, total: web.length } });
+  return NextResponse.json({ ...msg, attempts, apns, web: { sent: web.filter((r) => r.ok).length, total: web.length } });
 }
