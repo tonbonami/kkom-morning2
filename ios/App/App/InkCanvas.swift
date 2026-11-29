@@ -29,6 +29,8 @@ final class CanvasController: ObservableObject {
     weak var canvas: StrokeCanvasView?
     weak var sync: SyncClient?
     var onDoodleStroke: ((DoodleStroke) -> Void)?
+    var onStrokeSaved: ((Bool) -> Void)?          // 내 획이 서버에 저장됐나(낙서장 상태 표시)
+    func retrySave() { sync?.retryFailedCommits() }
 
     // 확대 배율에 맞춰 이동 범위 제한 (빈 여백으로 못 나가게)
     func clampPan(_ o: CGSize) -> CGSize {
@@ -183,6 +185,7 @@ struct InkCanvasRepresentable: UIViewRepresentable {
         controller.sync = sync
         sync.onCommitted = { [weak v] list in v?.applyCommitted(list) }
         sync.onRemoteLive = { [weak v] s in v?.applyRemoteLive(s) }
+        sync.onCommitResult = { [weak controller] ok in controller?.onStrokeSaved?(ok) }
         sync.onCurrentPage = { [weak controller] p in controller?.currentPage = p }
         sync.onPages = { [weak controller] ps in controller?.pages = ps }
         sync.onPassage = { [weak controller] url in controller?.passageUrl = url }

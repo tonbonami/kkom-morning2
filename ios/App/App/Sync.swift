@@ -31,6 +31,8 @@ final class SyncClient: NSObject, URLSessionDataDelegate {
     var onRemoteLive: ((NetStroke?) -> Void)?
     var onPassage: ((String?) -> Void)?
     var onReact: (([String], [(String, String, String, Double)]) -> Void)?  // likedBy(names), comments[(id,by,text,t ms)]
+    // 내 획 저장 결과(서버가 200으로 받았나) — 낙서장 「저장됐어 / 저장이 안 됐어」 표시용(메인큐). 우댕 11/29 「저장 버튼도 없는데 긴가민가」.
+    var onCommitResult: ((Bool) -> Void)?
 
     // 모든 상태 접근을 이 serial 큐로 직렬화(레이스 제거). 델리게이트 콜백도 이 큐에서 옴.
     private let q = DispatchQueue(label: "com.tonbonami.kkommorning.sync")
@@ -62,6 +64,7 @@ final class SyncClient: NSObject, URLSessionDataDelegate {
     private var bookObj: [String: Any] = [:]
     private var reactObj: [String: Any] = [:]
     private var committed: [String: NetStroke] = [:]   // key "user/id"
+    private var failedCommits: [(url: String, body: Data?)] = []   // 저장 실패한 획 — 「다시 시도」로 다시 보낸다
 
     init(me: String) {
         self.me = me
@@ -147,7 +150,13 @@ final class SyncClient: NSObject, URLSessionDataDelegate {
             let dict: [String: Any] = ["color": s.color, "size": s.size,
                                        "points": s.points.map { ["x": $0.x, "y": $0.y, "p": $0.p] },
                                        "by": self.me == "udaeng" ? "우댕" : "꼼이", "t": [".sv": "timestamp"]]
-            self.write("PUT", "\(RTDB_URL)/canvas/\(self.page)/strokes/\(self.me)/\(id).json", body: self.jsonData(dict))
+            let url = "\(RTDB_URL)/canvas/\(self.page)/strokes/\(self.me)/\(id).json"
+            let body = self.jsonData(dict)
+            self.write("PUT", url, body: body) { [weak self] ok in
+                guard let self = self else { return }
+                if !ok { self.q.async { self.failedCommits.append((url, body)) } }
+                DispatchQueue.main.async { self.onCommitResult?(ok) }
+            }
             var pending = s
             pending.t = .greatestFiniteMagnitude   // 서버 시각이 오기 전엔 맨 위(방금 그은 선)
             self.committed["\(self.me)/\(id)"] = pending   // 낙관적 로컬 반영(에코 오면 동일 id로 덮임)
@@ -232,13 +241,33 @@ final class SyncClient: NSObject, URLSessionDataDelegate {
         }
     }
 
+    /// 저장이 안 된 내 획을 다시 보낸다(「다시 시도」). 결과는 onCommitResult 로 다시 알린다.
+    func retryFailedCommits() {
+        q.async { [weak self] in
+            guard let self = self else { return }
+            let list = self.failedCommits; self.failedCommits.removeAll()
+            if list.isEmpty { DispatchQueue.main.async { self.onCommitResult?(true) }; return }
+            for item in list {
+                self.write("PUT", item.url, body: item.body) { [weak self] ok in
+                    guard let self = self else { return }
+                    if !ok { self.q.async { self.failedCommits.append(item) } }
+                    DispatchQueue.main.async { self.onCommitResult?(ok) }
+                }
+            }
+        }
+    }
+
     private func jsonData(_ obj: Any) -> Data? { try? JSONSerialization.data(withJSONObject: obj) }
-    private func write(_ method: String, _ urlStr: String, body: Data?) {
+    /// done: 서버가 2xx 로 받았으면 true(인증 주소를 못 만들었거나 네트워크 실패면 false). 메인큐 보장 안 함.
+    private func write(_ method: String, _ urlStr: String, body: Data?, done: ((Bool) -> Void)? = nil) {
         Task {
-            guard let url = await KkomAuth.authenticatedRTDBURL(urlStr) else { return }
+            guard let url = await KkomAuth.authenticatedRTDBURL(urlStr) else { done?(false); return }
             var req = URLRequest(url: url); req.httpMethod = method; req.httpBody = body
             if body != nil { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-            URLSession.shared.dataTask(with: req).resume()
+            URLSession.shared.dataTask(with: req) { _, response, error in
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                done?(error == nil && (200..<300).contains(code))
+            }.resume()
         }
     }
 
