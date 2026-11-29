@@ -545,6 +545,12 @@ struct LockLiveView: View {
     }
 }
 
+@available(iOS 16.2, *)
+private func kkomTapURL(_ state: KkomActivityAttributes.ContentState) -> URL? {
+    if case .doodle = KkomPresentation(state: state).primaryScene { return URL(string: "kkommorning://canvas") }
+    return nil
+}
+
 // MARK: - Live Activity Widget Configuration
 @available(iOS 16.2, *)
 struct KkomLiveActivity: Widget {
@@ -552,6 +558,8 @@ struct KkomLiveActivity: Widget {
         ActivityConfiguration(for: KkomActivityAttributes.self) { context in
             LockLiveView(state: context.state, isStale: context.isStale)
                 .activityBackgroundTint(Color.cCream)
+                // 낙서가 보이는 칸을 누르면 낙서장을 바로 연다(받고 바로 그림으로 답하기). 다른 장면은 그냥 앱.
+                .widgetURL(kkomTapURL(context.state))
         } dynamicIsland: { context in
             // 오래됨(150초 동안 신호 없음) = 상대 접속만 꺼진 것. 날씨·미세먼지는 그대로.
             let online = !context.isStale && context.state.online
@@ -669,6 +677,7 @@ struct KkomLiveActivity: Widget {
             } minimal: {
                 compactLeadView(presentation: presentation, online: online)
             }
+            .widgetURL(kkomTapURL(context.state))
         }
     }
 

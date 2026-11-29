@@ -3,6 +3,7 @@ import Capacitor
 import LocalAuthentication
 import UserNotifications
 import WidgetKit
+import SwiftUI
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -56,6 +57,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationWillTerminate(_ application: UIApplication) {}
 
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        // 잠금화면 낙서 칸·위젯 낙서를 누르면 kkommorning://canvas → 낙서장을 바로 연다(받고 바로 그림으로 답하기, 11/29 GPT 검토).
+        if url.scheme == "kkommorning", url.host == "canvas" {
+            DoodleDeepLink.openCanvas()
+            return true
+        }
         return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
     }
 
@@ -99,7 +105,21 @@ final class AppLock {
         if let c = cover { win.bringSubviewToFront(c) }
     }
 
-    private func hideCover() { cover?.isHidden = true }
+    private func hideCover() {
+        cover?.isHidden = true
+        if isUnlocked { drainUnlockWaiters() }
+    }
+
+    // 잠금이 풀린 뒤에 할 일(딥링크로 낙서장 열기 등) — 잠금 화면보다 먼저 내용이 보이면 안 된다.
+    private var unlockWaiters: [() -> Void] = []
+    func whenUnlocked(_ work: @escaping () -> Void) {
+        if isUnlocked && (cover == nil || cover?.isHidden == true) { work(); return }
+        unlockWaiters.append(work)
+    }
+    private func drainUnlockWaiters() {
+        let list = unlockWaiters; unlockWaiters.removeAll()
+        list.forEach { $0() }
+    }
 
     func markBackground() { backgroundedAt = Date(); showCover() }
 
@@ -135,5 +155,29 @@ final class AppLock {
                 // 실패 시 커버 유지 — 다음 활성화 때 재시도
             }
         }
+    }
+}
+
+// 잠금화면 낙서 칸·위젯에서 낙서장으로 바로 들어가기. me 는 앱그룹 pushUser(udaeng|kkomi) — 로그인 전이면 그냥 앱만 연다.
+enum DoodleDeepLink {
+    static func openCanvas() {
+        AppLock.shared.whenUnlocked {
+            // 첫 실행(콜드 스타트)이면 웹 화면이 자리 잡을 틈을 준다.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { present() }
+        }
+    }
+
+    private static func present() {
+        guard let me = UserDefaults(suiteName: "group.com.tonbonami.kkommorning")?.string(forKey: "pushUser"), me == "udaeng" || me == "kkomi" else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.flatMap { $0.windows }.first
+        guard var top = window?.rootViewController else { return }
+        while let next = top.presentedViewController { top = next }
+        if top is UIHostingController<CanvasScreen> { return }   // 이미 낙서장
+        let presenter = top
+        let screen = CanvasScreen(me: me, onClose: { presenter.dismiss(animated: true) })
+        let host = UIHostingController(rootView: screen)
+        host.modalPresentationStyle = .fullScreen
+        presenter.present(host, animated: true)
     }
 }

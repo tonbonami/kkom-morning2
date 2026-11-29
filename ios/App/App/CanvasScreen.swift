@@ -1,22 +1,52 @@
 import SwiftUI
 import PhotosUI
 
+// 낙서 → 상대 잠금화면 칸·위젯으로 보내는 일 + 그 상태(DoodleSendPhase, 겉모습은 DoodleSendStatus.swift Antigravity 시안).
+// 우댕 11/29 「전송되는 시점이 언제야? 저장 버튼도 없는데 긴가민가」 → 저장·전송을 사실대로 보여 준다(GPT 검토 반영):
+//   · 손을 멈추면 8초 뒤 자동 전송(직전 전송 30초 안이면 30초 채워서), 닫으면 바로 — 규칙은 그대로.
+//   · 「보냈어 ✓」는 서버가 실제로 잠금화면 칸을 보냈다고(apns true) 답했을 때만. 서버가 20초 쉼(throttled)이면 다시 기다린다.
+//   · 페이지를 바꾸면 앞 페이지 획을 먼저 보내고 새로 모은다(전엔 여러 페이지 획이 한 그림으로 섞였다).
 @MainActor
 final class DoodleLiveReporter: ObservableObject {
+    @Published private(set) var phase: DoodleSendPhase = .hidden
     private let me: String
     private let sessionId = UUID().uuidString
+    private var page: String = ""
     private var strokes: [DoodleStroke] = []
     private var dirty = false
+    private var inFlight = false
     private var lastSent = Date.distantPast
     private var pending: DispatchWorkItem?
     private let webBase = "https://kkommorning-v2.vercel.app"
 
     init(me: String) { self.me = me }
 
-    func add(_ stroke: DoodleStroke) {
+    func add(_ stroke: DoodleStroke, page: String) {
+        if page != self.page {
+            if dirty && !self.page.isEmpty { flush(force: true) }   // 앞 페이지 것은 앞 페이지 그림으로
+            strokes = []
+            self.page = page
+        }
         strokes.append(stroke)
         dirty = true
+        if !inFlight { phase = .saving }
         schedule(after: 8)
+    }
+
+    /// 획 저장 결과(Sync.onCommitResult)
+    func strokeSaved(_ ok: Bool) {
+        if !ok { phase = .saveFailed; return }
+        switch phase {
+        case .saving, .saveFailed: phase = dirty ? .waiting : .hidden
+        default: break
+        }
+    }
+
+    func sendNow() { flush(force: true) }
+
+    func retrySend() {
+        dirty = true
+        flush(force: true)
     }
 
     private func schedule(after seconds: TimeInterval) {
@@ -28,7 +58,7 @@ final class DoodleLiveReporter: ObservableObject {
 
     func flush(force: Bool = false) {
         pending?.cancel(); pending = nil
-        guard dirty else { return }
+        guard dirty, !inFlight else { return }
         let elapsed = Date().timeIntervalSince(lastSent)
         if !force && elapsed < 30 {
             schedule(after: 30 - elapsed)
@@ -38,16 +68,41 @@ final class DoodleLiveReporter: ObservableObject {
               let doodle = encodeDoodle(strokes),
               let url = URL(string: "\(webBase)/api/live-activity/event") else { return }
         dirty = false
+        inFlight = true
         lastSent = Date()
+        phase = .sending
         let from = me == "udaeng" ? "우댕" : "꼼이"
         let body: [String: Any] = [
             "from": from, "kind": "doodle", "doodle": doodle, "sessionId": sessionId,
         ]
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        URLSession.shared.dataTask(with: request).resume()
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            Task { @MainActor in self?.finish(ok: error == nil && code == 200 && (json?["ok"] as? Bool) == true, json: json) }
+        }.resume()
+    }
+
+    private func finish(ok: Bool, json: [String: Any]?) {
+        inFlight = false
+        guard ok else {
+            dirty = true
+            phase = .failed
+            return
+        }
+        if (json?["throttled"] as? Bool) == true {
+            // 서버가 20초 안에 또 온 걸 쉬게 했다 — 잠금화면 칸은 안 바뀜. 조금 뒤 다시 보낸다.
+            dirty = true
+            phase = .waiting
+            schedule(after: 21)
+            return
+        }
+        phase = (json?["apns"] as? Bool) == true ? .sentLock(at: Date()) : .sentWidgetOnly(at: Date())
+        if dirty { schedule(after: 8) }   // 보내는 사이에 더 그렸으면 그것도 이어서
     }
 }
 
@@ -134,6 +189,17 @@ struct CanvasScreen: View {
                         meBadge
                     }
                     .padding(.horizontal, 16).padding(.top, 6)
+                    // 저장·전송 상태(우댕 「저장 버튼도 없는데 긴가민가」) — 위쪽 바 바로 아래 가운데
+                    DoodleSendStatusPill(
+                        phase: doodleReporter.phase,
+                        partnerName: partnerName,
+                        onSendNow: { doodleReporter.sendNow() },
+                        onRetry: {
+                            if case .saveFailed = doodleReporter.phase { controller.retrySave() }
+                            else { doodleReporter.retrySend() }
+                        }
+                    )
+                    .padding(.top, 6)
                     Spacer()
                 }
                 toolbarLayer
@@ -141,12 +207,14 @@ struct CanvasScreen: View {
         }
         .onChange(of: controller.passageUrl) { url in loadPassage(url) }
         .onAppear {
-            controller.onDoodleStroke = { stroke in doodleReporter.add(stroke) }
+            controller.onDoodleStroke = { [controller] stroke in doodleReporter.add(stroke, page: controller.currentPage) }
+            controller.onStrokeSaved = { ok in doodleReporter.strokeSaved(ok) }
             loadPassage(controller.passageUrl)
         }
         .onDisappear {
             doodleReporter.flush(force: true)
             controller.onDoodleStroke = nil
+            controller.onStrokeSaved = nil
         }
         .photosPicker(isPresented: $showTracePicker, selection: $tracePickItem, matching: .images)
         .onChange(of: tracePickItem) { item in loadTracePhoto(item) }
@@ -612,4 +680,313 @@ struct CommentSheet: View {
         // 시트는 프레젠터의 컬러스킴을 항상 물려받진 않으므로 여기서도 라이트로 못박는다.
         .preferredColorScheme(.light)
     }
+}
+
+// ── 저장·전송 상태 알약 — Antigravity 시안 그대로(briefs/ag-doodle-status.md → ag-doodle-status-answer.md, 11/29) ──
+
+
+enum DoodleSendPhase: Equatable {
+  case hidden                   // nothing drawn yet in this visit
+  case saving                   // a stroke is being written (usually < 1 s)
+  case saveFailed               // last stroke failed to save (offline etc.)
+  case waiting                  // saved; will auto-send when the person stops drawing
+  case sending                  // request in flight
+  case sentLock(at: Date)       // server confirmed: partner's lock screen updated
+  case sentWidgetOnly(at: Date) // saved to partner's widget, but the lock-screen card could not be shown (partner has it off)
+  case failed                   // send failed
+}
+
+struct DoodleSendStatusPill: View {
+  let phase: DoodleSendPhase
+  let partnerName: String       // "꼼이" or "우댕"
+  let onSendNow: () -> Void     // shown in .waiting
+  let onRetry: () -> Void       // shown in .failed and .saveFailed
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private enum Palette {
+    static let ink = Color(red: 0.20, green: 0.255, blue: 0.333)       // #334155
+    static let rose = Color(red: 0.984, green: 0.482, blue: 0.659)     // #FB7BA8
+    static let udaengBlue = Color(red: 0.490, green: 0.827, blue: 0.988) // #7DD3FC
+    static let shadow = Color(red: 0.47, green: 0.39, blue: 0.31).opacity(0.14)
+    static let border = Color(red: 0.47, green: 0.39, blue: 0.31).opacity(0.10)
+  }
+
+  private var partnerColor: Color {
+    partnerName == "우댕" ? Palette.udaengBlue : Palette.rose
+  }
+
+  private var transitionAnimation: Animation? {
+    reduceMotion ? nil : .easeInOut(duration: 0.22)
+  }
+
+  private var pillTransition: AnyTransition {
+    reduceMotion
+      ? .opacity
+      : .opacity.combined(with: .scale(scale: 0.94))
+  }
+
+  var body: some View {
+    Group {
+      if phase != .hidden {
+        pillContent
+          .id(phaseIdentity)
+          .transition(pillTransition)
+      }
+    }
+    .animation(transitionAnimation, value: phase)
+    .environment(\.colorScheme, .light)
+  }
+
+  @ViewBuilder
+  private var pillContent: some View {
+    switch phase {
+    case .hidden:
+      EmptyView()
+
+    case .saving:
+      pillShell(hasButton: false) {
+        statusGroup(accessibilityText: "저장 중") {
+          ProgressView()
+            .controlSize(.mini)
+            .tint(Palette.ink)
+          statusText("저장 중…")
+        }
+      }
+
+    case .saveFailed:
+      pillShell(hasButton: true) {
+        statusGroup(accessibilityText: "저장이 안 됐어. 인터넷을 확인해 줘") {
+          statusDot(Palette.rose)
+          statusText("저장이 안 됐어 · 인터넷을 확인해 줘")
+        }
+        actionButton("다시 시도", action: onRetry)
+      }
+
+    case .waiting:
+      pillShell(hasButton: true) {
+        statusGroup(accessibilityText: "저장됐어. 그리기를 멈추면 \(partnerName) 잠금화면에 가요") {
+          statusDot(partnerColor)
+          statusText("저장됐어 · 그리기를 멈추면 \(partnerName) 잠금화면에 가요")
+        }
+        actionButton("지금 보내기", action: onSendNow)
+      }
+
+    case .sending:
+      pillShell(hasButton: false) {
+        statusGroup(accessibilityText: "\(partnerName) 잠금화면에 보내는 중") {
+          ProgressView()
+            .controlSize(.mini)
+            .tint(partnerColor)
+          statusText("\(partnerName) 잠금화면에 보내는 중…")
+        }
+      }
+
+    case .sentLock(let sentAt):
+      sentTimelinePill(
+        sentAt: sentAt,
+        fullText: "\(partnerName) 잠금화면에 보냈어 ✓",
+        fullAccessibility: "\(partnerName) 잠금화면에 보냈어",
+        collapsedAccessibility: "\(partnerName) 잠금화면에 보냄"
+      )
+
+    case .sentWidgetOnly(let sentAt):
+      sentTimelinePill(
+        sentAt: sentAt,
+        fullText: "\(partnerName) 위젯에 보냈어 · 잠금화면 칸은 꺼져 있어",
+        fullAccessibility: "\(partnerName) 위젯에 보냈어. 잠금화면 칸은 꺼져 있어",
+        collapsedAccessibility: "\(partnerName) 위젯에 보냄. 잠금화면 칸은 꺼져 있어"
+      )
+
+    case .failed:
+      pillShell(hasButton: true) {
+        statusGroup(accessibilityText: "못 보냈어") {
+          statusDot(Palette.rose)
+          statusText("못 보냈어")
+        }
+        actionButton("다시 보내기", action: onRetry)
+      }
+    }
+  }
+
+  private func sentTimelinePill(
+    sentAt: Date,
+    fullText: String,
+    fullAccessibility: String,
+    collapsedAccessibility: String
+  ) -> some View {
+    let collapseDate = sentAt.addingTimeInterval(3.0)
+
+    // 일정에 보낸 시각도 넣는다 — 접는 시각만 있으면 처음부터 「✓ 보냄」으로 접혀 보였다(맥 렌더로 확인, 11/29 통합 때 고침).
+    return TimelineView(.explicit([sentAt, collapseDate])) { context in
+      let isCollapsed = context.date >= collapseDate
+
+      Group {
+        if isCollapsed {
+          pillShell(hasButton: false, isCompact: true) {
+            statusGroup(accessibilityText: collapsedAccessibility) {
+              statusText("✓ 보냄")
+            }
+          }
+          .transition(pillTransition)
+        } else {
+          pillShell(hasButton: false) {
+            statusGroup(accessibilityText: fullAccessibility) {
+              statusDot(partnerColor)
+              statusText(fullText)
+            }
+          }
+          .transition(pillTransition)
+        }
+      }
+      .animation(transitionAnimation, value: isCollapsed)
+    }
+  }
+
+  private func pillShell<Content: View>(
+    hasButton: Bool,
+    isCompact: Bool = false,
+    @ViewBuilder content: () -> Content
+  ) -> some View {
+    HStack(spacing: 6) {
+      content()
+    }
+    .padding(.leading, isCompact ? 11 : 12)
+    .padding(.trailing, hasButton ? 3 : (isCompact ? 11 : 12))
+    .frame(height: isCompact ? 28 : (hasButton ? 36 : 34))
+    .frame(maxWidth: 340)
+    .background(.ultraThinMaterial, in: Capsule())
+    .overlay(
+      Capsule()
+        .strokeBorder(Palette.border, lineWidth: 0.75)
+    )
+    .shadow(color: Palette.shadow, radius: 10, x: 0, y: 6)
+    .accessibilityElement(children: .contain)
+  }
+
+  private func statusGroup<Content: View>(
+    accessibilityText: String,
+    @ViewBuilder content: () -> Content
+  ) -> some View {
+    HStack(spacing: 5) {
+      content()
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(accessibilityText)
+    .accessibilityAddTraits(.isStaticText)
+  }
+
+  private func statusText(_ text: String) -> some View {
+    Text(text)
+      .font(.system(size: 12, weight: .bold))
+      .foregroundStyle(Palette.ink)
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
+      .allowsTightening(true)
+  }
+
+  private func statusDot(_ color: Color) -> some View {
+    Circle()
+      .fill(color)
+      .frame(width: 6, height: 6)
+      .accessibilityHidden(true)
+  }
+
+  private func actionButton(_ title: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Text(title)
+        .font(.system(size: 12, weight: .bold))
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Palette.ink, in: Capsule())
+    }
+    .buttonStyle(PillActionButtonStyle(reduceMotion: reduceMotion))
+    .frame(minHeight: 32)
+    .contentShape(Capsule())
+  }
+
+  private var phaseIdentity: String {
+    switch phase {
+    case .hidden: return "hidden"
+    case .saving: return "saving"
+    case .saveFailed: return "saveFailed"
+    case .waiting: return "waiting"
+    case .sending: return "sending"
+    case .sentLock(let date): return "sentLock-\(date.timeIntervalSinceReferenceDate)"
+    case .sentWidgetOnly(let date): return "sentWidgetOnly-\(date.timeIntervalSinceReferenceDate)"
+    case .failed: return "failed"
+    }
+  }
+}
+
+private struct PillActionButtonStyle: ButtonStyle {
+  let reduceMotion: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .opacity(configuration.isPressed ? 0.82 : 1.0)
+      .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1.0)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+  }
+}
+
+#Preview("All Phases") {
+  let cream = Color(red: 1.0, green: 0.988, blue: 0.961) // #FFFCF5
+  let now = Date()
+
+  ScrollView {
+    VStack(spacing: 14) {
+      previewRow("hidden (비표시)") {
+        DoodleSendStatusPill(phase: .hidden, partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+      previewRow("saving") {
+        DoodleSendStatusPill(phase: .saving, partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+      previewRow("saveFailed") {
+        DoodleSendStatusPill(phase: .saveFailed, partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+      previewRow("waiting (꼼이)") {
+        DoodleSendStatusPill(phase: .waiting, partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+      previewRow("waiting (우댕)") {
+        DoodleSendStatusPill(phase: .waiting, partnerName: "우댕", onSendNow: {}, onRetry: {})
+      }
+      previewRow("sending") {
+        DoodleSendStatusPill(phase: .sending, partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+      previewRow("sentLock (방금 → 3초 후 축소)") {
+        DoodleSendStatusPill(phase: .sentLock(at: now), partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+      previewRow("sentLock (3초 경과 후)") {
+        DoodleSendStatusPill(phase: .sentLock(at: now.addingTimeInterval(-5)), partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+      previewRow("sentWidgetOnly (방금 → 3초 후 축소)") {
+        DoodleSendStatusPill(phase: .sentWidgetOnly(at: now), partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+      previewRow("sentWidgetOnly (3초 경과 후)") {
+        DoodleSendStatusPill(phase: .sentWidgetOnly(at: now.addingTimeInterval(-5)), partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+      previewRow("failed") {
+        DoodleSendStatusPill(phase: .failed, partnerName: "꼼이", onSendNow: {}, onRetry: {})
+      }
+    }
+    .padding(20)
+    .frame(maxWidth: .infinity)
+  }
+  .background(cream.ignoresSafeArea())
+  .preferredColorScheme(.light)
+}
+
+private func previewRow<Content: View>(
+  _ label: String,
+  @ViewBuilder content: () -> Content
+) -> some View {
+  VStack(spacing: 6) {
+    Text(label)
+      .font(.caption2)
+      .foregroundStyle(Color(red: 0.20, green: 0.255, blue: 0.333).opacity(0.6))
+    content()
+  }
 }

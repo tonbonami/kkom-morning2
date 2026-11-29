@@ -33,7 +33,8 @@ struct KkomPhotoWidgetView: View {
       background: { widgetBackground },
       content: { widgetContent }
     )
-    .widgetURL(URL(string: "kkommorning://widget-photo"))
+    // 낙서를 누르면 낙서장(바로 답하기), 사진은 앱.
+    .widgetURL(URL(string: entry.kind == .doodle ? "kkommorning://canvas" : "kkommorning://widget-photo"))
   }
 
   @ViewBuilder
