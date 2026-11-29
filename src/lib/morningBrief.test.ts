@@ -1,0 +1,63 @@
+import { describe, it, expect } from 'vitest';
+import { morningBrief, eveningBrief, rainToday, hourLabel, type Slot } from './morningBrief';
+
+const at = (h: number, o: Partial<Slot> = {}): Slot => ({
+  time: `2026-12-01T${String(h).padStart(2, '0')}:00:00+09:00`, temp: 2 + h / 3, sky: '1', pty: '0', precipProb: 0, ...o,
+});
+const NOW = Date.parse('2026-12-01T07:10:00+09:00');
+
+describe('평일 아침 브리핑 글', () => {
+  it('비 소식 없는 맑은 날', () => {
+    const hourly = Array.from({ length: 17 }, (_, i) => at(7 + i));
+    const m = morningBrief({ today: { high: 9 }, hourly }, { grade: '좋음' }, NOW);
+    expect(m.title).toBe('☀️ 호평동 · 아침 4° → 낮 9°');
+    expect(m.body).toBe('오늘은 비 소식 없어요 · 미세먼지 좋음🌿');
+  });
+
+  it('오후 3시부터 비 — 우산', () => {
+    const hourly = Array.from({ length: 17 }, (_, i) => {
+      const h = 7 + i;
+      return at(h, h >= 15 ? { pty: '1', precipProb: 70, sky: '4' } : { precipProb: h === 14 ? 40 : 10 });
+    });
+    const m = morningBrief({ today: { high: 8 }, hourly }, { grade: '나쁨' }, NOW);
+    expect(m.title.startsWith('🌂 호평동')).toBe(true);
+    expect(m.body).toBe('오후 3시부터 비 70% — 우산 챙겨 · 미세먼지 나쁨😷 — 마스크 챙겨');
+  });
+
+  it('최고 기온이 없으면 남은 시간 중 최고로', () => {
+    const hourly = [at(7, { temp: 1 }), at(13, { temp: 6 }), at(18, { temp: 3 })];
+    expect(morningBrief({ hourly }, { grade: '보통' }, NOW).title).toBe('☀️ 호평동 · 아침 1° → 낮 6°');
+  });
+
+  it('내일 칸은 오늘 비로 세지 않는다', () => {
+    const hourly = [at(7), at(23), { ...at(1), time: '2026-12-02T01:00:00+09:00', pty: '1', precipProb: 90 }];
+    expect(rainToday(hourly, '2026-12-01')).toBeNull();
+  });
+
+  it('눈·시각 이름', () => {
+    expect(rainToday([at(9, { pty: '3', precipProb: 60 })], '2026-12-01')).toEqual({ kind: '눈', from: 9, prob: 60 });
+    expect(hourLabel(12)).toBe('낮 12시');
+    expect(hourLabel(15)).toBe('오후 3시');
+    expect(hourLabel(8)).toBe('오전 8시');
+  });
+
+  it('미세먼지 정보가 없으면 공기 줄을 뺀다', () => {
+    expect(morningBrief({ hourly: [at(7)] }, { grade: '정보 없음' }, NOW).body).toBe('오늘은 비 소식 없어요');
+  });
+
+  it('저녁(중구): 지금 → 밤, 비가 없으면 비 줄 없음', () => {
+    const EVE = Date.parse('2026-12-01T17:50:00+09:00');
+    const hourly = [at(18, { temp: 6 }), at(20, { temp: 4 }), at(23, { temp: 2 })];
+    const m = eveningBrief({ hourly }, { grade: '나쁨' }, EVE);
+    expect(m.title).toBe('☀️ 서울 중구 · 지금 6° → 밤 2°');
+    expect(m.body).toBe('미세먼지 나쁨😷 — 퇴근길 마스크 챙겨');
+  });
+
+  it('저녁: 비 오면 비 예보까지', () => {
+    const EVE = Date.parse('2026-12-01T17:50:00+09:00');
+    const hourly = [at(18, { temp: 6 }), at(19, { temp: 5, pty: '1', precipProb: 80 }), at(22, { temp: 4, pty: '1', precipProb: 60 })];
+    const m = eveningBrief({ hourly }, { grade: '보통' }, EVE);
+    expect(m.title).toBe('🌂 서울 중구 · 지금 6° → 밤 4°');
+    expect(m.body).toBe('오후 7시부터 비 80% — 우산 챙겨 · 미세먼지 보통🌤');
+  });
+});

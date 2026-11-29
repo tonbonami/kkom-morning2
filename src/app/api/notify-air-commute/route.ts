@@ -4,6 +4,9 @@
 //
 // 좋음~매우 나쁨 매일 발송(B안). 수동 테스트는 ?key=CRON_SECRET&force=1
 // 2026-11-29 우댕 「할래」: 웹푸시만 가던 걸 APNs(앱·워치)도 태움 + 평일엔 집(호평동) 한 줄 덧붙임.
+// 2026-11-29 저녁 우댕 「저녁 5:50은 꼼이에게 중구 기준으로 기온과 미세먼지 똑같이 알림 해주면 돼. 비오면 비예보까지.」
+//   → 평일은 **꼼이에게만** 서울 중구 날씨 브리핑(lib/morningBrief.ts eveningBrief — 지금→밤 기온·비 올 때만 비 예보·공기).
+//   주말은 아래 옛 흐름 그대로(금곡동 공기만, 둘 다). ?dry=1 = 보내지 않고 평일 글만 돌려준다(공개 날씨·공기뿐).
 
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
@@ -12,6 +15,18 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { sendApns } from '@/lib/apns';
 import { promotePendingLetters } from '@/lib/promoteLetters';
+import { eveningBrief, type WeatherLite, type AirLite } from '@/lib/morningBrief';
+
+const WORK = { nx: 60, ny: 127, station: '중구', region: '서울' };   // 서울 중구 — 홈 화면 위치와 같은 값
+
+async function eveningWorkBrief(origin: string, at = Date.now()) {
+  const [w, air] = await Promise.all([
+    fetch(`${origin}/api/weather?nx=${WORK.nx}&ny=${WORK.ny}`, { cache: 'no-store' }).then((r) => r.json() as Promise<WeatherLite>).catch(() => ({} as WeatherLite)),
+    fetch(`${origin}/api/air?station=${encodeURIComponent(WORK.station)}&region=${encodeURIComponent(WORK.region)}`, { cache: 'no-store' })
+      .then((r) => r.json() as Promise<AirLite>).catch(() => ({ grade: '정보 없음' } as AirLite)),
+  ]);
+  return eveningBrief(w, { grade: air?.grade ?? '정보 없음' }, at);
+}
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -72,6 +87,11 @@ function makePayload(grade: string, locationLabel: string, isWeekend: boolean) {
 }
 
 export async function GET(req: NextRequest) {
+  const url0 = new URL(req.url);
+  if (url0.searchParams.get('dry') === '1') {
+    const atMs = Date.parse(url0.searchParams.get('at') ?? '');   // 시험: 그 시각에 보낸다고 치고
+    return NextResponse.json({ dry: true, to: 'kkomi', ...(await eveningWorkBrief(url0.origin, Number.isFinite(atMs) ? atMs : Date.now())) });
+  }
   if (!authorized(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
@@ -82,6 +102,24 @@ export async function GET(req: NextRequest) {
   const force = url.searchParams.get('force') === '1';
 
   const { station, region, label, isWeekend } = pickLocation();
+
+  // 평일 — 꼼이에게만, 서울 중구 날씨 브리핑(앱·워치 APNs). 웹푸시 구독은 꼼이 것만.
+  if (!isWeekend) {
+    const msg = await eveningWorkBrief(url.origin);
+    const kkomi = await sendApns('kkomi', msg.title, msg.body).catch(() => false);
+    const snap = await getDocs(collection(db, 'pushSubscriptions'));
+    let web = 0;
+    await Promise.all(snap.docs.map(async (d) => {
+      const s = d.data() as { name: string; endpoint: string; keys: { p256dh: string; auth: string } };
+      if (s.name !== '꼼이') return;
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys } as never, JSON.stringify({ ...msg, url: '/' })); web++; }
+      catch (e: unknown) {
+        const status = (e as { statusCode?: number })?.statusCode;
+        if (status === 404 || status === 410) await deleteDoc(d.ref).catch(() => {});
+      }
+    }));
+    return NextResponse.json({ weekday: true, to: 'kkomi', ...msg, apns: { kkomi }, web });
+  }
 
   // /api/air 에 station/region 넘겨서 호출
   const airRes = await fetch(
