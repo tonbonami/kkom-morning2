@@ -41,6 +41,16 @@ export interface Notice {
 /** 최신이 위. 새 글은 **맨 위에** 더한다. */
 export const NOTICES: Notice[] = [
   {
+    // 설정 화면과 같이 생긴 것 — 홈에는 안 띄우고(한 번에 한 장 — 위젯·낙서장 글이 떠 있다) 목록에만.
+    id: 'settings-applock-2026-11',
+    type: 'update',
+    title: '설정이 생겼어요 — 앱 잠금도 켜고 끌 수 있어요',
+    body: '홈 위쪽 톱니를 누르면 설정이에요. 지난 공지·카드 배치·이모티콘 관리를 한곳에서 찾을 수 있어요.\nFace ID 앱 잠금을 끄면 앱을 열 때 바로 들어가요.',
+    date: '2026-11-29',
+    minBuild: 80,
+    action: { kind: 'link', label: '설정 열기', href: '/settings' },
+  },
+  {
     // 11/29 하루치 큰 것 셋을 한 장으로(사이담 「한 번에 한 장」) — 우리 사진 위젯(76)·브이 캐릭터(77)·낙서장 보냄 표시(78)·붓(79).
     id: 'widget-doodle-2026-11',
     type: 'update',
