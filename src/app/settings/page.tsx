@@ -3,10 +3,11 @@
 // 설정 — 우댕 11/29 「우리는 사이담처럼 설정 화면이 없는거 맞아?」 → 사이담 settings/page.tsx 의 짜임(Section·Row·NoticesRow)을
 // 그대로 옮기고, 꼼모닝에 있는 것만 넣었다(사이담 방 답: 구입·가족·방·안전·선물함 설정은 사이담 전용이라 뺌).
 // 입구: 홈 위쪽 오른쪽 작은 톱니(Antigravity 시안, 안 읽은 공지 있으면 주황 점).
-// ⚠️ 앱 잠금 켜고 끄기는 아이폰 앱(AppDelegate AppLock)도 고쳐야 해서 다음 단계 — 지금은 「항상 켜짐」만 보여 준다.
+// 앱 잠금 켜고 끄기(11/29) — 사이담처럼 기기 설정(lib/appLock.ts → 네이티브 AppLock 플러그인, TestFlight 80부터). 웹(브라우저)에선 줄을 안 그린다.
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, Megaphone, LayoutGrid, Smile, Smartphone, Lock, Info, ChevronRight } from 'lucide-react';
+import { ChevronLeft, Megaphone, LayoutGrid, Smile, Smartphone, Lock, LockOpen, Info, ChevronRight, LoaderCircle } from 'lucide-react';
+import { lockSupport, getLock, setLock, type LockSupport } from '@/lib/appLock';
 import { honeyMe } from '@/lib/honeybrary';
 import { useNoticesRead } from '@/lib/noticeRead';
 import { NOTICES, NOTICE_IDS } from '@/lib/notices';
@@ -28,6 +29,31 @@ export default function SettingsPage() {
   const back = () => { if (window.history.length > 1) router.back(); else router.replace('/'); };
   // 버전 줄을 누르면 화면을 새로 받는다(앱이 옛 화면을 붙들고 있을 때 — 사이담과 같은 쓰임)
   const reloadFresh = () => { try { window.location.reload(); } catch { /* 무시 */ } };
+
+  // 앱 잠금 — 'native' 면 스위치, 'old'(80 전 빌드)면 안내만, 'web' 이면 줄 없음
+  const [support, setSupport] = useState<LockSupport | null>(null);
+  const [lock, setLockState] = useState<boolean | null>(null);
+  const [lockBusy, setLockBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void lockSupport().then(async (s) => {
+      if (!alive) return;
+      setSupport(s);
+      if (s === 'native') { const v = await getLock(); if (alive) setLockState(v ?? true); }   // 모르면 켬(실제 기본값)
+    });
+    return () => { alive = false; };
+  }, []);
+  async function toggleLock() {
+    if (lock === null || lockBusy) return;
+    // 끄는 쪽만 한 번 묻는다 — 잠금을 끄면 폰을 연 사람은 누구나 바로 들어온다. 켜는 쪽은 안전해지는 방향이라 묻지 않는다.
+    if (lock && !window.confirm('잠금을 끄면 이 폰을 연 사람은 누구나 꼼모닝을 바로 볼 수 있어요. 끌까요?')) return;
+    setLockBusy(true);
+    try {
+      const now = await setLock(!lock);   // ⚠️ 바뀐 뒤의 실제 상태 — false 는 「끄기 성공」이다(사이담에서 실패로 읽던 실수)
+      if (now === null) alert('바꾸지 못했어요. 앱을 완전히 껐다 켜고 다시 해 주세요.');
+      else setLockState(now);
+    } finally { setLockBusy(false); }
+  }
 
   return (
     <main className="sd-app min-h-screen px-5"
@@ -56,10 +82,22 @@ export default function SettingsPage() {
                desc="낙서·선물·공기 소식이 있을 때만 상대 잠금화면에 떠요. 아이폰 설정 › 꼼모닝 › 「실시간 현황」에서 켜고 꺼요." />
         </Section>
 
-        <Section title="앱 잠금">
-          <Row icon={<Lock size={17} />} label="Face ID 잠금 · 항상 켜짐"
-               desc="앱을 30초 넘게 떠나 있다 돌아오면 Face ID(또는 암호)로 열어요. 켜고 끄기는 다음 업데이트에서 생겨요." />
-        </Section>
+        {support === 'native' && lock !== null && (
+          <Section title="앱 잠금">
+            <Row icon={lockBusy ? <LoaderCircle size={17} className="animate-spin" /> : lock ? <Lock size={17} /> : <LockOpen size={17} />}
+                 label={lock ? 'Face ID로 잠겨 있어요' : '잠금 꺼져 있어요'}
+                 desc={lock
+                   ? '앱을 30초 넘게 떠나 있다 돌아오면 Face ID(또는 암호)로 열어요 · 눌러서 끄기'
+                   : '앱을 열 때 바로 들어가요 · 눌러서 켜기'}
+                 onClick={toggleLock} />
+          </Section>
+        )}
+        {support === 'old' && (
+          <Section title="앱 잠금">
+            <Row icon={<Lock size={17} />} label="Face ID로 잠겨 있어요"
+                 desc="켜고 끄기는 TestFlight 80부터 돼요 — 업데이트 후 앱을 완전히 껐다 켜 주세요." />
+          </Section>
+        )}
 
         <Section title="버전">
           <Row icon={<Info size={17} />} label={`꼼모닝 웹 ${WEB_SHA}`}
