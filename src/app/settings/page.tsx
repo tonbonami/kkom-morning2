@@ -34,6 +34,7 @@ export default function SettingsPage() {
   const [support, setSupport] = useState<LockSupport | null>(null);
   const [lock, setLockState] = useState<boolean | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);   // 끄기 확인 상자(사이담 Confirm — 시스템 확인창은 단추가 영어로 나와서)
   useEffect(() => {
     let alive = true;
     void lockSupport().then(async (s) => {
@@ -43,10 +44,11 @@ export default function SettingsPage() {
     });
     return () => { alive = false; };
   }, []);
-  async function toggleLock() {
+  async function toggleLock(confirmed = false) {
     if (lock === null || lockBusy) return;
     // 끄는 쪽만 한 번 묻는다 — 잠금을 끄면 폰을 연 사람은 누구나 바로 들어온다. 켜는 쪽은 안전해지는 방향이라 묻지 않는다.
-    if (lock && !window.confirm('잠금을 끄면 이 폰을 연 사람은 누구나 꼼모닝을 바로 볼 수 있어요. 끌까요?')) return;
+    if (lock && !confirmed) { setConfirmOff(true); return; }
+    setConfirmOff(false);
     setLockBusy(true);
     try {
       const now = await setLock(!lock);   // ⚠️ 바뀐 뒤의 실제 상태 — false 는 「끄기 성공」이다(사이담에서 실패로 읽던 실수)
@@ -89,7 +91,13 @@ export default function SettingsPage() {
                  desc={lock
                    ? '앱을 30초 넘게 떠나 있다 돌아오면 Face ID(또는 암호)로 열어요 · 눌러서 끄기'
                    : '앱을 열 때 바로 들어가요 · 눌러서 켜기'}
-                 onClick={toggleLock} />
+                 onClick={() => toggleLock()} />
+            {confirmOff && (
+              <Confirm title="잠금을 끌까요?"
+                       body={'잠금을 끄면 이 폰을 연 사람은 누구나 꼼모닝을 바로 볼 수 있어요.\n언제든 여기서 다시 켤 수 있어요.'}
+                       okLabel="끄기" busy={lockBusy}
+                       onCancel={() => setConfirmOff(false)} onOk={() => toggleLock(true)} />
+            )}
           </Section>
         )}
         {support === 'old' && (
@@ -135,6 +143,30 @@ function NoticesRow({ me, onClick }: { me: string; onClick: () => void }) {
       {unread > 0 && <span aria-label="안 읽은 공지 있음" className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 'var(--sd-crit, #E5484D)' }} />}
       <ChevronRight size={16} style={{ color: 'var(--sd-faint)' }} />
     </button>
+  );
+}
+
+// 사이담 Confirm 을 줄여서(지우기 확인용 칸들은 뺌) — 위험한 쪽으로 바꿀 때만 쓴다
+function Confirm({ title, body, onCancel, onOk, busy, okLabel }: {
+  title: string; body: string; onCancel: () => void; onOk: () => void; busy?: boolean; okLabel: string;
+}) {
+  return (
+    <div className="sd-card px-4 py-4">
+      <p className="text-[14.5px] font-extrabold mb-1.5" style={{ color: 'var(--sd-crit)' }}>{title}</p>
+      <p className="text-[13px] leading-relaxed mb-3.5 whitespace-pre-line" style={{ color: 'var(--sd-muted)' }}>{body}</p>
+      <div className="flex gap-2">
+        <button onClick={onCancel} className="flex-1 py-2.5 rounded-xl text-[13.5px] font-bold"
+                style={{ background: 'var(--sd-card-solid)', color: 'var(--sd-muted)' }}>
+          그만두기
+        </button>
+        <button onClick={onOk} disabled={busy}
+                className="flex-1 py-2.5 rounded-xl text-[13.5px] font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-40"
+                style={{ background: 'var(--sd-crit)', color: '#fff' }}>
+          {busy && <LoaderCircle size={14} className="animate-spin" />}
+          {okLabel}
+        </button>
+      </div>
+    </div>
   );
 }
 
