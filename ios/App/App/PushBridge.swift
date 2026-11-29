@@ -21,6 +21,8 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
 
     func register(user: String) {
         if !user.isEmpty { self.user = user }
+        LiveActivityManager.shared.startObservers()
+        LiveActivityManager.shared.refreshTokenOwner()
         // ⚠️ delegate를 여기(웹뷰/Capacitor 로드 후 JS가 호출)서 잡아야 안 덮임 → 포그라운드 배너 뜸.
         UNUserNotificationCenter.current().delegate = self
         registerReplyCategory()

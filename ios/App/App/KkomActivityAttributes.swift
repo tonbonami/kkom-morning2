@@ -17,5 +17,12 @@ struct KkomActivityAttributes: ActivityAttributes {
         var skyEmoji: String
         var rainEmoji: String?
         var partnerMood: String?
+        var doodle: String?
+        var doodleFrom: String?
+        var doodleAt: Double?
+        var giftIds: [String]?
+        var giftFrom: String?
+        var giftMsg: String?
+        var airBetterUntil: Double?
     }
 }

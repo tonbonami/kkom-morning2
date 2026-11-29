@@ -29,6 +29,7 @@ class MainViewController: CAPBridgeViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         UNUserNotificationCenter.current().delegate = PushManager.shared
+        LiveActivityManager.shared.startObservers()
         if let webView = bridge?.webView { DeepLink.attach(webView) }
     }
 
@@ -36,6 +37,11 @@ class MainViewController: CAPBridgeViewController {
     // 시뮬레이터 확인용 — `simctl launch … -diaryInkDemo` 면 필기 화면을 견본 획(펜·연필·크레파스·형광펜·지우개)과 함께 바로 띄운다. 출시 빌드엔 없음.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // 잠금화면 칸 견본(-laDemo <장면>) — 「일 생길 때만」 칸 모양을 서버 없이 본다.
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-laDemo") {
+            LiveActivityManager.shared.startDemo(i + 1 < args.count ? args[i + 1] : "doodle")
+        }
         // 사진첩 바로 저장 시험(-mediaSaveDemo) — 웹(자바스크립트)에서 MediaSave 플러그인을 부르는 실제 길로 두 장(PNG·WebP)을 넣고 결과를 창으로.
         //   웹 쪽 함정(플러그인 객체를 async 에서 return → then 대기)과 별개로, 다리(bridge)·getArray·권한·저장이 끝까지 도는지 본다.
         if ProcessInfo.processInfo.arguments.contains("-mediaSaveDemo"), presentedViewController == nil {
@@ -248,8 +254,8 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             UserDefaults(suiteName: "group.com.tonbonami.kkommorning")?.set(data, forKey: "kkomState")
             if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
         }
-        // Live Activity 비활성화(우댕 요청): 시작·갱신 안 함. 남아있던 잠금화면 액티비티도 종료.
-        LiveActivityManager.shared.end()
+        // 왜: 11/29부터 잠금화면 칸은 새 일이 올 때만 서버가 켠다. 앱을 열어 봤으면 즉시 닫는다.
+        LiveActivityManager.shared.endOnAppOpen()
         call.resolve()
     }
 

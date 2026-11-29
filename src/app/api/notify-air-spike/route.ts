@@ -15,8 +15,10 @@ import webpush from 'web-push';
 import { db } from '@/lib/firebase';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, doc, getDoc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
-import { sendApns } from '@/lib/apns';
-import { AIR_RANK as RANK, isAirSpike as isSpike } from '@/lib/airSpike';
+import { deliverLiveActivity, sendApns } from '@/lib/apns';
+import { AIR_RANK as RANK, isAirBetter, isAirSpike as isSpike } from '@/lib/airSpike';
+import { adminRtdb } from '@/lib/firebaseAdmin';
+import { loadMergedLiveActivityState, shouldEndAirBetterActivity } from '@/lib/liveActivity';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -51,21 +53,27 @@ export async function GET(req: NextRequest) {
   const { day, hour } = kstNow();
   const ref = doc(db, 'airWatch', 'state');
   const snap = await getDoc(ref).catch(() => null);
-  const state = (snap?.exists() ? snap.data() : {}) as { day?: string; sent?: number; last?: Record<string, string> };
+  const state = (snap?.exists() ? snap.data() : {}) as {
+    day?: string; sent?: number; betterSent?: Record<string, boolean>; last?: Record<string, string>;
+  };
   const sentToday = state.day === day ? state.sent ?? 0 : 0;
+  const betterSent = state.day === day ? state.betterSent ?? {} : {};
   const last = state.last ?? {};
 
-  const now: Record<string, { grade: string; pm25: number | null }> = {};
+  const now: Record<string, { grade: string; pm10: number | null; pm25: number | null }> = {};
   await Promise.all(PLACES.map(async (p) => {
     try {
       const j = await (await fetch(`${url.origin}/api/air?station=${encodeURIComponent(p.station)}&region=${encodeURIComponent(p.region)}`, { cache: 'no-store' })).json();
-      now[p.station] = { grade: j?.grade ?? '정보 없음', pm25: j?.pm25 ?? null };
-    } catch { now[p.station] = { grade: '정보 없음', pm25: null }; }
+      now[p.station] = { grade: j?.grade ?? '정보 없음', pm10: j?.pm10 ?? null, pm25: j?.pm25 ?? null };
+    } catch { now[p.station] = { grade: '정보 없음', pm10: null, pm25: null }; }
   }));
 
   const spikes = PLACES.filter((p) => isSpike(last[p.station], now[p.station]?.grade));
   const quiet = hour < 8 || hour >= 22 || hour === 18;   // 밤 + 정해진 알림 직후(07시대·17:50 다음 18시대)
   const willSend = spikes.length > 0 && !quiet && sentToday < MAX_PER_DAY;
+  const better = PLACES.filter((p) => isAirBetter(last[p.station], now[p.station]?.grade));
+  const betterTargets = (['udaeng', 'kkomi'] as const).filter((k) => !betterSent[k]);
+  const willSendBetter = better.length > 0 && !quiet && betterTargets.length > 0;
 
   // 다음 비교용 등급 — '정보 없음'이면 지난 값 유지(측정소 점검 때 「보통→정보 없음→나쁨」을 놓치지 않게).
   const nextLast: Record<string, string> = { ...last };
@@ -85,7 +93,11 @@ export async function GET(req: NextRequest) {
   }
 
   if (dry) {
-    return NextResponse.json({ dry: true, day, hour, sentToday, last, now, spikes: spikes.map((p) => p.label), quiet, willSend, payload });
+    return NextResponse.json({
+      dry: true, day, hour, sentToday, betterSent, last, now,
+      spikes: spikes.map((p) => p.label), better: better.map((p) => p.label),
+      quiet, willSend, willSendBetter, payload,
+    });
   }
 
   const apns: Record<string, boolean> = {};
@@ -112,7 +124,74 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  await setDoc(ref, { day, sent: sentToday + (willSend ? 1 : 0), last: nextLast, checkedAt: Date.now() }).catch(() => null);
+  if (willSendBetter) {
+    const place = better[0];
+    const before = last[place.station];
+    const current = now[place.station];
+    const title = '공기 나아졌어 🌿';
+    const body = `${place.label} 미세먼지가 ${before}→${current.grade}으로 내려왔어. 미세먼지로는 지금이 더 나은 때야`;
+    await Promise.all(betterTargets.map(async (k) => {
+      apns[`better:${k}`] = await sendApns(k, title, body).catch(() => false);
+      betterSent[k] = true;
+    }));
+  }
 
-  return NextResponse.json({ day, hour, spikes: spikes.map((p) => p.label), quiet, sent: willSend, now, apns, web });
+  const airEvents = [
+    ...spikes.map((place) => ({ place, kind: 'spike' as const })),
+    ...better.map((place) => ({ place, kind: 'better' as const })),
+  ];
+  if (airEvents.length > 0) {
+    // 주인 칸의 동네와 같은 측정소만 원격으로 켜고 새 수치를 반영한다.
+    await Promise.all((['udaeng', 'kkomi'] as const).map(async (ownerKey) => {
+      const merged = await loadMergedLiveActivityState(ownerKey).catch(() => null);
+      const matching = airEvents.find(({ place }) => merged?.airLoc === place.station || merged?.airLoc === place.label);
+      const root = adminRtdb();
+      if (!matching || !merged || !root) return;
+
+      const { place, kind } = matching;
+      const values = now[place.station];
+      const eventNow = Date.now();
+      const airBetterUntil = kind === 'better' ? eventNow + 30 * 60 * 1000 : undefined;
+      const writes: Promise<unknown>[] = [
+        root.ref(`liveActivityState/${ownerKey}`).update({
+          airGrade: values.grade, pm10: values.pm10, pm25: values.pm25,
+        }),
+      ];
+      if (airBetterUntil) {
+        writes.push(root.ref(`liveActivityExtra/${ownerKey}`).update({ airBetterUntil }));
+      }
+      await Promise.all(writes);
+
+      const updated = await loadMergedLiveActivityState(ownerKey);
+      if (!updated) return;
+      const startAlert = kind === 'better'
+        ? {
+            title: '공기 나아졌어 🌿',
+            body: `${place.label} 미세먼지가 ${last[place.station]}→${values.grade}으로 내려왔어`,
+          }
+        : {
+            title: `${values.grade === '매우 나쁨' ? '🚨' : '😷'} ${place.label} 미세먼지 방금 나빠졌어`,
+            body: `${last[place.station]} → ${values.grade}`,
+          };
+      const shouldEnd = kind === 'better' && shouldEndAirBetterActivity(updated, eventNow);
+      const delivered = await deliverLiveActivity(ownerKey, updated, {
+        staleInSec: 150,
+        startAlert,
+        alertSound: false,
+        endAtMs: shouldEnd ? airBetterUntil : undefined,
+      }).catch(() => false);
+      // 왜: 종료 푸시 뒤에는 끝난 칸에 다음 update를 보내지 않고 새 일에 push-to-start를 쓴다.
+      if (delivered && shouldEnd) await root.ref(`liveActivityTokens/${ownerKey}`).remove();
+    }));
+  }
+
+  await setDoc(ref, {
+    day, sent: sentToday + (willSend ? 1 : 0), betterSent,
+    last: nextLast, checkedAt: Date.now(),
+  }).catch(() => null);
+
+  return NextResponse.json({
+    day, hour, spikes: spikes.map((p) => p.label), better: better.map((p) => p.label),
+    quiet, sent: willSend, sentBetter: willSendBetter, now, apns, web,
+  });
 }

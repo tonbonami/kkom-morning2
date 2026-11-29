@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import http2 from 'node:http2';
 import { isQuietHoursKst } from './kst';
 import { adminRtdb } from './firebaseAdmin';
+import { chooseLiveActivityDelivery, fitLiveActivityState } from './liveActivity';
 // 개행 이스케이프 복원 + 앞뒤 잡문자(zsh % 등) 제거 — BEGIN~END PEM 블록만 추출
 const APNS_KEY = (() => {
   const raw = (process.env.APNS_KEY || '').replace(/\\n/g, '\n');
@@ -147,44 +148,96 @@ export async function sendApnsWatch(userKey: string, title: string, body: string
   return res.status === 200;
 }
 
-// Live Activity 갱신 푸시 — content-state 전체 교체(부분 병합 아님). 토큰은 liveActivityTokens/{userKey}.
-// aps.content-state 키는 iOS ContentState(Codable) 프로퍼티명과 정확히 일치해야 함.
-export async function sendLiveActivity(
+export type LiveActivityAlert = { title: string; body: string };
+
+/**
+ * 살아 있는 갱신 토큰은 update, 7시간 30분이 지났거나 없으면 push-to-start 토큰을 쓴다.
+ * 왜: 끝난 활동의 토큰으로 계속 보내면 APNs 200이어도 잠금화면은 다시 살아나지 않는다.
+ */
+export async function deliverLiveActivity(
   userKey: string,
   state: Record<string, unknown>,
-  opts?: { event?: 'update' | 'end'; staleInSec?: number },
+  opts?: {
+    alert?: LiveActivityAlert;
+    startAlert?: LiveActivityAlert;
+    staleInSec?: number;
+    allowStart?: boolean;
+    alertSound?: boolean;
+    endAtMs?: number;
+  },
 ): Promise<boolean> {
   if (!APNS_KEY || !KEY_ID || !TEAM_ID) return false;
+  const root = adminRtdb();
+  if (!root) return false;
 
-  let token: string | null = null;
+  type UpdateToken = { token?: string; startedAt?: number };
+  type StartToken = { token?: string };
+  let update: UpdateToken | null = null;
+  let start: StartToken | null = null;
   try {
-    const j = (await adminRtdb()?.ref(`liveActivityTokens/${userKey}`).get())?.val() as { token?: string } | null | undefined;
-    token = j?.token || null;
+    const [u, s] = await Promise.all([
+      root.ref(`liveActivityTokens/${userKey}`).get(),
+      root.ref(`liveActivityStartTokens/${userKey}`).get(),
+    ]);
+    update = u.val() as UpdateToken | null;
+    start = s.val() as StartToken | null;
   } catch {
     return false;
   }
-  if (!token) return false;
 
-  const now = Math.floor(Date.now() / 1000);
+  const nowMs = Date.now();
+  const mode = chooseLiveActivityDelivery(update, start, nowMs);
+  if (mode === 'none') return false;
+  if (mode === 'start' && opts?.allowStart === false) return false;
+
+  // 같은 주인에게 원격 시작은 60초에 한 번만. update는 막지 않는다.
+  if (mode === 'start') {
+    const metaRef = root.ref(`pushMeta/${userKey}/lastLAStart`);
+    try {
+      const tx = await metaRef.transaction((last) =>
+        typeof last === 'number' && nowMs - last < 60 * 1000 ? undefined : nowMs,
+      );
+      if (!tx.committed) return false;
+    } catch {
+      return false;
+    }
+  }
+
+  const fitted = fitLiveActivityState(state);
+  const now = Math.floor(nowMs / 1000);
+  const event = mode === 'update' && opts?.endAtMs ? 'end' : mode;
   const aps: Record<string, unknown> = {
     timestamp: now,
-    event: opts?.event ?? 'update',
-    'content-state': state,
+    event,
+    'content-state': fitted.state,
   };
   if (opts?.staleInSec) aps['stale-date'] = now + opts.staleInSec;
-  const payload = JSON.stringify({ aps });
+  if (opts?.endAtMs) aps['dismissal-date'] = Math.floor(opts.endAtMs / 1000);
+  if (mode === 'start') {
+    aps['attributes-type'] = 'KkomActivityAttributes';
+    aps.attributes = {};
+    aps.alert = { ...(opts?.startAlert ?? opts?.alert ?? { title: '꼼모닝', body: '잠금화면에 새 소식이 왔어' }) };
+    if (opts?.alertSound !== false) (aps.alert as Record<string, unknown>).sound = 'default';
+  } else if (opts?.alert) {
+    aps.alert = { ...opts.alert };
+    if (opts?.alertSound !== false) (aps.alert as Record<string, unknown>).sound = 'default';
+  }
 
-  const laHeaders: Record<string, string> = {
+  const token = mode === 'update' ? update?.token : start?.token;
+  if (!token) return false;
+  const payload = JSON.stringify({ aps });
+  const headers: Record<string, string> = {
     'apns-topic': `${BUNDLE}.push-type.liveactivity`,
     'apns-push-type': 'liveactivity',
     'apns-priority': '10',
   };
-  let res = await post('api.push.apple.com', token, payload, laHeaders);
+  let res = await post('api.push.apple.com', token, payload, headers);
   if (res.status === 400 && res.body.includes('BadDeviceToken')) {
-    res = await post('api.sandbox.push.apple.com', token, payload, laHeaders);
+    res = await post('api.sandbox.push.apple.com', token, payload, headers);
   }
   if (res.status === 410 || (res.status === 400 && res.body.includes('BadDeviceToken'))) {
-    try { await adminRtdb()?.ref(`liveActivityTokens/${userKey}`).remove(); } catch {}
+    const path = mode === 'update' ? 'liveActivityTokens' : 'liveActivityStartTokens';
+    try { await root.ref(`${path}/${userKey}`).remove(); } catch {}
   }
   return res.status === 200;
 }
