@@ -74,6 +74,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 // 콜드 런치 + 백그라운드 30초 이상 후 복귀 시 FaceID(없으면 패스코드). 실패 시 커버 유지.
 final class AppLock {
     static let shared = AppLock()
+    // 설정 › 앱 잠금(11/29 우댕 「앱 잠금 켜고 끄기도 진행해」) — 앱그룹 UserDefaults. 정한 적 없으면 켬(지금까지와 같게).
+    private static let LOCK_KEY = "appLockOn"
+    private static let SUITE = "group.com.tonbonami.kkommorning"
+    static var isEnabled: Bool {
+        get { (UserDefaults(suiteName: SUITE)?.object(forKey: LOCK_KEY) as? Bool) ?? true }
+        set {
+            UserDefaults(suiteName: SUITE)?.set(newValue, forKey: LOCK_KEY)
+            if !newValue { DispatchQueue.main.async { AppLock.shared.isUnlocked = true; AppLock.shared.hideCover() } }
+        }
+    }
     private var cover: UIView?
     private var isUnlocked = false
     private var isAuthenticating = false
@@ -86,6 +96,8 @@ final class AppLock {
     }
 
     func showCover() {
+        // 잠금을 꺼 두면 가리지도 않는다(사이담: 잠그지도 않으면서 앱 전환기에서 💚 만 보이는 건 이유 없는 불편).
+        guard AppLock.isEnabled else { return }
         guard let win = keyWindow() else { return }
         if cover == nil || cover?.superview == nil {
             let v = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
@@ -124,9 +136,10 @@ final class AppLock {
     func markBackground() { backgroundedAt = Date(); showCover() }
 
     func authenticateIfNeeded() {
+        if !AppLock.isEnabled { isUnlocked = true; hideCover(); return }
         #if DEBUG
         // 시뮬레이터 필기 견본(-diaryInkDemo)은 잠금 없이 — 출시 빌드엔 없음
-        if ProcessInfo.processInfo.arguments.contains("-diaryInkDemo") || ProcessInfo.processInfo.arguments.contains("-mediaSaveDemo") || ProcessInfo.processInfo.arguments.contains("-boardBrushDemo") { isUnlocked = true; hideCover(); return }
+        if ProcessInfo.processInfo.arguments.contains("-diaryInkDemo") || ProcessInfo.processInfo.arguments.contains("-mediaSaveDemo") || ProcessInfo.processInfo.arguments.contains("-boardBrushDemo") || ProcessInfo.processInfo.arguments.contains("-skipAppLock") { isUnlocked = true; hideCover(); return }
         #endif
         // 유예: 잠깐 나갔다 온 거면 통과
         if isUnlocked, let bg = backgroundedAt, Date().timeIntervalSince(bg) < graceSeconds {

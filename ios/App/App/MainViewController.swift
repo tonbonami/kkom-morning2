@@ -21,6 +21,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(AuthBridgePlugin())   // 웹 Firebase 열쇠 → 앱그룹·위젯·워치
         bridge?.registerPluginInstance(DiaryInkPlugin())     // 다이어리 필기 — 그린 부분을 투명 그림으로 돌려준다(11/18)
         bridge?.registerPluginInstance(MediaSavePlugin())    // 사진·동영상 사진첩에 바로 저장(11/25, 카톡처럼)
+        bridge?.registerPluginInstance(AppLockPlugin())      // 설정 › 앱 잠금 켜고 끄기(11/29, 사이담과 같은 방식)
     }
 
     // ⚠️ capacitorDidLoad 는 loadView 안(첫 화면 loadWebView 보다 먼저)이라 거기서 주소를 열면 첫 화면이 덮어쓴다.
@@ -224,6 +225,24 @@ enum FormAccessoryBar {
         let none: @convention(block) (AnyObject) -> UIView? = { _ in nil }
         class_replaceMethod(cls, sel, imp_implementationWithBlock(none), method_getTypeEncoding(method))
         applied = true
+    }
+}
+
+// 설정 › 앱 잠금 — 사이담 WidgetBridge getLock/setLock 과 같은 일을 따로 된 플러그인으로(웹이 isPluginAvailable('AppLock') 으로
+// 「이 빌드가 켜고 끌 수 있나」를 바로 안다 — 옛 빌드엔 이 플러그인이 없어 줄을 안내 문구로만 그린다).
+// ⚠️ 기기 설정이다(앱그룹 UserDefaults appLockOn) — 계정이 아니라 폰에 딸린다. 폰을 바꾸면 따라가지 않는다.
+@objc(AppLockPlugin)
+public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "AppLockPlugin"
+    public let jsName = "AppLock"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "getLock", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setLock", returnType: CAPPluginReturnPromise),
+    ]
+    @objc func getLock(_ call: CAPPluginCall) { call.resolve(["on": AppLock.isEnabled]) }
+    @objc func setLock(_ call: CAPPluginCall) {
+        AppLock.isEnabled = call.getBool("on") ?? true
+        call.resolve(["on": AppLock.isEnabled])
     }
 }
 
