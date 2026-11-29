@@ -39,6 +39,13 @@ class MainViewController: CAPBridgeViewController {
         super.viewDidAppear(animated)
         // 잠금화면 칸 견본(-laDemo <장면>) — 「일 생길 때만」 칸 모양을 서버 없이 본다.
         let args = ProcessInfo.processInfo.arguments
+        // 낙서장 붓 견본(-boardBrushDemo) — 서버 연결 없는 시험 화면(도구 줄·붓 4종·상태 알약)
+        if args.contains("-boardBrushDemo"), presentedViewController == nil {
+            let host = UIHostingController(rootView: BoardBrushDemoView())
+            host.modalPresentationStyle = .fullScreen
+            present(host, animated: false)
+            return
+        }
         if let i = args.firstIndex(of: "-laDemo") {
             LiveActivityManager.shared.startDemo(i + 1 < args.count ? args[i + 1] : "doodle")
         }

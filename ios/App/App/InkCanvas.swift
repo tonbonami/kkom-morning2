@@ -12,7 +12,12 @@ struct RawPt { var loc: CGPoint; var p: Double }
 // ── 도구 상태 ──
 final class CanvasController: ObservableObject {
     @Published var colorIndex: Int = 2
-    @Published var lineWidth: CGFloat = 7
+    @Published var lineWidth: CGFloat = 7       // 펜 굵기 4·7·13 — 다른 붓은 같은 단계(얇게·보통·굵게)로 따라간다
+    // 붓(우댕 11/29 「붓 3종도 이어서」) — 다이어리와 같은 펜·연필·크레파스·형광펜. 획에 b·sd 로 실어 상대 화면에도 같은 붓으로.
+    @Published var brush: DiaryBrush = .pen
+    static let boardBrushSizes: [DiaryBrush: [CGFloat]] = [.pen: [4, 7, 13], .pencil: [5, 8, 12], .crayon: [14, 22, 34], .highlighter: [20, 32, 48]]
+    var sizeLevel: Int { [CGFloat(4), 7, 13].firstIndex(of: lineWidth) ?? 1 }
+    var brushSize: CGFloat { let s = Self.boardBrushSizes[brush] ?? [4, 7, 13]; return s[min(max(sizeLevel, 0), s.count - 1)] }
     @Published var pencilOnly: Bool = true
     @Published var eraser: Bool = false
     @Published var panMode: Bool = false       // 손바닥(이동) 모드: 드래그로 화면 이동, 그리기 잠금
@@ -302,9 +307,10 @@ final class StrokeCanvasView: UIView {
             eraserCursor = dt.erasing ? t.location(in: self) : nil
         } else {
             if controller?.eraser == true { eraseAt(t.location(in: self)); return }
-            currentKind = .pen
+            currentKind = InkKind(brush: controller?.brush ?? .pen)
             currentColor = controller?.color ?? .black
-            currentSize = controller?.lineWidth ?? 7
+            currentSize = controller?.brushSize ?? 7
+            currentSeed = Int.random(in: 1 ... 999_983)
         }
         currentId = UUID().uuidString
         current = [RawPt(loc: t.location(in: self), p: pressure(t))]
@@ -420,8 +426,10 @@ final class StrokeCanvasView: UIView {
             committed.append((key, net)); myStack.append(currentId)
             sync?.commit(id: currentId, net)
             if diaryTools == nil {
+                let k = InkKind(code: net.b)
+                let base = UIColor(hex: net.color)
                 controller?.onDoodleStroke?(DoodleStroke(
-                    color: Color(UIColor(hex: net.color)),
+                    color: Color(k == .hl ? base.blended(withPaper: 0.34) : base),
                     width: CGFloat(net.size) / 1000,
                     points: net.points.map { CGPoint(x: $0.x, y: $0.y) }
                 ))
@@ -537,10 +545,9 @@ final class StrokeCanvasView: UIView {
         let W = max(bounds.width, 1), H = max(bounds.height, 1)
         let np = pts.map { NetPoint(x: Double($0.loc.x / W), y: Double($0.loc.y / H), p: $0.p) }
         var s = NetStroke(color: currentKind == .erase ? "#000000" : currentColor.toHex(), size: Double(currentSize), points: np)
-        if diaryTools != nil {
-            if currentKind != .pen { s.b = currentKind.rawValue }
-            if currentKind.textured { s.sd = currentSeed }
-        }
+        // 붓·질감 시드 — 다이어리도 낙서장도(낙서장은 Sync 가 RTDB 에 b·sd 를 같이 쓴다. 옛 앱은 b 를 몰라 펜으로 보임 — 사라지진 않음)
+        if currentKind != .pen { s.b = currentKind.rawValue }
+        if currentKind.textured { s.sd = currentSeed }
         return s
     }
     private func inkPoints(_ s: NetStroke) -> [InkPoint] {
@@ -840,4 +847,14 @@ extension DiaryInkTools {
     }
     var selectedColorIndex: Int { get { colorIndex } set { colorIndex = newValue } }
     var selectedThicknessIndex: Int { get { currentSizeIndex } set { sizeIndex[brush] = newValue } }
+}
+
+extension UIColor {
+    /// 크림 종이(#FFFDF8) 위에 알파 a 로 칠한 것과 같은 불투명 색 — 잠금화면 칸·위젯 낙서(색 rrggbb 만 실림)의 형광펜용
+    func blended(withPaper a: CGFloat) -> UIColor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, al: CGFloat = 0
+        getRed(&r, green: &g, blue: &b, alpha: &al)
+        let pr: CGFloat = 1, pg: CGFloat = 0.992, pb: CGFloat = 0.973
+        return UIColor(red: pr + (r - pr) * a, green: pg + (g - pg) * a, blue: pb + (b - pb) * a, alpha: 1)
+    }
 }

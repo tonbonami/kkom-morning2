@@ -543,25 +543,43 @@ struct CanvasDotGrid: View {
     }
 }
 
+// 도구 줄 — 붓 고르기는 Antigravity 시안 그대로(briefs/ag-brush-toolbar.md → ag-brush-toolbar-answer.md, 11/29)
 struct CanvasToolbar: View {
     @ObservedObject var controller: CanvasController
     let axis: Axis
     var onClear: () -> Void = {}
 
-    // 색상 팝오버 상태
+    // 팝오버 상태
     @State private var showColors = false
+    @State private var showBrushes = false
 
     // 디자인 토큰 컬러
     let cInk = Color(UIColor(red: 51/255, green: 65/255, blue: 85/255, alpha: 1))  // #334155
     let cRose = Color(UIColor(red: 251/255, green: 123/255, blue: 168/255, alpha: 1)) // #FB7BA8
     let cCream = Color(UIColor(red: 251/255, green: 248/255, blue: 242/255, alpha: 1)) // #FBF8F2
 
+    private var currentColor: Color {
+        Color(CanvasController.palette[controller.colorIndex])
+    }
+
+    private var previewDotSize: CGFloat {
+        min(26, sqrt(controller.brushSize) * 3.7)
+    }
+
+    private var widthLabel: String {
+        switch controller.sizeLevel {
+        case 0: return "얇게"
+        case 1: return "보통"
+        default: return "굵게"
+        }
+    }
+
     var body: some View {
         Group {
             if axis == .horizontal {
-                HStack(spacing: 16) { toolbarContent }
+                HStack(spacing: 14) { toolbarContent }
             } else {
-                VStack(spacing: 16) { toolbarContent }
+                VStack(spacing: 14) { toolbarContent }
             }
         }
         .padding(.horizontal, axis == .horizontal ? 20 : 12)
@@ -578,14 +596,16 @@ struct CanvasToolbar: View {
         // 1. 현재 색상 스와치 (탭 시 팔레트 팝오버)
         Button(action: {
             controller.eraser = false
+            showBrushes = false
             showColors.toggle()
         }) {
             Circle()
-                .fill(Color(CanvasController.palette[controller.colorIndex]))
+                .fill(currentColor)
                 .frame(width: 28, height: 28)
                 .overlay(Circle().stroke(Color.white.opacity(0.8), lineWidth: 2))
                 .shadow(color: Color.black.opacity(0.1), radius: 2)
         }
+        .accessibilityLabel("색상 선택")
         .popover(isPresented: $showColors) {
             if #available(iOS 16.4, *) {
                 colorPaletteView.presentationCompactAdaptation(.popover)
@@ -594,31 +614,57 @@ struct CanvasToolbar: View {
             }
         }
 
-        // 2. 펜 / 지우개 토글
+        // 2. 현재 붓 선택 버튼 (탭 시 4종 붓 팝오버)
+        Button(action: {
+            showColors = false
+            showBrushes.toggle()
+        }) {
+            currentBrushIcon
+                .scaleEffect(0.85)
+                .opacity(controller.eraser ? 0.45 : 1.0)
+                .frame(width: 32, height: 32)
+        }
+        .accessibilityLabel("붓: \(controller.brush.label)")
+        .popover(isPresented: $showBrushes) {
+            if #available(iOS 16.4, *) {
+                brushPaletteView.presentationCompactAdaptation(.popover)
+            } else {
+                brushPaletteView
+            }
+        }
+
+        // 3. 지우개 켜기/끄기 토글
         Button(action: { controller.eraser.toggle() }) {
-            Image(systemName: controller.eraser ? "eraser.fill" : "paintbrush.pointed.fill")
+            Image(systemName: controller.eraser ? "eraser.fill" : "eraser")
                 .font(.system(size: 20))
                 .foregroundColor(controller.eraser ? cRose : cInk)
                 .frame(width: 32, height: 32)
         }
+        .accessibilityLabel(controller.eraser ? "지우개 끄기" : "지우개 켜기")
 
-        // 3. 선 굵기 사이클 버튼 (미니 프리뷰)
+        // 4. 선 굵기 사이클 버튼 (붓별 실제 굵기 반영 프리뷰)
         Button(action: cycleWidth) {
             ZStack {
-                Circle().stroke(cInk.opacity(0.15), lineWidth: 1).frame(width: 32, height: 32)
-                Circle().fill(cInk).frame(width: controller.lineWidth * 1.5, height: controller.lineWidth * 1.5)
+                Circle()
+                    .stroke(cInk.opacity(0.15), lineWidth: 1)
+                    .frame(width: 32, height: 32)
+                Circle()
+                    .fill(cInk.opacity(controller.brush == .highlighter ? 0.5 : 1.0))
+                    .frame(width: previewDotSize, height: previewDotSize)
             }
         }
+        .accessibilityLabel("선 굵기: \(widthLabel)")
 
-        // 4. 되돌리기 (Undo)
+        // 5. 되돌리기 (Undo)
         Button(action: { controller.undo() }) {
             Image(systemName: "arrow.uturn.backward")
                 .font(.system(size: 20, weight: .medium))
                 .foregroundColor(cInk)
                 .frame(width: 32, height: 32)
         }
+        .accessibilityLabel("되돌리기")
 
-        // 5. 오버플로우 메뉴 (펜슬 전용 토글, 전체 지우기)
+        // 6. 오버플로우 메뉴 (펜슬 전용 토글, 전체 지우기)
         Menu {
             Toggle(isOn: $controller.pencilOnly) {
                 Label("애플펜슬만 사용", systemImage: controller.pencilOnly ? "pencil.and.outline" : "hand.draw")
@@ -632,12 +678,57 @@ struct CanvasToolbar: View {
                 .foregroundColor(cInk.opacity(0.5))
                 .frame(width: 32, height: 32)
         }
+        .accessibilityLabel("더보기")
+    }
+
+    @ViewBuilder
+    private var currentBrushIcon: some View {
+        let isActive = !controller.eraser
+        switch controller.brush {
+        case .pen:
+            PenIcon(color: currentColor, isSelected: isActive)
+        case .pencil:
+            PencilIcon(color: currentColor, isSelected: isActive)
+        case .crayon:
+            CrayonIcon(color: currentColor, isSelected: isActive)
+        case .highlighter:
+            HighlighterIcon(color: currentColor, isSelected: isActive)
+        }
+    }
+
+    private func brushType(for brush: DiaryBrush) -> DiaryInkTools.BrushType {
+        switch brush {
+        case .pen: return .pen
+        case .pencil: return .pencil
+        case .crayon: return .crayon
+        case .highlighter: return .highlighter
+        }
     }
 
     private func cycleWidth() {
         if controller.lineWidth == 4 { controller.lineWidth = 7 }
         else if controller.lineWidth == 7 { controller.lineWidth = 13 }
         else { controller.lineWidth = 4 }
+    }
+
+    private var brushPaletteView: some View {
+        HStack(spacing: 12) {
+            ForEach(DiaryBrush.allCases, id: \.self) { brush in
+                BrushToolButton(
+                    brush: brushType(for: brush),
+                    isSelected: !controller.eraser && controller.brush == brush,
+                    currentColor: currentColor,
+                    textColor: cInk,
+                    accentColor: cRose
+                ) {
+                    controller.brush = brush
+                    controller.eraser = false
+                    showBrushes = false
+                }
+            }
+        }
+        .padding(20)
+        .background(cCream.ignoresSafeArea())
     }
 
     private var colorPaletteView: some View {
@@ -990,3 +1081,46 @@ private func previewRow<Content: View>(
     content()
   }
 }
+
+#if DEBUG
+// 시뮬레이터 확인용(-boardBrushDemo) — 서버 없이 낙서장 도구 줄 + 붓 4종 견본 획 + 상태 알약. 출시 빌드엔 없음.
+struct BoardBrushDemoView: View {
+    @StateObject private var c = CanvasController()
+    var body: some View {
+        ZStack {
+            cream.ignoresSafeArea()
+            VStack(spacing: 14) {
+                DoodleSendStatusPill(phase: .waiting, partnerName: "꼼이", onSendNow: {}, onRetry: {})
+                BoardDemoCanvas(controller: c)
+                    .frame(width: 340, height: 453)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                CanvasToolbar(controller: c, axis: .horizontal)
+            }
+        }
+        .preferredColorScheme(.light)
+    }
+}
+
+private struct BoardDemoCanvas: UIViewRepresentable {
+    @ObservedObject var controller: CanvasController
+    func makeUIView(context: Context) -> StrokeCanvasView {
+        let v = StrokeCanvasView()
+        v.controller = controller
+        v.localMe = "udaeng"          // 서버 없이
+        controller.canvas = v
+        func line(_ y: Double, _ b: String?, _ c: String, _ size: Double, sd: Int? = nil) -> NetStroke {
+            let pts = (0 ... 40).map { i -> NetPoint in let x = 0.12 + Double(i) * 0.019; return NetPoint(x: x, y: y + sin(Double(i) / 4) * 0.025, p: 0.5) }
+            return NetStroke(color: c, size: size, points: pts, b: b, sd: sd)
+        }
+        v.loadLocalStrokes([
+            line(0.16, nil, "#334155", 7),
+            line(0.36, "pencil", "#3b82f6", 8, sd: 17),
+            line(0.56, "crayon", "#f43f5e", 22, sd: 41),
+            line(0.76, "hl", "#facc15", 32),
+        ])
+        return v
+    }
+    func updateUIView(_ uiView: StrokeCanvasView, context: Context) { uiView.controller = controller }
+}
+#endif

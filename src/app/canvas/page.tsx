@@ -17,6 +17,7 @@ import {
   ensureBook, subscribeCurrentPage, subscribePages, createPage, setCurrentPage, deletePage,
   subscribeReactions, toggleLike, addComment, deleteComment,
   DEFAULT_BOOK, type BoardStroke, type LiveStroke, type CanvasPage, type Reactions,
+  brushOpacity,
 } from '@/lib/canvasBoard';
 import { Heart, MessageCircle, Send } from 'lucide-react';
 import { nameFromCode, partnerOf } from '@/lib/letters';
@@ -259,7 +260,7 @@ function RealCanvasPage() {
 
   // Firestore 획 → InkCanvas가 이해하는 형태 (id 유지 → 지우개 히트/삭제 정확)
   const inkStrokes = useMemo(
-    () => strokes.map((s) => ({ id: s.id, tool: 'pen', color: s.color, size: s.size, points: s.points })),
+    () => strokes.map((s) => ({ id: s.id, tool: 'pen', color: s.color, size: s.size, points: s.points, opacity: brushOpacity(s.b) })),
     [strokes],
   );
 
