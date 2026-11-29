@@ -67,7 +67,8 @@ export default function QuickReplyBar({ me, partner }: { me: string; partner: st
       if (!res.ok) throw new Error();
       // '보냈어'까지만 — 서버 성공이 잠금화면 표시까지 보장하진 않는다.
       setStamped(it.kind);
-      setReceipt(j?.sent ?? null);
+      // 시연 모드 가짜 응답처럼 sent 가 없으면 영수증이 통째로 안 떠서 「갔나?」 헷갈렸다(피클 검수 11/29) → 단추 이름으로 대신.
+      setReceipt(j?.sent ?? { title: `「${it.label}」`, body: '' });
       setTimeout(() => setStamped(null), 700);
       // 영수증의 랜덤 중계 문구가 이 기능의 핵심 — 두 줄 읽을 시간을 준다.
       armDismiss(setReceipt, 5200);
@@ -108,7 +109,7 @@ export default function QuickReplyBar({ me, partner }: { me: string; partner: st
                   <Check size={12} strokeWidth={3.5} /> {partner}한테 보냈어
                 </p>
                 <p className="text-[13.5px] font-bold leading-snug break-keep" style={{ color: 'var(--sd-ink)' }}>{receipt?.title}</p>
-                <p className="text-[12.5px] mt-0.5 break-keep" style={{ color: 'var(--sd-muted)' }}>{receipt?.body}</p>
+                {receipt?.body && <p className="text-[12.5px] mt-0.5 break-keep" style={{ color: 'var(--sd-muted)' }}>{receipt.body}</p>}
               </>
             )}
           </motion.div>

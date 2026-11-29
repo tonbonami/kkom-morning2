@@ -886,7 +886,7 @@ function MenuAction({ onClick, label, icon, tone }: { onClick: () => void; label
   return (
     <button onClick={onClick} className={`flex w-11 flex-col items-center gap-0.5 rounded-xl py-1 active:scale-90 transition-transform ${color}`}>
       {icon}
-      <span className="text-[10.5px] font-semibold leading-none text-slate-500">{label}</span>
+      <span className={`text-[10.5px] font-semibold leading-none ${tone === 'danger' ? 'text-rose-400' : 'text-slate-500'}`}>{label}</span>
     </button>
   );
 }
@@ -896,6 +896,8 @@ const dtHasFile = (dt: DataTransfer | null) => !!dt && Array.from(dt.types || []
 
 export default function ChatPanel({ me, partner, messages: messagesIn, open, onClose, onSend, partnerOnline, partnerOnWatch, onLoadMore, hasMore, loadingMore = false, onSendCapsule }: Props) {
   const router = useRouter();   // 일정 카드를 누르면 그 날짜의 달력으로
+  // 내 말풍선에 답장하면 「우댕에게 답장」처럼 나한테 답하는 것처럼 읽혔다(피클 검수 11/29).
+  const replyLabel = (from: string) => (from === me ? '내 메시지에 답장' : `${from}에게 답장`);
   const [draft, setDraft] = useState('');
   // 연습 모드(?practice=1)에서 보낸 묶음 사진 — 내 화면에만 잠깐 보인다(격자·넘겨 보기·지우기를 진짜 대화방 없이 확인).
   const [practiceEcho, setPracticeEcho] = useState<ChatMessage[]>([]);
@@ -2343,9 +2345,11 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                               {m.from === me && m.text && !m.sticker && !m.imageUrl && !m.videoUrl && !m.audioUrl && (
                                 <MenuAction onClick={doEdit} label="수정" icon={<Pencil size={15} />} />
                               )}
-                              {/* 삭제 — 둘 다 서로 것도 지울 수 있음(Storage 파일도 함께 삭제) */}
-                              <MenuAction onClick={doDelete} label="삭제" icon={<Trash2 size={16} />} tone="danger" />
                               <MenuAction onClick={() => setActionMsg(null)} label="닫기" icon={<X size={16} />} tone="faint" />
+                              {/* 삭제 — 둘 다 서로 것도 지울 수 있음(Storage 파일도 함께 삭제). 바로 지워지니 맨 끝에 금 긋고 떼어 둔다
+                                  (피클 검수 11/29: 한 줄 여섯 칸에서 「닫기」 바로 옆이라 잘못 누르기 쉬웠다). */}
+                              <span aria-hidden className="mx-1.5 self-stretch w-px bg-black/[0.08]" />
+                              <MenuAction onClick={doDelete} label="삭제" icon={<Trash2 size={16} />} tone="danger" />
                             </div>
                           </motion.div>
                         )}
@@ -2411,7 +2415,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
             <div className="mx-3 mb-1 flex items-center gap-2 rounded-xl bg-black/5 px-3 py-2">
               <div className="w-1 self-stretch rounded-full bg-[#FB7BA8]" />
               <div className="flex-1 min-w-0">
-                <div className="text-[11px] font-bold text-[#FB7BA8]">{replyTo.from}에게 답장</div>
+                <div className="text-[11px] font-bold text-[#FB7BA8]">{replyLabel(replyTo.from)}</div>
                 <div className="text-[12px] text-slate-500 truncate">{replyTo.text}</div>
               </div>
               <button onClick={() => setReplyTo(null)} aria-label="답장 취소" className="text-slate-400"><X size={16} /></button>
@@ -3004,7 +3008,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                     </div>
                   )}
                   {replyTo && (
-                    <p className="mb-3 truncate text-[12px] font-semibold text-slate-400">↪ {replyTo.from}에게 답장 · {replyTo.text}</p>
+                    <p className="mb-3 truncate text-[12px] font-semibold text-slate-400">↪ {replyLabel(replyTo.from)} · {replyTo.text}</p>
                   )}
                   <div className="flex gap-2">
                     <button onClick={closePhotoAsk}
