@@ -39,7 +39,8 @@ export async function resizeWidgetPhoto(file: Blob): Promise<Blob> {
 
 const partnerOf = (from: WidgetPhotoPerson): WidgetPhotoPerson => from === '우댕' ? '꼼이' : '우댕';
 
-export async function sendWidgetPhoto(from: WidgetPhotoPerson, file: Blob, caption: string): Promise<void> {
+// withChar — 받는 위젯이 사진 위에 보낸 사람 캐릭터(브이)를 얹을지(우댕 11/29 「찍으면 꿀됑이 브이」). 사진 자체엔 그려 넣지 않는다(위젯 크기마다 잘리는 곳이 달라서).
+export async function sendWidgetPhoto(from: WidgetPhotoPerson, file: Blob, caption: string, withChar = true): Promise<void> {
   if (isPractice()) {
     practiceBlocked('홈 화면 위젯 사진');
     throw new Error('연습 모드에서는 상대에게 사진을 보내지 않아요.');
@@ -52,7 +53,7 @@ export async function sendWidgetPhoto(from: WidgetPhotoPerson, file: Blob, capti
   // 시연은 메모리 Firestore에 모양만 남기고 Storage·서버 호출은 절대 하지 않는다.
   if (isDemo()) {
     await settleDemoWrite(setDoc(documentRef, {
-      kind: 'photo', caption: cleanCaption, from, atMs,
+      kind: 'photo', caption: cleanCaption, from, atMs, withChar,
     }));
     return;
   }
@@ -68,7 +69,7 @@ export async function sendWidgetPhoto(from: WidgetPhotoPerson, file: Blob, capti
   const url = await getDownloadURL(photoRef);
 
   await settleDemoWrite(setDoc(documentRef, {
-    kind: 'photo', url, path, caption: cleanCaption, from, atMs,
+    kind: 'photo', url, path, caption: cleanCaption, from, atMs, withChar,
   }));
 
   // 왜: 새 문서가 먼저 안전하게 보인 뒤 옛 파일을 지워, 업로드 실패가 기존 위젯까지 지우지 않게 한다.

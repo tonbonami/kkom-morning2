@@ -274,10 +274,11 @@ export default function LivingKkom({ presence, partner, me, tick, onOpenDoodle }
           <WidgetSendSheet
             open={widgetSheetOpen}
             partner={partner}
+            from={me}
             onClose={() => setWidgetSheetOpen(false)}
-            onSend={(file, caption) => {
+            onSend={(file, caption, withChar) => {
               if (me !== '우댕' && me !== '꼼이') return Promise.reject(new Error('로그인을 다시 확인해 줘.'));
-              return sendWidgetPhoto(me as WidgetPhotoPerson, file, caption);
+              return sendWidgetPhoto(me as WidgetPhotoPerson, file, caption, withChar);
             }}
             onOpenDoodle={() => {
               setWidgetSheetOpen(false);
