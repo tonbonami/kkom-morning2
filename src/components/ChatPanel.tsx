@@ -392,7 +392,8 @@ const INTENTS: Intent[] = [
   { id: 'run',      aliases: ['달려가는중', '달려가', '뛰어가', '급하게가', '헐레벌떡', '후다닥', '곧도착'], get: () => [sugSai('달려가는 중'), sugKkom('달려가는 중'), sugKkul('가는중')] },
   { id: 'makeup',   aliases: ['꾸미는중', '화장중', '화장', '메이크업', '단장중', '준비중', '옷입는중'], get: () => [sugSai('꾸미는 중'), sugKkom('꾸미는 중')] },
   { id: 'yap',      aliases: ['얍', '얏', '받아라', '공격', '펀치', '얍얍'], get: () => [sugKkom('얍')] },
-  { id: 'party',    aliases: ['인싸', '파티', '놀러가', '모임', '약속', '친구만나', '핫플'], get: () => [sugKkom('인싸강아지')] },
+  // ⚠️ '약속'은 넣지 말 것 — 「약속」을 치면 손가락 약속(도장) 대신 포차코가 파리 쫓는 그림이 같이 떴다(우댕 2026-11-30 「약속하면 파리 쫓는 그림」).
+  { id: 'party',    aliases: ['인싸', '파티', '놀러가', '모임', '친구만나', '핫플'], get: () => [sugSai('인싸강아지'), sugKkom('인싸강아지')] },
   { id: 'pat',      aliases: ['토닥토닥', '토닥', '다독다독', '위로', '울지마', '쓰담쓰담', '쓰담', '쓰다듬어', '옆에있을게', 'ㅌㄷㅌㄷ', 'ㅆㄷ'], get: () => [sugUri('토닥토닥'), sugSai('쓰담쓰담'), sugCouple('토닥토닥'), sugMini('안아줘')] },
   { id: 'toss',     aliases: ['헹가래', '합격', '해냈다', '성공', '만세'], get: () => [sugCouple('헹가래'), sugAnim('축하해!')] },
   { id: 'fly',      aliases: ['날아가자', '날아가', '훨훨', '떠나자', '여행가자', '여행', '어디론가'], get: () => [sugUri('날아가자'), sugCouple('날아가자')] },
@@ -413,7 +414,7 @@ const INTENTS: Intent[] = [
   { id: 'movie',    aliases: ['영화', '영화보자', '넷플', '넷플릭스', '팝콘', '영화관'], get: () => [sugUri('영화 보자')] },
   { id: 'drive',    aliases: ['드라이브', '드라이브가자', '차타고', '바람쐬러'], get: () => [sugUri('드라이브')] },
   { id: 'homebody', aliases: ['집콕', '집에있자', '뒹굴', '뒹굴뒹굴', '집순이', '집돌이', '방콕'], get: () => [sugUri('집콕')] },
-  { id: 'rain',     aliases: ['비', '비와', '비온다', '비오네', '우산', '우산챙겨', '장마'], get: () => [sugUri('우산 같이')] },
+  { id: 'umbrella', aliases: ['비', '비와', '비온다', '비오네', '우산', '우산챙겨', '장마'], get: () => [sugUri('우산 같이')] },   // id 가 위 'rain'과 겹쳐 Map 에서 덮였다(GPT 회의 11/30) — 이름만 바꿈
   { id: 'cheers',   aliases: ['짠', '짠!', '건배', '한잔', '한잔해', '치얼스', '맥주'], get: () => [sugUri('짠!')] },
   { id: 'newyear',  aliases: ['새해', '새해복', '새해복많이받아', '해피뉴이어', '설날', '설', '세배', '떡국', '복받아', '복', '해돋이', '일출'], get: () => [sugWinter('새해 복 많이'), sugWinter('해피뉴이어'), sugWinter('떡국'), sugWinter('해돋이'), sugWinter('복 받아')] },
   { id: 'date',     pop: 2, aliases: ['데이트', '데이트하자', '데이트가자', '놀러가자', '만나자', '카페', '카페가자', '주말에만나'], get: () => [sugUri('데이트'), sugUri('산책 가자'), sugUri('영화 보자'), sugUri('드라이브')] },
@@ -475,7 +476,8 @@ function computeSuggestions(
     });
     // 스티커 이름 자체로도 찾는다 — INTENTS 에 손으로 안 넣은 새 그림(헹가래·토닥토닥·겨울 팩…)도 이름을 치면 뜬다
     //   (우댕 「헹가래 같은 거 검색 안 되던데, 새로 만든 이모티콘 색인 안 했어?」 2026-11-29). 뜻 묶음보다 조금 낮게.
-    const named = allDrawerItems().map((x) => ({ x, t: matchTier(token, tokenJamo, x.alias) })).filter((n) => n.t > 0);
+    const named = allDrawerItems().filter((x) => !x.onlyFor || x.onlyFor === me)
+      .map((x) => ({ x, t: matchTier(token, tokenJamo, x.alias) })).filter((n) => n.t > 0);
     const exact = tiers.some((x) => x.best === 100) || named.some((n) => n.t === 100);
     for (const { it, best } of tiers) if (best && (!exact || best === 100)) add(it.get(), best + (it.pop ?? 0));
     for (const { x, t } of named) if (!exact || t === 100) add([{ key: x.key, image: x.image, thumb: x.thumb, mode: x.mode }], t - 2);
@@ -523,17 +525,21 @@ const emoId = (p: { mode: StickerMode; key: string }) => `${p.mode}:${p.key}`;
 // ── 서랍 검색 — 모든 탭의 이모티콘을 이름(단어)으로, 그리고 같은 뜻 말(추천 줄과 같은 엔진)으로 찾는다. (카톡 반응 키워드 검색 참고)
 //   「ㅂ」 한 글자 → 단축키 + 'ㅂ'으로 시작하는 이름 · 「가는」 → 이름 가운데 일치(달려가는 중)까지. 내 캐릭터·자주 쓴 것·★가 앞.
 type EmoHit = EmoPick & { thumb: string; video?: boolean };
-let ALL_DRAWER_ITEMS: (EmoHit & { alias: PreparedAlias })[] | null = null;
+// onlyFor = 그 사람 서랍에만 있는 그림(기분 얼굴 — 우댕은 꿀됑, 꼼이는 꼼이). 다른 사람 찾기·추천·짝 답장엔 안 낸다.
+type DrawerItem = EmoHit & { alias: PreparedAlias; onlyFor?: string };
+let ALL_DRAWER_ITEMS: DrawerItem[] | null = null;
 function allDrawerItems() {
   if (ALL_DRAWER_ITEMS) return ALL_DRAWER_ITEMS;
-  const out: (EmoHit & { alias: PreparedAlias })[] = [];
-  const put = (mode: StickerMode, key: string, image: string, thumb: string, name = key) =>
-    out.push({ mode, key, image, thumb, video: isVideoSrc(image), alias: prepareAlias(name) });
+  const out: DrawerItem[] = [];
+  const put = (mode: StickerMode, key: string, image: string, thumb: string, name = key, onlyFor?: string) =>
+    out.push({ mode, key, image, thumb, video: isVideoSrc(image), alias: prepareAlias(name), ...(onlyFor ? { onlyFor } : {}) });
   ANIM_STICKERS.forEach((s) => put('gif', s.word, s.image, s.still));
   SAI_STICKERS.forEach((s) => put('maltipoo', s.word, s.image, s.image));
   KKOM_OFFICE_STICKERS.forEach((s) => put('office', s.word, s.image, s.image));
-  // 기본(기분 얼굴) — 2026-11-28 포차코 → 캐릭터. 꼼이 얼굴은 미니 팩에 이미 있어 검색엔 꿀됑 얼굴만 더한다.
-  MOOD_OPTIONS.forEach((o) => { const img = moodImage(o, '우댕'); put('basic', o.id, img, img, o.label); });
+  // 기본(기분 얼굴) — 2026-11-28 포차코 → 캐릭터. 서랍 「기분」 탭은 로그인한 사람 얼굴 12장만 그린다.
+  //   ⚠️ 예전엔 찾기에 꿀됑 얼굴만 넣어서 꼼이가 「행복」을 찾으면 꿀됑 얼굴이 나갔다(GPT 회의 2026-11-30) → 사람별로 넣고 onlyFor 로 거른다.
+  (['우댕', '꼼이'] as const).forEach((who) =>
+    MOOD_OPTIONS.forEach((o) => { const img = moodImage(o, who); put('basic', o.id, img, img, o.label, who); }));
   DANG_STICKERS.forEach((s) => put('dang', s.word, s.image, s.image));
   KKOM_STICKERS.forEach((s) => put('kkom', s.word, s.image, s.image));
   POCKET_STICKERS.forEach((s) => put('couple', s.word, s.image, s.image));
@@ -563,8 +569,9 @@ function pairCandidates(sticker: string, me: string): Suggestion[] {
 }
 function pairCandidatesBase(sticker: string, me: string): Suggestion[] {
   const target = bareSrc(sticker);
-  const items = allDrawerItems();
-  const self = items.find((x) => bareSrc(x.image) === target);
+  const all = allDrawerItems();
+  const items = all.filter((x) => !x.onlyFor || x.onlyFor === me);   // 상대 기분 얼굴은 내 답장 후보에서 뺀다
+  const self = all.find((x) => bareSrc(x.image) === target);          // 받은 그림 자체는 상대 것이어도 찾는다(같은 이름 짝)
   const pool = new Map<string, Suggestion>();
   const put = (s?: Suggestion) => { if (s && !pool.has(bareSrc(s.image))) pool.set(bareSrc(s.image), s); };
   for (const it of INTENTS) {
@@ -573,7 +580,7 @@ function pairCandidatesBase(sticker: string, me: string): Suggestion[] {
   }
   if (self) {
     for (const x of items) if (x.alias.norm === self.alias.norm) put({ key: x.key, image: x.image, thumb: x.thumb, mode: x.mode });
-    put({ key: self.key, image: self.image, thumb: self.thumb, mode: self.mode });
+    if (!self.onlyFor || self.onlyFor === me) put({ key: self.key, image: self.image, thumb: self.thumb, mode: self.mode });
   }
   const own = OWN_MODES[me] ?? [];
   const rank = (x: Suggestion) => (own.includes(x.mode) ? own.indexOf(x.mode) : bareSrc(x.image) === target ? 50 : 100);
@@ -593,6 +600,7 @@ function searchStickers(q: string, me: string, freq: Record<string, { count: num
     if (!prev || prev.score < score) best.set(it.image, { it, score });
   };
   for (const it of allDrawerItems()) {
+    if (it.onlyFor && it.onlyFor !== me) continue;
     let t = matchTier(token, tokenJamo, it.alias);
     if (!t && single && it.alias.cho.startsWith(token)) t = 45;
     if (!t && !isConsonantsOnly(token) && [...token].length >= 2 && it.alias.norm.includes(token)) t = 50;

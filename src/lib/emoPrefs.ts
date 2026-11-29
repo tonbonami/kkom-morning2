@@ -58,8 +58,9 @@ export const CHAT_PACKS = [
 export type ChatPackId = (typeof CHAT_PACKS)[number]['id'];
 /** 포차코(산리오) 그림 팩 — 시연 모드(공모전 영상)에선 서랍·관리 화면에서 뺀다. */
 export const POCHACCO_PACKS: string[] = ['pochacco', 'dang', 'kkom', 'couple'];   // 'pochacco' = 한 탭(11/29~), 셋은 그 안 그림의 mode
-/** 내 캐릭터 팩 — 우댕은 꿀됑·꿀됑 움짤·우댕 포차코, 꼼이는 꼼이 움짤·꼼이 포차코·미니. 탭 앞자리 + 추천 가산점. */
-export const OWN_PACKS: Record<string, ChatPackId[]> = { '우댕': ['kkul', 'kkulgif', 'kkulg'], '꼼이': ['gif', 'office', 'mini'] };
+/** 내 캐릭터 팩 — 우댕은 꿀됑·꿀됑 움짤·안경 꿀됑, 꼼이는 꼼이 움짤·말티푸·직장인 꼼이·미니. 탭 앞자리 + 추천 가산점. */
+//   ⚠️ 꼼이 정지 그림(말티푸 38장)이 빠져 있어 추천에서 꼼이 그림이 앞으로 안 왔다(GPT 회의 2026-11-30) → 둘째 자리에.
+export const OWN_PACKS: Record<string, ChatPackId[]> = { '우댕': ['kkul', 'kkulgif', 'kkulg'], '꼼이': ['gif', 'maltipoo', 'office', 'mini'] };
 /** 기본 탭 순서 — 내 캐릭터 팩 먼저, 나머지는 원래 순서. 사용자 순서(withOrder)는 이 위에 입힌다. */
 export type PackTab = { id: ChatPackId; name: string; thumb: string; face?: string; badge?: 'play' | 'sparkle' };
 export function defaultPacks(me: string): PackTab[] {

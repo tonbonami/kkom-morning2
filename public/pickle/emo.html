@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>꼼모닝 이모티콘 카드</title>
+<!-- 피클(검수 에이전트) 의뢰용 이모티콘 모아보기 — 2026-11-30.
+     ?blind=1 이면 이름·탭을 가리고 섞어서 그림과 번호만 보여 준다(그림만 보고 떠오르는 말 받기).
+     목록은 emo-cards.json(scripts 없이 손으로 뽑은 스냅숏 — 서랍 목록이 바뀌면 다시 뽑을 것). -->
+<style>
+  :root { --bg:#F6F2EA; --card:#fff; --ink:#334155; --soft:#64748B; --line:#E7DFD2; --rose:#E05A8A; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+  header { padding:18px 16px 8px; max-width:1100px; margin:0 auto; }
+  h1 { margin:0; font-size:20px; }
+  header p { margin:4px 0 0; color:var(--soft); font-size:13.5px; }
+  .tab-title { max-width:1100px; margin:18px auto 6px; padding:0 16px; font-weight:700; font-size:16px; }
+  .grid { max-width:1100px; margin:0 auto; padding:0 16px 8px; display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:10px; }
+  .c { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:8px 8px 7px; display:grid; gap:4px; }
+  .c .pic { aspect-ratio:1; display:grid; place-items:center; }
+  .c img, .c video { width:100%; height:100%; object-fit:contain; }
+  .c .no { font-weight:800; color:var(--rose); font-size:14px; font-variant-numeric:tabular-nums; }
+  .c .w { font-size:13.5px; font-weight:600; }
+  .c .k { font-size:11.5px; color:var(--soft); }
+  footer { max-width:1100px; margin:20px auto 40px; padding:0 16px; color:var(--soft); font-size:12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="h">꼼모닝 이모티콘 카드</h1>
+  <p id="sub"></p>
+</header>
+<main id="main"></main>
+<footer>번호(#)로 말해 주세요. ▶ 표시는 움직이는 그림이에요(정지 화면으로 보여도 실제론 움직여요).</footer>
+<script>
+(function () {
+  var blind = /[?&]blind=1/.test(location.search);
+  var sub = document.getElementById('sub');
+  var main = document.getElementById('main');
+  function card(x) {
+    var el = document.createElement('div'); el.className = 'c';
+    var pic = document.createElement('div'); pic.className = 'pic';
+    if (/\.(mp4|webm|mov)$/i.test(x.src)) {
+      var v = document.createElement('video'); v.src = x.src; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; pic.appendChild(v);
+    } else {
+      var im = document.createElement('img'); im.src = x.src; im.loading = 'lazy'; im.alt = blind ? ('그림 ' + x.n) : x.word; pic.appendChild(im);
+    }
+    var no = document.createElement('div'); no.className = 'no'; no.textContent = '#' + x.n + (x.kind !== '정지' ? '  ▶' : '');
+    el.appendChild(pic); el.appendChild(no);
+    if (!blind) {
+      var w = document.createElement('div'); w.className = 'w'; w.textContent = x.word; el.appendChild(w);
+      var k = document.createElement('div'); k.className = 'k'; k.textContent = x.who; el.appendChild(k);
+    }
+    return el;
+  }
+  fetch('emo-cards.json').then(function (r) { return r.json(); }).then(function (list) {
+    if (blind) {
+      document.getElementById('h').textContent = '그림만 보고 — 이모티콘 ' + list.length + '장';
+      sub.textContent = '이름은 일부러 가렸어요. 순서도 섞었어요.';
+      var seed = 20261130;
+      var rnd = function () { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+      var a = list.slice();
+      for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+      // ?set=hard — 글자 없는 그림·장면 그림·움짤 표정처럼 이름 없이 찾기 어려운 60장만(GPT 회의 「전체 말고 40~60장」)
+      if (/[?&]set=hard/.test(location.search)) {
+        var HARD = [3,4,6,8,9,10,13,14,17,18,19,20,21, 52,53,54,55,56,57,59,60,62,63,64, 70,72,73,74,75,77,79,80,
+          150,151,154,156,157,158,159,160, 208,210,211,212,213,214,215,216,217,218, 225,229,230,232,233,234,235,236,238,242];
+        a = a.filter(function (x) { return HARD.indexOf(x.n) >= 0; });
+        document.getElementById('h').textContent = '그림만 보고 — ' + a.length + '장';
+      }
+      // ?part=1 / ?part=2 — 섞은 목록의 앞 절반 / 뒤 절반(피클 한 번에 너무 길지 않게 두 편으로)
+      var pm = location.search.match(/[?&]part=([12])/);
+      if (pm) {
+        var half = Math.ceil(a.length / 2);
+        a = pm[1] === '1' ? a.slice(0, half) : a.slice(half);
+        document.getElementById('h').textContent = '그림만 보고 — ' + pm[1] + '편 (' + a.length + '장)';
+      }
+      var g = document.createElement('div'); g.className = 'grid'; a.forEach(function (x) { g.appendChild(card(x)); }); main.appendChild(g);
+    } else {
+      sub.textContent = '지금 꼼톡 이모티콘 서랍에 있는 그림 ' + list.length + '장 — 탭 순서, 탭 안은 지금 놓인 순서 그대로.';
+      var tabs = [];
+      list.forEach(function (x) { var t = x.tab.replace(/\(.*\)/, ''); if (!tabs.length || tabs[tabs.length - 1].name !== t) tabs.push({ name: t, items: [] }); tabs[tabs.length - 1].items.push(x); });
+      tabs.forEach(function (t) {
+        var h = document.createElement('div'); h.className = 'tab-title'; h.textContent = t.name + ' (' + t.items.length + ')'; main.appendChild(h);
+        var g = document.createElement('div'); g.className = 'grid'; t.items.forEach(function (x) { g.appendChild(card(x)); }); main.appendChild(g);
+      });
+    }
+  });
+})();
+</script>
+</body>
+</html>
