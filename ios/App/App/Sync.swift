@@ -14,7 +14,7 @@ let RTDB_URL = "https://kkom-morning-default-rtdb.asia-southeast1.firebasedataba
 
 struct NetPoint: Codable { var x: Double; var y: Double; var p: Double }
 // t = 그린 순서(서버 시각 ms). 화면은 t 순으로 겹쳐 그린다 — 늦게 그은 선이 위.
-// b·sd = 다이어리 필기 전용(11/21) — b 붓(nil=펜 · pencil · crayon · hl · erase), sd 질감 시드. 낙서장 RTDB 는 dict 로 따로 써서 이 칸이 안 간다.
+// b·sd = 붓(nil=펜 · pencil · crayon · hl · erase)·질감 시드. 다이어리(11/21)에 이어 낙서장 RTDB 에도 b·sd 를 쓴다(11/29).
 struct NetStroke: Codable { var color: String; var size: Double; var points: [NetPoint]; var t: Double? = nil; var b: String? = nil; var sd: Int? = nil }
 
 final class SyncClient: NSObject, URLSessionDataDelegate {
@@ -147,9 +147,11 @@ final class SyncClient: NSObject, URLSessionDataDelegate {
         q.async { [weak self] in
             guard let self = self else { return }
             // t는 서버 시각(.sv) — 둘이 같이 그릴 때 기기 시계가 어긋나도 순서가 안 뒤집히게(사이담 대조 2026-10-27)
-            let dict: [String: Any] = ["color": s.color, "size": s.size,
+            var dict: [String: Any] = ["color": s.color, "size": s.size,
                                        "points": s.points.map { ["x": $0.x, "y": $0.y, "p": $0.p] },
                                        "by": self.me == "udaeng" ? "우댕" : "꼼이", "t": [".sv": "timestamp"]]
+            if let b = s.b { dict["b"] = b }      // 붓(pencil·crayon·hl) — 없으면 펜
+            if let sd = s.sd { dict["sd"] = sd }  // 연필·크레파스 질감 시드
             let url = "\(RTDB_URL)/canvas/\(self.page)/strokes/\(self.me)/\(id).json"
             let body = self.jsonData(dict)
             self.write("PUT", url, body: body) { [weak self] ok in
@@ -183,8 +185,10 @@ final class SyncClient: NSObject, URLSessionDataDelegate {
             guard let s = s else {
                 self.write("PUT", "\(RTDB_URL)/canvas/\(self.page)/live/\(self.me).json", body: "null".data(using: .utf8)); return
             }
-            let dict: [String: Any] = ["id": id, "color": s.color, "size": s.size,
+            var dict: [String: Any] = ["id": id, "color": s.color, "size": s.size,
                                        "points": s.points.map { ["x": $0.x, "y": $0.y, "p": $0.p] }]
+            if let b = s.b { dict["b"] = b }
+            if let sd = s.sd { dict["sd"] = sd }
             self.write("PUT", "\(RTDB_URL)/canvas/\(self.page)/live/\(self.me).json", body: self.jsonData(dict))
         }
     }
@@ -418,7 +422,11 @@ final class SyncClient: NSObject, URLSessionDataDelegate {
             return NetPoint(x: x, y: y, p: pr)
         }
         guard pts.count >= 1 else { return nil }
-        return NetStroke(color: color, size: size, points: pts, t: (dict["t"] as? NSNumber)?.doubleValue)
+        // b·sd: 낙서장 붓(11/29). 지우개 획(erase)은 낙서장에 없는 형식이라 펜으로 읽는다(그려지지 않게 할 이유가 없음).
+        var b = dict["b"] as? String
+        if b == "erase" { b = nil }
+        return NetStroke(color: color, size: size, points: pts, t: (dict["t"] as? NSNumber)?.doubleValue,
+                         b: b, sd: (dict["sd"] as? NSNumber)?.intValue)
     }
 
     // 재접속 (현재 page 기준으로 다시 열기)

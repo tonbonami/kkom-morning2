@@ -27,6 +27,12 @@ export interface BoardStroke {
   size: number;
   points: StrokePoint[];
   by: '우댕' | '꼼이';
+  b?: 'pencil' | 'crayon' | 'hl';   // 앱 낙서장 붓(11/29) — 없으면 펜. 웹은 질감 없이 투명도만 맞춘다.
+}
+
+/** 붓별 투명도 — 앱(InkKind.alpha)과 같은 값. 형광펜은 옅게. */
+export function brushOpacity(b?: BoardStroke['b']): number {
+  return b === 'hl' ? 0.34 : b === 'pencil' ? 0.9 : 1;
 }
 
 export interface BoardMeta {
@@ -61,7 +67,7 @@ export function subscribeStrokes(boardId: string, cb: (strokes: BoardStroke[]) =
         for (const [user, byId] of Object.entries(val)) {
           if (!byId) continue;
           for (const [sid, s] of Object.entries(byId)) {
-            const st = s as { color?: string; size?: number; points?: StrokePoint[]; by?: '우댕' | '꼼이'; t?: number };
+            const st = s as { color?: string; size?: number; points?: StrokePoint[]; by?: '우댕' | '꼼이'; t?: number; b?: string };
             if (!st || !Array.isArray(st.points) || st.points.length < 2) continue;
             out.push({
               id: `${user}/${sid}`,
@@ -69,6 +75,7 @@ export function subscribeStrokes(boardId: string, cb: (strokes: BoardStroke[]) =
               size: st.size || 6,
               points: st.points,
               by: st.by || (user === 'udaeng' ? '우댕' : '꼼이'),
+              ...(st.b === 'pencil' || st.b === 'crayon' || st.b === 'hl' ? { b: st.b } : {}),
               t: st.t ?? 0,
             });
           }
