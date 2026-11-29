@@ -286,7 +286,9 @@ struct KkomPhotoWidgetView: View {
         Text(caption)
           .font(.system(size: family == .systemLarge ? 15 : 12.5, weight: .semibold))
           .foregroundStyle(Color.white)
-          .lineLimit(1)
+          // 작은 위젯에 캐릭터가 서면 글자 칸이 좁아 「케이크 반 남…」으로 잘렸다(시뮬 확인) → 두 줄까지.
+          .lineLimit(family == .systemSmall && hasCharacter ? 2 : 1)
+          .minimumScaleFactor(family == .systemSmall && hasCharacter ? 0.85 : 1.0)
           .shadow(color: .black.opacity(0.55), radius: 2, x: 0, y: 1)
       }
 
@@ -310,7 +312,7 @@ struct KkomPhotoWidgetView: View {
         .font(.system(size: family == .systemLarge ? 12 : 10.5, weight: .medium))
         .foregroundStyle(Color.white.opacity(0.92))
         .lineLimit(1)
-        .minimumScaleFactor(family == .systemSmall && hasCharacter ? 0.85 : 1.0)
+        .minimumScaleFactor(family == .systemSmall && hasCharacter ? 0.7 : 1.0)   // 「꼼이 · 3시간 전」이 「3시간…」으로 잘리던 것
         .shadow(color: .black.opacity(0.5), radius: 2, x: 0, y: 1)
       }
     }
