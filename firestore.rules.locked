@@ -6,6 +6,11 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid in ['udaeng', 'kkomi', 'server'];
     }
 
+    // 우리 사진 위젯 — 두 사람은 서로의 최신 한 장을 읽고, 멤버만 덮어쓴다.
+    match /widgetPhoto/{name} {
+      allow read, write: if name in ['우댕', '꼼이'] && isMember();
+    }
+
     // 피부 기록은 기존처럼 클라이언트 전면 차단. /api/skin/* Admin만 접근한다.
     match /{collection}/{document=**} {
       allow read, write: if collection != 'skin' && isMember();

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deliverLiveActivity, keyForName } from '@/lib/apns';
-import { adminRtdb } from '@/lib/firebaseAdmin';
+import { deliverLiveActivity, keyForName, sendApnsBackground } from '@/lib/apns';
+import { adminDb, adminRtdb } from '@/lib/firebaseAdmin';
 import { GIFT_ITEMS } from '@/lib/gifts';
 import { applyLiveActivitySeen, loadMergedLiveActivityState } from '@/lib/liveActivity';
+import { writeWidgetDoodle } from '@/lib/widgetPhotoServer';
 
 type EventBody = {
   from?: string;
@@ -28,27 +29,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'from/kind required' }, { status: 400 });
   }
 
-  const root = adminRtdb();
-  if (!root) return NextResponse.json({ ok: true, skipped: 'admin unavailable' });
   const now = Date.now();
-
-  if (body.kind === 'seen') {
-    const ownerKey = keyForName(body.from);
-    const tokenRef = root.ref(`liveActivityTokens/${ownerKey}`);
-    const extraRef = root.ref(`liveActivityExtra/${ownerKey}`);
-    // 왜: 앱을 열어 본 낙서·공기 회복은 다음 선물 칸을 가리지 않게 지우되 선물은 남긴다.
-    await Promise.all([
-      tokenRef.remove(),
-      extraRef.transaction((old) => applyLiveActivitySeen(null, old as Record<string, unknown> | null).extra),
-    ]);
-    return NextResponse.json({ ok: true });
-  }
 
   if (body.kind === 'doodle') {
     if (typeof body.doodle !== 'string' || !body.doodle.startsWith('1:') || body.doodle.length > 1800) {
       return NextResponse.json({ error: 'invalid doodle' }, { status: 400 });
     }
-    const ownerKey = keyForName(partnerOf(body.from));
+    const to = partnerOf(body.from);
+    const ownerKey = keyForName(to);
+    // 왜: 잠금화면 칸과 별개로 최신 낙서 한 장을 위젯 문서에 덮어쓴다.
+    const firestore = adminDb();
+    if (firestore) await writeWidgetDoodle(firestore, to, body.from, body.doodle, now);
+    const reloadApns = sendApnsBackground(ownerKey, { widgetReload: '1' }).catch(() => false);
+
+    const root = adminRtdb();
+    if (!root) {
+      return NextResponse.json({ ok: true, reloadApns: await reloadApns, skipped: 'rtdb unavailable' });
+    }
     const sessionId = String(body.sessionId ?? '').slice(0, 80);
     const metaRef = root.ref(`pushMeta/${ownerKey}/doodle`);
     let firstInSession = true;
@@ -62,20 +59,38 @@ export async function POST(req: NextRequest) {
         if ((m.lastAt ?? 0) + 20_000 > now || count >= 40) return undefined;
         return { day, count: count + 1, lastAt: now, lastSession: sessionId || m.lastSession || '' };
       });
-      if (!tx.committed) return NextResponse.json({ ok: true, throttled: true });
+      if (!tx.committed) return NextResponse.json({ ok: true, reloadApns: await reloadApns, throttled: true });
     } catch {
-      return NextResponse.json({ ok: true, skipped: 'rate state unavailable' });
+      return NextResponse.json({ ok: true, reloadApns: await reloadApns, skipped: 'rate state unavailable' });
     }
     await root.ref(`liveActivityExtra/${ownerKey}`).update({
       doodle: body.doodle, doodleFrom: body.from, doodleAt: now,
     });
     const state = await loadMergedLiveActivityState(ownerKey);
-    if (!state) return NextResponse.json({ ok: true, skipped: 'no base state' });
+    if (!state) return NextResponse.json({ ok: true, reloadApns: await reloadApns, skipped: 'no base state' });
     const alert = firstInSession
       ? { title: '새 낙서가 왔어 ✏️', body: `${subj(body.from)} 낙서를 그렸어` }
       : undefined;
-    const apns = await deliverLiveActivity(ownerKey, state, { alert, staleInSec: 150 }).catch(() => false);
-    return NextResponse.json({ ok: true, apns });
+    const [apns, widgetReloaded] = await Promise.all([
+      deliverLiveActivity(ownerKey, state, { alert, staleInSec: 150 }).catch(() => false),
+      reloadApns,
+    ]);
+    return NextResponse.json({ ok: true, apns, reloadApns: widgetReloaded });
+  }
+
+  const root = adminRtdb();
+  if (!root) return NextResponse.json({ ok: true, skipped: 'admin unavailable' });
+
+  if (body.kind === 'seen') {
+    const ownerKey = keyForName(body.from);
+    const tokenRef = root.ref(`liveActivityTokens/${ownerKey}`);
+    const extraRef = root.ref(`liveActivityExtra/${ownerKey}`);
+    // 왜: 앱을 열어 본 낙서·공기 회복은 다음 선물 칸을 가리지 않게 지우되 선물은 남긴다.
+    await Promise.all([
+      tokenRef.remove(),
+      extraRef.transaction((old) => applyLiveActivitySeen(null, old as Record<string, unknown> | null).extra),
+    ]);
+    return NextResponse.json({ ok: true });
   }
 
   if (body.kind === 'gift') {

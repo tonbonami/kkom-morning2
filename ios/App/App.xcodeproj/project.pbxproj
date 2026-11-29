@@ -57,6 +57,7 @@
 		F20E82AE748042443919FD8C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5B2E72E83E1B27DDF4150575 /* Assets.xcassets */; };
 		F39EEF465004D243B61403CC /* CanvasUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C80600F48DE4A56CAF7B33B /* CanvasUI.swift */; };
 		FD2B817BEC8FF35CB58B4E82 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5E7132EF8F94C13984C0045 /* Foundation.framework */; };
+		F07070000000000000000001 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DF6DF839301B9E3C0029DEE0 /* WidgetKit.framework */; };
 		FEEDFACE0000000000000101 /* WatchPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEEDFACE0000000000000102 /* WatchPush.swift */; };
 /* End PBXBuildFile section */
 
@@ -251,6 +252,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B39118D307E7FF5225D637CF /* Foundation.framework in Frameworks */,
+				F07070000000000000000001 /* WidgetKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

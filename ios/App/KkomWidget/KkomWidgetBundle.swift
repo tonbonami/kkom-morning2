@@ -12,6 +12,7 @@ import SwiftUI
 struct KkomWidgetBundle: WidgetBundle {
     var body: some Widget {
         KkomWidget()
+        KkomPhotoWidget()
         if #available(iOS 16.2, *) { KkomLiveActivity() }
     }
 }

@@ -5,10 +5,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useAnimationControls, useReducedMotion } from 'framer-motion';
+import { Camera } from 'lucide-react';
 import { isTogetherNow, serverNow, type Presence } from '@/lib/presence';
 import { throwHeart } from '@/lib/liveHearts';
 import { giveGifts, giftSummary, subscribeGifts, clearGifts, giftsFor, giftById, giftImg, GIFT_STORAGES, MAX_GIFTS, giftPicksFor, type Gift, type GiftCat } from '@/lib/gifts';
 import { isDemo } from '@/lib/demo';
+import WidgetSendSheet from '@/components/WidgetSendSheet';
+import { sendWidgetPhoto, type WidgetPhotoPerson } from '@/lib/widgetPhoto';
 
 const V = 4;
 const emo = (name: string) => `/emo/sai-anim/${name}.webp?v=${V}`;
@@ -28,8 +31,8 @@ function moodFor(p: Presence, partner: string): Mood {
   return { name: 'shy', caption: '지금은 각자의 시간' };
 }
 
-export default function LivingKkom({ presence, partner, me, tick }: {
-  presence: Presence; partner: string; me: string; tick?: number;
+export default function LivingKkom({ presence, partner, me, tick, onOpenDoodle }: {
+  presence: Presence; partner: string; me: string; tick?: number; onOpenDoodle: () => void;
 }) {
   void tick;
   const reduce = useReducedMotion();
@@ -51,6 +54,7 @@ export default function LivingKkom({ presence, partner, me, tick }: {
   const [incoming, setIncoming] = useState<Gift[]>([]);
   useEffect(() => (me ? subscribeGifts(me, setIncoming) : undefined), [me]);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [widgetSheetOpen, setWidgetSheetOpen] = useState(false);
   const [tab, setTab] = useState<GiftCat | 'picks'>('picks');
   // 고른 소품 — 최대 3개, 같은 걸 여러 번 담을 수 있다(인형 3개). 칸을 오가도 유지된다.
   const [picks, setPicks] = useState<string[]>([]);
@@ -247,11 +251,17 @@ export default function LivingKkom({ presence, partner, me, tick }: {
           )}
         </AnimatePresence>
 
-        {/* 선물함 버튼 — 글래스, 우측 상단(쓰다듬기와 안 헷갈리게) */}
-        <button onClick={(e) => { e.stopPropagation(); setSheetOpen(true); }} aria-label="선물함"
-          className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/50 shadow-[0_4px_12px_rgba(251,123,168,0.15)] backdrop-blur-md transition-transform active:scale-95">
-          <span className="text-[20px]">🎁</span>
-        </button>
+        <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
+          <button type="button" onClick={(e) => { e.stopPropagation(); setWidgetSheetOpen(true); }}
+            aria-label="우리 사진 위젯에 보내기"
+            className="w-11 h-11 rounded-full inline-flex items-center justify-center bg-[var(--sd-rel-soft)] text-[var(--sd-rel)] border border-[var(--sd-faint)] active:scale-95 transition">
+            <Camera className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={(e) => { e.stopPropagation(); setSheetOpen(true); }} aria-label="선물 보내기"
+            className="w-11 h-11 rounded-full inline-flex items-center justify-center bg-[var(--sd-rel-soft)] border border-[var(--sd-faint)] active:scale-95 transition">
+            <span className="text-[20px]">🎁</span>
+          </button>
+        </div>
       </div>
 
       {/* ⚠️ 오버레이(모달·flying·토스트)는 반드시 body로 portal한다.
@@ -261,6 +271,19 @@ export default function LivingKkom({ presence, partner, me, tick }: {
           portal로 컨텍스트를 탈출시켜야 z-index가 전역에서 먹힌다. */}
       {mounted && createPortal(
         <>
+          <WidgetSendSheet
+            open={widgetSheetOpen}
+            partner={partner}
+            onClose={() => setWidgetSheetOpen(false)}
+            onSend={(file, caption) => {
+              if (me !== '우댕' && me !== '꼼이') return Promise.reject(new Error('로그인을 다시 확인해 줘.'));
+              return sendWidgetPhoto(me as WidgetPhotoPerson, file, caption);
+            }}
+            onOpenDoodle={() => {
+              setWidgetSheetOpen(false);
+              onOpenDoodle();
+            }}
+          />
           {/* 선물함 — 위 칸 탭 + 소품 바둑판 + 바구니(사이담 2026-11-22 개편). */}
           <AnimatePresence>
             {sheetOpen && (
