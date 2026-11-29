@@ -66,8 +66,10 @@ await expect('allow', '폰 알림주소 저장(앱)', 'PUT', 'pushTokens/kkomi',
 await expect('allow', '폰 알림주소 읽기(서버)', 'GET', 'pushTokens/kkomi');
 await expect('allow', '워치 알림주소 저장', 'PUT', 'watchTokens/udaeng', { token: 'cd'.repeat(32), platform: 'watchos', t: now });
 await expect('allow', '워치 알림주소 읽기(서버)', 'GET', 'watchTokens/udaeng');
-await expect('allow', '잠금화면 토큰 저장(앱)', 'PUT', 'liveActivityTokens/kkomi', { token: 'ef'.repeat(40), t: now });
+await expect('allow', '잠금화면 토큰 저장(앱)', 'PUT', 'liveActivityTokens/kkomi', { token: 'ef'.repeat(40), t: now, startedAt: now });
 await expect('allow', '잠금화면 토큰 읽기(서버)', 'GET', 'liveActivityTokens/kkomi');
+await expect('allow', '잠금화면 시작 토큰 저장(앱)', 'PUT', 'liveActivityStartTokens/kkomi', { token: 'fa'.repeat(40), t: now });
+await expect('allow', '잠금화면 시작 토큰 읽기(서버)', 'GET', 'liveActivityStartTokens/kkomi');
 await expect('allow', '하트 알림 간격 읽기', 'GET', 'pushMeta/kkomi/lastHeart');
 await expect('allow', '하트 알림 간격 쓰기', 'PUT', 'pushMeta/kkomi/lastHeart', now);
 await expect('allow', '잠금화면 알림 간격 쓰기', 'PUT', 'pushMeta/udaeng/lastLA', now);

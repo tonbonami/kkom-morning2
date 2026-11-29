@@ -1,11 +1,12 @@
 import Foundation
 import Capacitor
+import SwiftUI
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
 
-// Live Activity 수명 관리 — 없으면 시작, 있으면 갱신. 푸시토큰은 RTDB liveActivityTokens/{userKey}에 저장
-// (지금은 앱이 포그라운드일 때 WidgetBridge.update가 호출해 갱신. 나중에 서버 푸시로 백그라운드 갱신 붙일 자리).
+// Live Activity 수명 관리 — 서버가 새 일에만 원격 시작·갱신하고, 앱을 열면 즉시 끝낸다.
+// 푸시토큰은 RTDB liveActivityTokens/{userKey}에 저장한다.
 final class LiveActivityManager {
     static let shared = LiveActivityManager()
     private let APP_GROUP = "group.com.tonbonami.kkommorning"
@@ -18,8 +19,57 @@ final class LiveActivityManager {
     }
     private var _current: Any?
     private var tokenTask: Task<Void, Never>?
+    private var activityStateTask: Task<Void, Never>?
+    private var activityUpdatesTask: Task<Void, Never>?
+    private var pushToStartTask: Task<Void, Never>?
+    private var currentStartedAt = Date()
+    private var lastStartToken: String?
+    private var endingOnOpen = false
 
-    // WidgetBridge 스냅샷 dict → ContentState 만들어 upsert
+    func startObservers() {
+        guard #available(iOS 16.2, *) else { return }
+        guard activityUpdatesTask == nil else { return }
+        activityUpdatesTask = Task { [weak self] in
+            for await activity in Activity<KkomActivityAttributes>.activityUpdates {
+                guard let self = self else { return }
+                await MainActor.run {
+                    self.current = activity
+                    self.rememberStartedAt(activity)
+                    self.observeToken(activity)
+                    self.observeState(activity)
+                }
+                for extra in Activity<KkomActivityAttributes>.activities where extra.id != activity.id {
+                    await extra.end(nil, dismissalPolicy: .immediate)
+                }
+            }
+        }
+        if #available(iOS 17.2, *) {
+            pushToStartTask = Task { [weak self] in
+                for await data in Activity<KkomActivityAttributes>.pushToStartTokenUpdates {
+                    self?.saveStartToken(data.map { String(format: "%02x", $0) }.joined())
+                }
+            }
+        }
+    }
+
+    func refreshTokenOwner() {
+        if let token = lastStartToken { saveStartToken(token) }
+    }
+
+    @available(iOS 16.2, *)
+    private func rememberStartedAt(_ activity: Activity<KkomActivityAttributes>) {
+        let key = "liveActivityStartedAt.\(activity.id)"
+        let defaults = UserDefaults(suiteName: APP_GROUP)
+        let saved = defaults?.double(forKey: key) ?? 0
+        if saved > 0 {
+            currentStartedAt = Date(timeIntervalSince1970: saved / 1000)
+        } else {
+            currentStartedAt = Date()
+            defaults?.set(currentStartedAt.timeIntervalSince1970 * 1000, forKey: key)
+        }
+    }
+
+    // 2026-11-29부터 평소에는 칸을 만들지 않는다. 원격 이벤트만 시작하므로 이 함수는 더 이상 호출하지 않는다.
     func upsert(from d: [String: Any]) {
         guard #available(iOS 16.2, *) else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -32,6 +82,16 @@ final class LiveActivityManager {
         let serverNow = serverMs + (Date().timeIntervalSince1970 * 1000 - deviceMs)
         let online = partnerActive && lastSeen > 0 && (serverNow - lastSeen < 90_000)
 
+        startObservers()
+        if current?.activityState == .ended || current?.activityState == .dismissed {
+            tokenTask?.cancel()
+            current = nil
+        }
+        let previous = current?.content.state
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        let keepDoodle = (previous?.doodleAt ?? 0) > nowMs - 12 * 60 * 60 * 1000
+        let snapshotGiftIds = d["giftIds"] as? [String]
+        let giftIds = snapshotGiftIds.map { $0.isEmpty ? nil : Array($0.suffix(3)) } ?? previous?.giftIds
         let state = KkomActivityAttributes.ContentState(
             partnerName: d["partnerName"] as? String ?? "",
             online: online,
@@ -44,7 +104,14 @@ final class LiveActivityManager {
             temp: d["weatherTemp"] as? Int,
             skyEmoji: Self.skyEmoji(d["weatherSky"] as? String),
             rainEmoji: d["rainEmoji"] as? String,
-            partnerMood: d["partnerMood"] as? String
+            partnerMood: d["partnerMood"] as? String,
+            doodle: keepDoodle ? previous?.doodle : nil,
+            doodleFrom: keepDoodle ? previous?.doodleFrom : nil,
+            doodleAt: keepDoodle ? previous?.doodleAt : nil,
+            giftIds: giftIds,
+            giftFrom: snapshotGiftIds != nil ? (giftIds == nil ? nil : d["giftFrom"] as? String) : previous?.giftFrom,
+            giftMsg: snapshotGiftIds != nil ? (giftIds == nil ? nil : d["giftMsg"] as? String) : previous?.giftMsg,
+            airBetterUntil: previous?.airBetterUntil
         )
         // 왜: 서버 갱신 기준과 같은 150초 뒤 온라인·날씨를 오래된 정보로 표시한다.
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(150))
@@ -54,6 +121,7 @@ final class LiveActivityManager {
             let existing = Activity<KkomActivityAttributes>.activities
             if let first = existing.first {
                 current = first
+                rememberStartedAt(first)
                 observeToken(first)
                 for extra in existing.dropFirst() { Task { await extra.end(nil, dismissalPolicy: .immediate) } }
             }
@@ -66,6 +134,7 @@ final class LiveActivityManager {
                 let act = try Activity.request(attributes: KkomActivityAttributes(),
                                                content: content, pushType: .token)
                 current = act
+                rememberStartedAt(act)
                 observeToken(act)
             } catch {
                 NSLog("LiveActivity 시작 실패: \(error.localizedDescription)")
@@ -106,22 +175,89 @@ final class LiveActivityManager {
         current = nil
     }
 
+    func endOnAppOpen() {
+        #if DEBUG
+        // 시뮬레이터 견본(-laDemo)은 웹이 뜨자마자 칸을 닫지 않게 — 출시 빌드엔 없음
+        if ProcessInfo.processInfo.arguments.contains("-laDemo") { return }
+        #endif
+        guard #available(iOS 16.2, *), !endingOnOpen else { return }
+        let visible = Activity<KkomActivityAttributes>.activities.filter {
+            $0.activityState == .active || $0.activityState == .stale
+        }
+        guard !visible.isEmpty else { return }
+        endingOnOpen = true
+        tokenTask?.cancel()
+        activityStateTask?.cancel()
+        current = nil
+        Task { [weak self] in
+            for activity in visible {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            await MainActor.run { self?.endingOnOpen = false }
+            self?.notifySeen()
+        }
+    }
+
     @available(iOS 16.2, *)
     private func observeToken(_ act: Activity<KkomActivityAttributes>) {
         tokenTask?.cancel()
         tokenTask = Task {
             for await data in act.pushTokenUpdates {
                 let hex = data.map { String(format: "%02x", $0) }.joined()
-                saveToken(hex)
+                saveToken(hex, startedAt: currentStartedAt)
             }
         }
     }
 
-    private func saveToken(_ hex: String) {
+    @available(iOS 16.2, *)
+    private func observeState(_ act: Activity<KkomActivityAttributes>) {
+        activityStateTask?.cancel()
+        activityStateTask = Task { [weak self] in
+            for await state in act.activityStateUpdates {
+                guard state == .ended || state == .dismissed else { continue }
+                let wasCurrent = await MainActor.run { () -> Bool in
+                    guard self?.current?.id == act.id else { return false }
+                    self?.tokenTask?.cancel()
+                    self?.current = nil
+                    return true
+                }
+                // 왜: 밀어서 지웠거나 시스템이 끝낸 칸의 토큰에 서버가 계속 update하지 않게 한다.
+                if wasCurrent { self?.removeUpdateToken() }
+                return
+            }
+        }
+    }
+
+    private func removeUpdateToken() {
+        let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
+        guard !userKey.isEmpty else { return }
+        Task {
+            guard let url = await KkomAuth.authenticatedRTDBURL("\(RTDB_URL)/liveActivityTokens/\(userKey).json") else { return }
+            var req = URLRequest(url: url); req.httpMethod = "DELETE"
+            URLSession.shared.dataTask(with: req).resume()
+        }
+    }
+
+    private func notifySeen() {
+        let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
+        guard userKey == "udaeng" || userKey == "kkomi",
+              let url = URL(string: "https://kkommorning-v2.vercel.app/api/live-activity/event") else { return }
+        let from = userKey == "udaeng" ? "우댕" : "꼼이"
+        var req = URLRequest(url: url); req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "kind": "seen"])
+        URLSession.shared.dataTask(with: req).resume()
+    }
+
+    private func saveToken(_ hex: String, startedAt: Date) {
         // userKey: PushManager가 앱그룹에 저장한 pushUser(udaeng|kkomi)
         let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
         guard !userKey.isEmpty else { return }
-        let body: [String: Any] = ["token": hex, "t": Int(Date().timeIntervalSince1970 * 1000)]
+        let body: [String: Any] = [
+            "token": hex,
+            "t": Int(Date().timeIntervalSince1970 * 1000),
+            "startedAt": Int(startedAt.timeIntervalSince1970 * 1000),
+        ]
         Task {
             guard let url = await KkomAuth.authenticatedRTDBURL("\(RTDB_URL)/liveActivityTokens/\(userKey).json") else { return }
             var req = URLRequest(url: url); req.httpMethod = "PUT"
@@ -130,13 +266,73 @@ final class LiveActivityManager {
             URLSession.shared.dataTask(with: req).resume()
         }
     }
+
+    private func saveStartToken(_ hex: String) {
+        lastStartToken = hex
+        let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
+        guard !userKey.isEmpty else { return }
+        let body: [String: Any] = ["token": hex, "t": Int(Date().timeIntervalSince1970 * 1000)]
+        Task {
+            guard let url = await KkomAuth.authenticatedRTDBURL("\(RTDB_URL)/liveActivityStartTokens/\(userKey).json") else { return }
+            var req = URLRequest(url: url); req.httpMethod = "PUT"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            URLSession.shared.dataTask(with: req).resume()
+        }
+    }
+    #if DEBUG
+    // 시뮬레이터 확인용 — `simctl launch … -laDemo doodle|gift|mask|better` 로 예시 칸을 로컬에서 띄운다(서버·푸시 없이 모양만). 출시 빌드엔 없음.
+    func startDemo(_ scene: String) {
+        guard #available(iOS 16.2, *) else { return }
+        Task {
+            for a in Activity<KkomActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+            let now = Date().timeIntervalSince1970 * 1000
+            var s = KkomActivityAttributes.ContentState(
+                partnerName: "우댕", online: false, agoText: "12분 전", dday: "D+1159",
+                airGrade: "보통", airLoc: "서울 중구", pm10: 42, pm25: 21, temp: 3, skyEmoji: "⛅",
+                rainEmoji: nil, partnerMood: "🥰",
+                doodle: nil, doodleFrom: nil, doodleAt: nil, giftIds: nil, giftFrom: nil, giftMsg: nil, airBetterUntil: nil)
+            switch scene {
+            case "doodle":
+                // 하트 하나 + 웃는 입 — 손으로 그린 것처럼 두 획
+                let heart: [CGPoint] = stride(from: 0.0, through: 2 * Double.pi, by: 0.12).map { t in
+                    let x = 16 * pow(sin(t), 3)
+                    let y = 13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t)
+                    return CGPoint(x: 0.5 + x / 40, y: 0.45 - y / 40)
+                }
+                let smile: [CGPoint] = stride(from: 0.2, through: Double.pi - 0.2, by: 0.15).map { t in
+                    CGPoint(x: 0.5 + cos(t) * 0.12 * -1, y: 0.47 + sin(t) * 0.06)
+                }
+                s.doodle = encodeDoodle([
+                    DoodleStroke(color: Color(red: 0.98, green: 0.48, blue: 0.66), width: 0.012, points: heart),
+                    DoodleStroke(color: Color(red: 0.2, green: 0.25, blue: 0.33), width: 0.008, points: smile),
+                ])
+                s.doodleFrom = "우댕"; s.doodleAt = now
+            case "gift":
+                s.giftIds = ["blanket", "cocoa", "kkuldoll"]; s.giftFrom = "우댕"; s.giftMsg = "나 대신 꼭 안고 자 🐷"
+            case "mask":
+                s.airGrade = "나쁨"; s.pm10 = 96; s.pm25 = 48
+            case "better":
+                s.airGrade = "좋음"; s.pm10 = 24; s.pm25 = 12; s.airBetterUntil = now + 30 * 60 * 1000
+            default: break
+            }
+            do {
+                _ = try Activity.request(attributes: KkomActivityAttributes(),
+                                         content: ActivityContent(state: s, staleDate: nil), pushType: nil)
+            } catch { NSLog("laDemo 실패: \(error.localizedDescription)") }
+        }
+    }
+    #endif
     #else
     func upsert(from d: [String: Any]) {}
     func end() {}
+    func endOnAppOpen() {}
+    func startObservers() {}
+    func refreshTokenOwner() {}
     #endif
 }
 
-// JS에서 명시적으로 종료하고 싶을 때용(선택). 시작/갱신은 WidgetBridge.update가 알아서 함.
+// JS에서 명시적으로 종료하고 싶을 때용(선택). 시작·갱신은 서버 원격 이벤트만 한다.
 @objc(LiveActivityBridgePlugin)
 public class LiveActivityBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "LiveActivityBridgePlugin"

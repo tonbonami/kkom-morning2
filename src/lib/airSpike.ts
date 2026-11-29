@@ -7,3 +7,9 @@ export function isAirSpike(prev: string | undefined, cur: string | undefined): b
   const p = AIR_RANK[prev], c = AIR_RANK[cur];
   return (p <= 1 && c >= 2) || (p === 2 && c === 3);
 }
+
+/** 이전이 나쁨 이상이고 지금이 보통 이하로 내려왔는가. */
+export function isAirBetter(prev: string | undefined, cur: string | undefined): boolean {
+  if (!prev || !cur || !(prev in AIR_RANK) || !(cur in AIR_RANK)) return false;
+  return AIR_RANK[prev] >= 2 && AIR_RANK[cur] <= 1;
+}

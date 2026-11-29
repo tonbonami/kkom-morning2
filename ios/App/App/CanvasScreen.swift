@@ -1,6 +1,56 @@
 import SwiftUI
 import PhotosUI
 
+@MainActor
+final class DoodleLiveReporter: ObservableObject {
+    private let me: String
+    private let sessionId = UUID().uuidString
+    private var strokes: [DoodleStroke] = []
+    private var dirty = false
+    private var lastSent = Date.distantPast
+    private var pending: DispatchWorkItem?
+    private let webBase = "https://kkommorning-v2.vercel.app"
+
+    init(me: String) { self.me = me }
+
+    func add(_ stroke: DoodleStroke) {
+        strokes.append(stroke)
+        dirty = true
+        schedule(after: 8)
+    }
+
+    private func schedule(after seconds: TimeInterval) {
+        pending?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flush() }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    func flush(force: Bool = false) {
+        pending?.cancel(); pending = nil
+        guard dirty else { return }
+        let elapsed = Date().timeIntervalSince(lastSent)
+        if !force && elapsed < 30 {
+            schedule(after: 30 - elapsed)
+            return
+        }
+        guard
+              let doodle = encodeDoodle(strokes),
+              let url = URL(string: "\(webBase)/api/live-activity/event") else { return }
+        dirty = false
+        lastSent = Date()
+        let from = me == "udaeng" ? "우댕" : "꼼이"
+        let body: [String: Any] = [
+            "from": from, "kind": "doodle", "doodle": doodle, "sessionId": sessionId,
+        ]
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        URLSession.shared.dataTask(with: request).resume()
+    }
+}
+
 // 네이티브 낙서장 화면. me는 꼼모닝 로그인에서 전달. 데이터·페이지·지문 전부 웹과 공유(RTDB).
 private let cream = Color(red: 1.0, green: 0.988, blue: 0.961)
 private let rose = Color(red: 0.98, green: 0.48, blue: 0.66)
@@ -12,6 +62,7 @@ struct CanvasScreen: View {
     let me: String
     let onClose: () -> Void
     @StateObject private var controller = CanvasController()
+    @StateObject private var doodleReporter: DoodleLiveReporter
     @Environment(\.horizontalSizeClass) private var hSize
 
     @State private var passageImage: UIImage?
@@ -42,6 +93,12 @@ struct CanvasScreen: View {
     private var partnerColor: Color { me == "udaeng" ? rose : blue }
     private var myColor: Color { me == "udaeng" ? blue : rose }
 
+    init(me: String, onClose: @escaping () -> Void) {
+        self.me = me
+        self.onClose = onClose
+        _doodleReporter = StateObject(wrappedValue: DoodleLiveReporter(me: me))
+    }
+
     var body: some View {
         GeometryReader { geo in
             let pad: CGFloat = isPad ? 40 : 12
@@ -63,7 +120,10 @@ struct CanvasScreen: View {
                 VStack {
                     // 상단: 닫기 + 페이지 넘기기 + presence + 나 배지
                     HStack(alignment: .center, spacing: 8) {
-                        Button(action: onClose) {
+                        Button {
+                            doodleReporter.flush(force: true)
+                            onClose()
+                        } label: {
                             Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(inkColor).frame(width: 34, height: 34)
                                 .background(.ultraThinMaterial).clipShape(Circle())
@@ -80,7 +140,14 @@ struct CanvasScreen: View {
             }
         }
         .onChange(of: controller.passageUrl) { url in loadPassage(url) }
-        .onAppear { loadPassage(controller.passageUrl) }
+        .onAppear {
+            controller.onDoodleStroke = { stroke in doodleReporter.add(stroke) }
+            loadPassage(controller.passageUrl)
+        }
+        .onDisappear {
+            doodleReporter.flush(force: true)
+            controller.onDoodleStroke = nil
+        }
         .photosPicker(isPresented: $showTracePicker, selection: $tracePickItem, matching: .images)
         .onChange(of: tracePickItem) { item in loadTracePhoto(item) }
         .alert("이 페이지를 전부 지울까?", isPresented: $showClearConfirm) {

@@ -149,6 +149,18 @@
         ".validate": "newData.hasChildren(['token'])",
         "token": { ".validate": "newData.isString() && newData.val().length <= 512" },
         "t": { ".validate": "newData.isNumber()" },
+        "startedAt": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "liveActivityStartTokens": {
+      "$user": {
+        ".read": "$user === 'udaeng' || $user === 'kkomi'",
+        ".write": "$user === 'udaeng' || $user === 'kkomi'",
+        ".validate": "newData.hasChildren(['token'])",
+        "token": { ".validate": "newData.isString() && newData.val().length <= 512" },
+        "t": { ".validate": "newData.isNumber()" },
         "$other": { ".validate": false }
       }
     },

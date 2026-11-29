@@ -1,8 +1,9 @@
 import SwiftUI
 import ActivityKit
 import WidgetKit
+import UIKit
 
-// 꼼모닝 Live Activity — 오래된 값·빈 값을 현재 정보처럼 보이지 않게 구분한다.
+// 꼼모닝 Live Activity — 오래된 값·빈 값을 현재 정보처럼 보이지 않게 구분하고, 낙서·선물·공기 캐릭터를 한눈에 담는다.
 
 // MARK: - Color Tokens (라이트/다크 대응)
 extension Color {
@@ -10,6 +11,8 @@ extension Color {
     static let cInk = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#E8E2D8") : UIColor(hexW: "#334155") })
     static let cInkSoft = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#B4AA9A") : UIColor(hexW: "#64748B") })
     static let cRose = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#D94C7A") : UIColor(hexW: "#FB7BA8") })
+    // 어두운 잠금화면에서도 어두운 펜 색상이 묻히지 않도록 따뜻한 종이 톤을 유지한다.
+    static let cDoodlePaper = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#EFE9DD") : UIColor(hexW: "#FFFDF8") })
 
     static func airColor(grade: String?) -> Color {
         switch grade {
@@ -26,6 +29,294 @@ private extension String {
     var nonEmptyTrimmed: String? {
         let value = trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? nil : value
+    }
+
+    var withSubjectParticle: String {
+        guard let last = nonEmptyTrimmed?.unicodeScalars.last else { return self }
+        let v = last.value
+        guard v >= 0xAC00 && v <= 0xD7A3 else { return "\(self)가" }
+        let hasBatchim = (v - 0xAC00) % 28 != 0
+        return hasBatchim ? "\(self)이" : "\(self)가"
+    }
+}
+
+// MARK: - Scene Resolution (낙서 > 선물 > 피부방패)
+private enum KkomScene {
+    case doodle(decoded: DecodedDoodle, from: String, at: Double)
+    case gift(ids: [String], owner: String, from: String, msg: String?)
+    case air(assetName: String, caption: String, tint: Color)
+    case none
+}
+
+private struct KkomPresentation {
+    let owner: String
+    let isAirBetter: Bool
+    let freshDoodle: (decoded: DecodedDoodle, from: String, at: Double)?
+    let giftIds: [String]
+    let newestGiftId: String?
+    let airAsset: (name: String, caption: String, tint: Color)?
+    let primaryScene: KkomScene
+
+    init(state: KkomActivityAttributes.ContentState, now: Date = Date()) {
+        let nowMs = now.timeIntervalSince1970 * 1000.0
+        let partner = state.partnerName.nonEmptyTrimmed ?? "상대"
+        let resolvedOwner = (partner == "우댕") ? "꼼이" : "우댕"
+        self.owner = resolvedOwner
+
+        if let until = state.airBetterUntil, nowMs < until {
+            self.isAirBetter = true
+        } else {
+            self.isAirBetter = false
+        }
+
+        // A. 잠금 낙서 (12시간 이내)
+        let twelveHoursMs: Double = 12 * 60 * 60 * 1000
+        if let at = state.doodleAt,
+           nowMs - at <= twelveHoursMs,
+           let decoded = decodeDoodle(state.doodle),
+           !decoded.strokes.isEmpty {
+            let sender = state.doodleFrom?.nonEmptyTrimmed ?? partner
+            self.freshDoodle = (decoded, sender, at)
+        } else {
+            self.freshDoodle = nil
+        }
+
+        // B. 선물 입고 외출 (최대 3개, 마지막이 최신)
+        let cleanedGifts = (state.giftIds ?? [])
+            .compactMap { $0.nonEmptyTrimmed }
+            .suffix(3)
+        self.giftIds = Array(cleanedGifts)
+        self.newestGiftId = self.giftIds.last
+
+        // C. 피부방패 (배너 주인의 캐릭터)
+        let grade = state.airGrade?.nonEmptyTrimmed
+        let isBadAir = (grade == "나쁨" || grade == "매우 나쁨")
+        let isGoodAir = (grade == "좋음")
+
+        if resolvedOwner == "꼼이" {
+            if isBadAir {
+                self.airAsset = ("air_kkom_mask", "마스크 꼭 챙겨", Color.airColor(grade: grade))
+            } else if self.isAirBetter {
+                self.airAsset = ("air_kkom_clear", "지금 공기 나아졌어", Color.airColor(grade: "좋음"))
+            } else if isGoodAir {
+                self.airAsset = ("air_kkom_clear", "숨 쉬기 좋은 날", Color.airColor(grade: "좋음"))
+            } else {
+                self.airAsset = nil
+            }
+        } else {
+            // 꿀됑은 나쁨 이미지만 존재하며, 좋을 때는 추가 이미지를 표시하지 않는다.
+            if isBadAir {
+                self.airAsset = ("air_kkul_bad", "마스크 꼭 챙겨", Color.airColor(grade: grade))
+            } else {
+                self.airAsset = nil
+            }
+        }
+
+        // 우선순위: 낙서 > 선물 > 공기 캐릭터
+        if let doodle = self.freshDoodle {
+            self.primaryScene = .doodle(decoded: doodle.decoded, from: doodle.from, at: doodle.at)
+        } else if !self.giftIds.isEmpty {
+            let sender = state.giftFrom?.nonEmptyTrimmed ?? partner
+            self.primaryScene = .gift(
+                ids: self.giftIds,
+                owner: resolvedOwner,
+                from: sender,
+                msg: state.giftMsg?.nonEmptyTrimmed
+            )
+        } else if let air = self.airAsset {
+            self.primaryScene = .air(assetName: air.name, caption: air.caption, tint: air.tint)
+        } else {
+            self.primaryScene = .none
+        }
+    }
+}
+
+// MARK: - Doodle Draw-In Transition & Stroke Path
+private struct DoodleTrimProgressKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1.0
+}
+
+private extension EnvironmentValues {
+    var doodleTrimProgress: CGFloat {
+        get { self[DoodleTrimProgressKey.self] }
+        set { self[DoodleTrimProgressKey.self] = newValue }
+    }
+}
+
+private struct DoodleDrawModifier: ViewModifier, Animatable {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.environment(\.doodleTrimProgress, progress)
+    }
+}
+
+private extension AnyTransition {
+    static var doodleDrawIn: AnyTransition {
+        .asymmetric(
+            insertion: .modifier(
+                active: DoodleDrawModifier(progress: 0),
+                identity: DoodleDrawModifier(progress: 1)
+            ),
+            removal: .opacity
+        )
+    }
+}
+
+private struct DoodleStrokesView: View {
+    let decoded: DecodedDoodle
+    @Environment(\.doodleTrimProgress) private var trimProgress
+
+    private var safeAspect: CGFloat {
+        guard decoded.aspect.isFinite, decoded.aspect > 0 else { return 1.0 }
+        return min(max(decoded.aspect, 0.45), 2.4)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            let count = max(decoded.strokes.count, 1)
+            let widthScale = max(0.35, min(size.width, size.height) / 180.0)
+
+            ZStack {
+                ForEach(Array(decoded.strokes.enumerated()), id: \.offset) { index, stroke in
+                    let strokeTrim = min(1.0, max(0.0, trimProgress * CGFloat(count) - CGFloat(index)))
+                    strokePath(for: stroke.points, in: size)
+                        .trim(from: 0, to: strokeTrim)
+                        .stroke(
+                            stroke.color,
+                            style: StrokeStyle(
+                                lineWidth: max(1.6, min(stroke.width * widthScale, 4.8)),
+                                lineCap: .round,
+                                lineJoin: .round
+                            )
+                        )
+                }
+            }
+        }
+        .aspectRatio(safeAspect, contentMode: .fit)
+    }
+
+    private func strokePath(for points: [CGPoint], in size: CGSize) -> Path {
+        Path { path in
+            guard let first = points.first else { return }
+            let map: (CGPoint) -> CGPoint = { pt in
+                CGPoint(
+                    x: min(max(pt.x, 0), 1) * size.width,
+                    y: min(max(pt.y, 0), 1) * size.height
+                )
+            }
+            let p0 = map(first)
+            path.move(to: p0)
+            if points.count == 1 {
+                path.addLine(to: CGPoint(x: p0.x + 0.5, y: p0.y))
+            } else {
+                for pt in points.dropFirst() {
+                    path.addLine(to: map(pt))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Reusable Components
+private struct GiftItemBadge: View {
+    let id: String
+    let size: CGFloat
+
+    var body: some View {
+        let assetName = "gift_\(id)"
+        if let uiImage = UIImage(named: assetName) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .shadow(color: Color.black.opacity(0.16), radius: 2, y: 1)
+        } else {
+            Image(systemName: "gift.fill")
+                .resizable()
+                .scaledToFit()
+                .padding(size * 0.16)
+                .frame(width: size, height: size)
+                .foregroundColor(.cRose)
+                .background(Circle().fill(Color.cCream))
+                .shadow(color: Color.black.opacity(0.12), radius: 2, y: 1)
+        }
+    }
+}
+
+private struct HuggingGiftView: View {
+    let owner: String
+    let giftIds: [String]
+    let characterSize: CGFloat
+
+    private var hugAssetName: String {
+        owner == "꼼이" ? "hug_kkom" : "hug_kkul"
+    }
+
+    private var itemSize: CGFloat {
+        giftIds.count <= 1 ? characterSize * 0.40 : characterSize * 0.34
+    }
+
+    private func rotation(at index: Int, total: Int) -> Double {
+        guard total > 1 else { return 0 }
+        if total == 2 { return index == 0 ? -7 : 7 }
+        return index == 0 ? -9 : (index == 1 ? 0 : 9)
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Image(hugAssetName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: characterSize, height: characterSize)
+
+            HStack(spacing: -itemSize * 0.28) {
+                ForEach(Array(giftIds.enumerated()), id: \.offset) { index, id in
+                    GiftItemBadge(id: id, size: itemSize)
+                        .rotationEffect(.degrees(rotation(at: index, total: giftIds.count)))
+                        .zIndex(Double(index))
+                }
+            }
+            .offset(y: -characterSize * 0.04)
+        }
+        .frame(width: characterSize, height: characterSize)
+    }
+}
+
+private struct DoodleSceneCard: View {
+    let decoded: DecodedDoodle
+    let doodleAt: Double
+    let maxWidth: CGFloat
+    let maxHeight: CGFloat
+
+    var body: some View {
+        Group {
+            if #available(iOS 17.0, *) {
+                DoodleStrokesView(decoded: decoded)
+                    .id(doodleAt)
+                    .transition(.doodleDrawIn)
+                    .animation(.easeOut(duration: 1.8), value: doodleAt)
+            } else {
+                DoodleStrokesView(decoded: decoded)
+            }
+        }
+        .padding(7)
+        .frame(maxWidth: maxWidth, maxHeight: maxHeight)
+        .background(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Color.cDoodlePaper)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .stroke(Color.cInk.opacity(0.08), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
     }
 }
 
@@ -53,85 +344,204 @@ struct LockLiveView: View {
     }
 
     var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Group {
-                    // 왜: 빈 기온을 0도로 보여 주면 실제 영하·영상 0도와 구분할 수 없다.
-                    if let temp = state.temp {
-                        HStack(spacing: 4) {
-                            Text(state.skyEmoji).font(.title2)
-                            Text("\(temp)°")
-                                .font(.system(size: 34, weight: .black, design: .rounded))
-                                .foregroundColor(.cInk)
-                                .tracking(-1)
-                            if let rain = state.rainEmoji?.nonEmptyTrimmed {
-                                Text(rain).font(.title3)
-                            }
+        let presentation = KkomPresentation(state: state)
+        let hasScene = {
+            if case .none = presentation.primaryScene { return false }
+            return true
+        }()
+
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                // 1. 날씨
+                if let temp = state.temp {
+                    HStack(spacing: 4) {
+                        Text(state.skyEmoji).font(.system(size: 22))
+                        Text("\(temp)°")
+                            .font(.system(size: 32, weight: .black, design: .rounded))
+                            .foregroundColor(.cInk)
+                            .tracking(-1)
+                        if let rain = state.rainEmoji?.nonEmptyTrimmed {
+                            Text(rain).font(.system(size: 19))
                         }
-                    } else {
-                        Label("날씨 정보 없음", systemImage: "cloud.slash")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundColor(.cInkSoft)
+                    }
+                } else {
+                    Label("날씨 정보 없음", systemImage: "cloud.slash")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.cInkSoft)
+                }
+
+                // 2. 미세먼지 + "지금 공기 나아졌어" 순간 배지
+                if let grade = airGrade {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(grade)
+                            .font(.system(size: 20, weight: .heavy))
+                            .foregroundColor(.airColor(grade: grade))
+                        if let summary = particleSummary {
+                            Text(summary)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(.cInkSoft)
+                                .lineLimit(1)
+                        }
                     }
 
-                    if let grade = airGrade {
-                        HStack(spacing: 6) {
-                            Text(grade)
-                                .font(.system(size: 22, weight: .heavy))
-                                .foregroundColor(.airColor(grade: grade))
-                            if let summary = particleSummary {
-                                Text(summary)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(.cInkSoft)
-                            }
-                        }
+                    HStack(spacing: 6) {
                         if let location = airLocation {
                             Text(location)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: 11.5, weight: .medium))
                                 .foregroundColor(.cInkSoft)
+                                .lineLimit(1)
                         }
-                    } else {
-                        Text("미세먼지 정보 없음")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.cInkSoft)
+                        if presentation.isAirBetter {
+                            Text("지금 공기 나아졌어")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.airColor(grade: "좋음").opacity(0.16))
+                                .foregroundColor(Color.airColor(grade: "좋음"))
+                                .clipShape(Capsule())
+                                .lineLimit(1)
+                        }
                     }
+                } else {
+                    HStack(spacing: 6) {
+                        Text("미세먼지 정보 없음")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundColor(.cInkSoft)
+                        if presentation.isAirBetter {
+                            Text("지금 공기 나아졌어")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.airColor(grade: "좋음").opacity(0.16))
+                                .foregroundColor(Color.airColor(grade: "좋음"))
+                                .clipShape(Capsule())
+                                .lineLimit(1)
+                        }
+                    }
+                }
+
+                // 무대 슬롯이 있을 때는 파트너 상태와 D-day를 왼쪽 하단에 컴팩트하게 배치한다.
+                if hasScene {
+                    Spacer(minLength: 4)
+                    partnerFooterRow
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 4) {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(isOnline ? Color.airColor(grade: "좋음") : Color.gray)
-                        .frame(width: 8, height: 8)
-                        .shadow(color: isOnline ? Color.airColor(grade: "좋음").opacity(0.5) : Color.clear,
-                                radius: 2)
-                    Text(partnerName)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.cInk)
-                    if let mood = mood {
-                        Text(mood).font(.system(size: 14))
-                    }
-                }
-
-                Text(isOnline ? "지금 함께" : (isStale ? "오프라인" : (agoText ?? "오프라인")))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.cInkSoft)
-
-                if let dday = state.dday.nonEmptyTrimmed {
-                    Text(dday)
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.cRose.opacity(0.15))
-                        .foregroundColor(.cRose)
-                        .clipShape(Capsule())
-                }
+            // 오른쪽: 장식 무대 슬롯 또는 기본 파트너 상태
+            if hasScene {
+                sceneSlotView(presentation.primaryScene)
+                    .frame(width: 128)
+            } else {
+                partnerTrailingColumn
             }
         }
-        .padding(20)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(maxHeight: 156)
         .background(Color.cCream)
+    }
+
+    private var partnerFooterRow: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(isOnline ? Color.airColor(grade: "좋음") : Color.gray)
+                .frame(width: 7, height: 7)
+                .shadow(color: isOnline ? Color.airColor(grade: "좋음").opacity(0.5) : Color.clear, radius: 2)
+            Text(partnerName)
+                .font(.system(size: 12.5, weight: .bold))
+                .foregroundColor(.cInk)
+            if let mood = mood {
+                Text(mood).font(.system(size: 12.5))
+            }
+            Text(isOnline ? "지금 함께" : (isStale ? "오프라인" : (agoText ?? "오프라인")))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(.cInkSoft)
+                .lineLimit(1)
+
+            if let dday = state.dday.nonEmptyTrimmed {
+                Text(dday)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.cRose.opacity(0.15))
+                    .foregroundColor(.cRose)
+                    .clipShape(Capsule())
+                    .lineLimit(1)
+            }
+        }
+        .minimumScaleFactor(0.85)
+    }
+
+    private var partnerTrailingColumn: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(isOnline ? Color.airColor(grade: "좋음") : Color.gray)
+                    .frame(width: 8, height: 8)
+                    .shadow(color: isOnline ? Color.airColor(grade: "좋음").opacity(0.5) : Color.clear, radius: 2)
+                Text(partnerName)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.cInk)
+                if let mood = mood {
+                    Text(mood).font(.system(size: 14))
+                }
+            }
+
+            Text(isOnline ? "지금 함께" : (isStale ? "오프라인" : (agoText ?? "오프라인")))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.cInkSoft)
+
+            if let dday = state.dday.nonEmptyTrimmed {
+                Text(dday)
+                    .font(.system(size: 11, weight: .bold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.cRose.opacity(0.15))
+                    .foregroundColor(.cRose)
+                    .clipShape(Capsule())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sceneSlotView(_ scene: KkomScene) -> some View {
+        switch scene {
+        case let .doodle(decoded, from, at):
+            VStack(spacing: 4) {
+                DoodleSceneCard(decoded: decoded, doodleAt: at, maxWidth: 126, maxHeight: 92)
+                Text("\(from.withSubjectParticle) 그린 낙서")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(.cInkSoft)
+                    .lineLimit(1)
+            }
+
+        case let .gift(ids, owner, from, msg):
+            VStack(spacing: 3) {
+                HuggingGiftView(owner: owner, giftIds: ids, characterSize: 78)
+                Text(msg.map { "\"\($0)\"" } ?? "\(from.withSubjectParticle) 두고 간 선물")
+                    .font(.system(size: 10.5, weight: msg != nil ? .bold : .semibold))
+                    .foregroundColor(msg != nil ? .cRose : .cInkSoft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+
+        case let .air(assetName, caption, tint):
+            VStack(spacing: 3) {
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 78, height: 78)
+                Text(caption)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundColor(tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+
+        case .none:
+            EmptyView()
+        }
     }
 }
 
@@ -141,16 +551,22 @@ struct KkomLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: KkomActivityAttributes.self) { context in
             LockLiveView(state: context.state, isStale: context.isStale)
+                .activityBackgroundTint(Color.cCream)
         } dynamicIsland: { context in
             // 오래됨(150초 동안 신호 없음) = 상대 접속만 꺼진 것. 날씨·미세먼지는 그대로.
             let online = !context.isStale && context.state.online
+            let presentation = KkomPresentation(state: context.state)
+            let statusText = online
+                ? "지금 함께"
+                : (context.isStale ? "오프라인" : (context.state.agoText.nonEmptyTrimmed ?? "오프라인"))
+
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(alignment: .center, spacing: 4) {
                         if let temp = context.state.temp {
                             Text(context.state.skyEmoji).font(.title3)
                             Text("\(temp)°")
-                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .font(.system(size: 22, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
                         } else {
                             Image(systemName: "cloud.slash").foregroundColor(.gray)
@@ -173,49 +589,118 @@ struct KkomLiveActivity: Widget {
                     .padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    VStack(spacing: 1) {
-                        if let grade = context.state.airGrade?.nonEmptyTrimmed {
-                            Text(grade)
-                                .font(.system(size: 26, weight: .heavy))
-                                .foregroundColor(.airColor(grade: grade))
-                            if let location = context.state.airLoc?.nonEmptyTrimmed {
-                                Text(location)
-                                    .font(.system(size: 12, weight: .medium))
+                    switch presentation.primaryScene {
+                    case let .doodle(decoded, from, at):
+                        VStack(spacing: 3) {
+                            DoodleSceneCard(decoded: decoded, doodleAt: at, maxWidth: 150, maxHeight: 64)
+                            Text("\(from.withSubjectParticle) 그린 낙서")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.gray)
+                                .lineLimit(1)
+                        }
+
+                    case let .gift(ids, owner, from, msg):
+                        VStack(spacing: 2) {
+                            HuggingGiftView(owner: owner, giftIds: ids, characterSize: 64)
+                            Text(msg.map { "\"\($0)\"" } ?? "\(from.withSubjectParticle) 두고 간 선물")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(msg != nil ? .cRose : .gray)
+                                .lineLimit(1)
+                        }
+
+                    case .air, .none:
+                        VStack(spacing: 2) {
+                            if let grade = context.state.airGrade?.nonEmptyTrimmed {
+                                HStack(spacing: 6) {
+                                    Text(grade)
+                                        .font(.system(size: 24, weight: .heavy))
+                                        .foregroundColor(.airColor(grade: grade))
+                                    if let air = presentation.airAsset {
+                                        Image(air.name)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 34, height: 34)
+                                    }
+                                }
+                                if presentation.isAirBetter {
+                                    Text("지금 공기 나아졌어")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(Color.airColor(grade: "좋음"))
+                                } else if let location = context.state.airLoc?.nonEmptyTrimmed {
+                                    Text(location)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(.gray)
+                                }
+                            } else {
+                                Text("미세먼지 정보 없음")
+                                    .font(.system(size: 15, weight: .bold))
                                     .foregroundColor(.gray)
                             }
-                        } else {
-                            Text("미세먼지 정보 없음")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(.gray)
                         }
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack {
+                    HStack(spacing: 8) {
                         if let dday = context.state.dday.nonEmptyTrimmed {
                             Text(dday)
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(.cRose)
                         }
+                        if case .doodle = presentation.primaryScene, let grade = context.state.airGrade?.nonEmptyTrimmed {
+                            Text(grade)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.airColor(grade: grade))
+                        } else if case .gift = presentation.primaryScene, let grade = context.state.airGrade?.nonEmptyTrimmed {
+                            Text(grade)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.airColor(grade: grade))
+                        }
                         Spacer()
-                        Text(online ? "지금 함께" : (context.isStale ? "오프라인" : (context.state.agoText.nonEmptyTrimmed ?? "오프라인")))
-                            .font(.system(size: 13, weight: .medium))
+                        Text(statusText)
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundColor(.gray)
                     }
                     .padding(.horizontal, 8)
                 }
             } compactLeading: {
-                // 왜: 작은 화면은 둘의 접속 상태 하나를 가장 먼저 보여 준다.
-                Image(systemName: online ? "heart.fill" : "heart")
-                    .foregroundColor(online ? Color.airColor(grade: "좋음") : Color.cRose)
+                compactLeadView(presentation: presentation, online: online)
             } compactTrailing: {
-                Text(online ? "함께" : "오프라인")
-                    .font(.system(size: 12, weight: .heavy))
-                    .foregroundColor(online ? Color.airColor(grade: "좋음") : Color.cRose)
+                compactTrailView(presentation: presentation, online: online)
             } minimal: {
-                Image(systemName: online ? "heart.fill" : "heart")
-                    .foregroundColor(online ? Color.airColor(grade: "좋음") : Color.cRose)
+                compactLeadView(presentation: presentation, online: online)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func compactLeadView(presentation: KkomPresentation, online: Bool) -> some View {
+        if presentation.freshDoodle != nil {
+            Image(systemName: "pencil")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(.cRose)
+        } else if let newestId = presentation.newestGiftId {
+            GiftItemBadge(id: newestId, size: 17)
+        } else {
+            // 왜: 새로운 이벤트가 없을 때는 둘의 접속 상태를 가장 먼저 보여 준다.
+            Image(systemName: online ? "heart.fill" : "heart")
+                .foregroundColor(online ? Color.airColor(grade: "좋음") : Color.cRose)
+        }
+    }
+
+    @ViewBuilder
+    private func compactTrailView(presentation: KkomPresentation, online: Bool) -> some View {
+        if presentation.freshDoodle != nil {
+            Text("낙서")
+                .font(.system(size: 12, weight: .heavy))
+                .foregroundColor(.cRose)
+        } else if presentation.newestGiftId != nil {
+            Text("선물")
+                .font(.system(size: 12, weight: .heavy))
+                .foregroundColor(.cRose)
+        } else {
+            Text(online ? "함께" : "오프라인")
+                .font(.system(size: 12, weight: .heavy))
+                .foregroundColor(online ? Color.airColor(grade: "좋음") : Color.cRose)
         }
     }
 }

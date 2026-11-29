@@ -8,6 +8,7 @@ import { motion, AnimatePresence, useAnimationControls, useReducedMotion } from 
 import { isTogetherNow, serverNow, type Presence } from '@/lib/presence';
 import { throwHeart } from '@/lib/liveHearts';
 import { giveGifts, giftSummary, subscribeGifts, clearGifts, giftsFor, giftById, giftImg, GIFT_STORAGES, MAX_GIFTS, giftPicksFor, type Gift, type GiftCat } from '@/lib/gifts';
+import { isDemo } from '@/lib/demo';
 
 const V = 4;
 const emo = (name: string) => `/emo/sai-anim/${name}.webp?v=${V}`;
@@ -133,6 +134,13 @@ export default function LivingKkom({ presence, partner, me, tick }: {
     setToast(`${summary} 두고 왔어 🐾${lastMsg ? ` · ${lastMsg}` : ''}`);
     setTimeout(() => setToast(null), 2200);
     void giveGifts(me, picks);
+    // 왜: Firestore 선물과 잠금화면 상태는 저장소가 달라, 성공을 기다리며 한쪽을 막지 않고 각각 보낸다.
+    if (!isDemo()) {
+      fetch('/api/live-activity/event', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: me, kind: 'gift', items: picks }),
+      }).catch(() => {});
+    }
     if (!isTogetherNow(presence)) {
       fetch('/api/bump', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -141,7 +149,18 @@ export default function LivingKkom({ presence, partner, me, tick }: {
     }
     setPicks([]);
   };
-  const receive = () => { if (me) void clearGifts(me); setIncoming([]); };
+  const receive = () => {
+    if (me) {
+      void clearGifts(me);
+      if (!isDemo()) {
+        fetch('/api/live-activity/event', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: me, kind: 'gift-clear' }),
+        }).catch(() => {});
+      }
+    }
+    setIncoming([]);
+  };
 
   const items = giftsFor(partner);   // 상대가 받을 수 있는 소품(공통 + 상대 최애)
   const tabs: { id: GiftCat | 'picks'; title: string }[] = [

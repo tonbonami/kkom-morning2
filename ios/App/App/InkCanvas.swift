@@ -28,6 +28,7 @@ final class CanvasController: ObservableObject {
     var boardSize: CGSize = .zero
     weak var canvas: StrokeCanvasView?
     weak var sync: SyncClient?
+    var onDoodleStroke: ((DoodleStroke) -> Void)?
 
     // 확대 배율에 맞춰 이동 범위 제한 (빈 여백으로 못 나가게)
     func clampPan(_ o: CGSize) -> CGSize {
@@ -415,6 +416,13 @@ final class StrokeCanvasView: UIView {
             let key = "\(me)/\(currentId)"
             committed.append((key, net)); myStack.append(currentId)
             sync?.commit(id: currentId, net)
+            if diaryTools == nil {
+                controller?.onDoodleStroke?(DoodleStroke(
+                    color: Color(UIColor(hex: net.color)),
+                    width: CGFloat(net.size) / 1000,
+                    points: net.points.map { CGPoint(x: $0.x, y: $0.y) }
+                ))
+            }
             if diaryTools != nil { pushCmd(.add(key, net)) }
             rebuildBaked()
         }
