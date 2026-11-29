@@ -767,7 +767,7 @@ export default function KkomMorningHome() {
     ),
     air: (
       <div className="sd-card overflow-hidden w-full h-full flex flex-col" style={{ background: 'var(--sd-card-solid)' }}>
-        <button onClick={() => router.push('/weather')} className="block w-full text-left px-4 pt-4 pb-1 active:opacity-90" aria-label="미세먼지 상세">
+        <button onClick={() => router.push('/air')} className="block w-full text-left px-4 pt-4 pb-1 active:opacity-90" aria-label="미세먼지 상세">
           <span className="flex items-center justify-between gap-x-2 gap-y-0.5 flex-wrap">
             <span className="flex items-center gap-1.5 text-[13.5px] font-bold" style={{ color: 'var(--sd-cardlabel)' }}>
               <Wind size={16} /> {air?.location || '금곡동'} 미세먼지
