@@ -1,0 +1,100 @@
+// 공지 및 업데이트 — **한 곳에만 적는다.** 홈(꼼이Now 아래 한 장)과 설정 › 「공지 및 업데이트」(전부)가 이 목록 하나에서 그린다.
+//
+// 우댕 2026-11-29 「기능 업데이트 하면 사이담처럼 안내화면 뜨게 해주면 안돼?」 → 사이담 lib/notices.ts 를 옮겼다(사이담 방 답).
+// 사이담의 교훈 그대로:
+//   · 홈에는 **한 번에 한 장만**(여럿 쌓이면 홈을 밀어내고 다 무시된다). important 먼저, 같으면 최신.
+//   · ✕ = 읽음(lib/noticeRead.ts — 기기 + userPrefs/{udaeng|kkomi}.noticesRead, 폰을 바꿔도 남는다).
+//   · `homeUntil` 이 지나면 홈에서 내려가고 목록에만 남는다.
+// ⭐ 올리는 기준: 두 분이 알아챌 **큰** 새 기능·쓰는 법이 바뀐 것·중요한 고침만. 작은 수정은 안 올린다(사이담 「공지 남발」).
+// ⚠️ **id 는 절대 바꾸지 않는다** — 읽음이 id 로 기억된다. 오탈자만 고치고, 뜻이 바뀌면 새 id 로 새 글.
+// ⚠️ 날짜는 **+09:00 절대 시각**. ⚠️ 이모지 금지.
+// ⭐ 꼼모닝만: `minBuild` — 아이폰 앱(TestFlight) 새 빌드가 있어야 쓰는 기능이면 적는다. 카드·목록에 「TestFlight N 이상」 한 줄이 붙는다.
+//    웹만 바뀐 기능은 앱을 완전히 끄고 다시 열면 바로 반영되니 적지 않는다.
+
+export type NoticeType = 'notice' | 'update' | 'fix';
+export const NOTICE_TYPE_LABEL: Record<NoticeType, string> = {
+  notice: '안내', update: '새 기능', fix: '문제 해결',
+};
+
+export type NoticeAction = { kind: 'link'; label: string; href: string };
+
+export interface Notice {
+  /** 읽음 기억의 열쇠. ⚠️ 바꾸지 말 것. */
+  id: string;
+  type: NoticeType;
+  title: string;
+  /** 줄바꿈(\n)으로 문단을 나눈다. 홈 카드엔 이것만(짧게). */
+  body: string;
+  /** 나간 날(한국 날짜). 'YYYY-MM-DD' */
+  date: string;
+  /** 이 시각까지 홈(꼼이Now 아래)에 뜬다. 없으면 목록에만. +09:00 로 적을 것. */
+  homeUntil?: string;
+  important?: boolean;
+  /** 아이폰 앱 TestFlight 빌드가 이 번호 이상이어야 쓸 수 있는 기능. */
+  minBuild?: number;
+  action?: NoticeAction;
+  /** 「자세히 보기」로 펼쳤을 때 보이는 단계 설명. */
+  detail?: { title: string; text: string }[];
+  detailImage?: { src: string; alt: string; caption?: string };
+}
+
+/** 최신이 위. 새 글은 **맨 위에** 더한다. */
+export const NOTICES: Notice[] = [
+  {
+    // 11/29 하루치 큰 것 셋을 한 장으로(사이담 「한 번에 한 장」) — 우리 사진 위젯(76)·브이 캐릭터(77)·낙서장 보냄 표시(78)·붓(79).
+    id: 'widget-doodle-2026-11',
+    type: 'update',
+    title: '사진과 낙서가 상대 홈 화면까지 가요',
+    body: '꼼이Now 카메라 단추로 사진을 보내면 상대 홈 화면 위젯에 떠요. 보낸 사람 캐릭터가 사진 구석에서 브이를 해요.\n낙서장엔 연필·크레파스·형광펜이 생기고, 보냈는지 위쪽에 보여요.',
+    date: '2026-11-29',
+    homeUntil: '2026-12-13T00:00:00+09:00',
+    important: true,
+    minBuild: 79,
+    detail: [
+      { title: '위젯 놓기', text: '아이폰 홈 화면 빈 곳을 꾹 → 왼쪽 위 「편집」 → 「위젯 추가」 → 꼼모닝 → 「우리 사진」.' },
+      { title: '사진 보내기', text: '홈 꼼이Now 카드의 카메라 단추 → 사진 고르기 → 한 줄 메모(안 써도 돼요) → 보내기. 「꿀됑도 같이 보내기」를 끄면 사진만 가요.' },
+      { title: '낙서장 붓', text: '도구 줄 색 동그라미 옆 붓 단추 → 펜·연필·크레파스·형광펜. 상대 낙서장에도 같은 붓으로 보여요.' },
+      { title: '보냈는지 확인', text: '그리면 위쪽에 「저장됐어」가 뜨고, 손을 멈추거나 「지금 보내기」를 누르면 「잠금화면에 보냈어」로 바뀌어요.' },
+      { title: '받고 바로 답하기', text: '잠금화면에 뜬 낙서 칸이나 위젯 낙서를 누르면 낙서장이 바로 열려요.' },
+    ],
+  },
+  {
+    id: 'lock-card-2026-11',
+    type: 'update',
+    title: '잠금화면 칸은 일 생길 때만 떠요',
+    body: '낙서·선물·공기 소식이 올 때만 상대 잠금화면에 칸이 뜨고, 앱을 열면 사라져요.\n알림 옆 얼굴도 새 꼼이·꿀됑으로 바뀌었어요.',
+    date: '2026-11-29',
+    minBuild: 75,
+    detail: [
+      { title: '켜 두기', text: '아이폰 설정 › 꼼모닝 › 「실시간 현황」이 켜져 있어야 떠요.' },
+    ],
+  },
+  {
+    id: 'air-detail-2026-11',
+    type: 'update',
+    title: '미세먼지 카드를 누르면 자세히 볼 수 있어요',
+    body: '호평동과 서울 중구를 나란히 비교하고, 24시간 흐름과 내일 예보를 볼 수 있어요.\n갑자기 나빠지면 바로, 좋아지면 「공기 나아졌어」로 알려 드려요.',
+    date: '2026-11-29',
+    action: { kind: 'link', label: '미세먼지 보기', href: '/air' },
+  },
+];
+
+/** 지금이 그 시각 전인가(+09:00 절대 시각이라 기기 시간대와 상관없다). */
+function before(iso: string, now = Date.now()): boolean {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) && now < t;
+}
+
+/** 홈(꼼이Now 아래)에 띄울 **한 장** — 기한 안, 안 읽은 것 중 important 먼저, 그다음 최신. */
+export function homeNotice(read: Record<string, boolean>, now = Date.now()): Notice | null {
+  const cands = NOTICES.filter((n) => n.homeUntil && before(n.homeUntil, now) && !read[n.id]);
+  cands.sort((a, b) => Number(!!b.important) - Number(!!a.important) || b.date.localeCompare(a.date));
+  return cands[0] ?? null;
+}
+
+export const NOTICE_IDS = NOTICES.map((n) => n.id);
+
+/** 「TestFlight 79 이상」 같은 한 줄 */
+export function minBuildLine(n: Notice): string | null {
+  return n.minBuild ? `아이폰은 TestFlight ${n.minBuild} 이상에서 돼요 — 업데이트 후 앱을 완전히 껐다 켜 주세요.` : null;
+}

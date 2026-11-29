@@ -11,7 +11,7 @@ import { motion, AnimatePresence, useAnimation, Reorder, useDragControls } from 
 import {
   Wind, Heart, PenLine, BookOpen, ChefHat, BookText,
   BookHeart, ChevronRight, Shirt, Smile, Camera, Sparkles, Home, Building2, CheckCircle2, Award, CalendarDays,
-  Library, ExternalLink, Link2, MapPin, CloudSun, Mail, LayoutGrid, GripVertical, Check, LoaderCircle, Stethoscope,
+  Library, ExternalLink, Link2, MapPin, CloudSun, Mail, LayoutGrid, GripVertical, Check, LoaderCircle, Stethoscope, Settings,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -39,6 +39,9 @@ import DdayAttentionV2 from '@/components/DdayAttentionV2';
 import QuickReplyBar from '@/components/QuickReplyBar';
 import TodayDigest from '@/components/TodayDigest';
 import LivingKkom from '@/components/LivingKkom';
+import NoticeCard from '@/components/NoticeCard';
+import { useNoticesRead } from '@/lib/noticeRead';
+import { NOTICE_IDS } from '@/lib/notices';
 import BirthdayHero from '@/components/BirthdayHero';
 import BirthdayPrep from '@/components/BirthdayPrep';
 import ChristmasHero from '@/components/ChristmasHero';
@@ -199,6 +202,13 @@ export default function KkomMorningHome() {
     [ordered, enabledSet, demoView],
   );
   const [editing, setEditing] = useState(false);
+  // 설정 › 「카드 배치 바꾸기」 → /?layout=1 — 홈에 오자마자 편집을 연다(주소는 / 로 되돌려 새로고침해도 다시 안 열리게)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('layout') === '1') {
+      setEditing(true);
+      window.history.replaceState(null, '', '/');
+    }
+  }, []);
   const [draftOrder, setDraftOrder] = useState<ModuleDef[]>(MODULES);
   const [draftSizes, setDraftSizes] = useState<Record<string, CardSize>>(DEFAULT_SIZE);
   const [draftEnabled, setDraftEnabled] = useState<Set<string>>(new Set());
@@ -238,6 +248,9 @@ export default function KkomMorningHome() {
   const [latestMemory, setLatestMemory] = useState<Memory | null>(null);
   const [memoryCount, setMemoryCount] = useState(0);
   const [userName, setUserName] = useState('');   // 빈값이어야 [userName] 이펙트 가드가 로그인 확정 전 실행을 막음(잘못된 상대·푸시토큰 방지)
+  // 공지 읽음(설정 단추 점·홈 공지 카드가 같이 쓴다)
+  const [noticeRead, markNoticeRead] = useNoticesRead(userName, NOTICE_IDS);
+  const hasUnreadNotice = (userName === '우댕' || userName === '꼼이') && NOTICE_IDS.some((id) => !noticeRead[id]);
   const [dDay, setDDay] = useState(0);
   const [dateText, setDateText] = useState('');
   const [partnerPresence, setPartnerPresence] = useState<Presence>({ lastSeenAt: null, active: false });
@@ -1154,31 +1167,41 @@ export default function KkomMorningHome() {
             <span className="hidden">{presenceTick}</span>
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        {/* 오른쪽 단추 넷 — 설정 입구는 Antigravity 시안 그대로(briefs/ag-settings-entry*, 11/29 우댕 「사이담처럼 설정 화면」) */}
+        <div className="flex items-center gap-1.5">
           {/* 꼼톡 · 꼼캘 · 꼼이어리 — 새로고침 단추 자리에 꼼이어리(11/19 「새로고침 버튼 없애고 그자리에 꼼이어리」) */}
           <button
             onClick={() => { setChatOpen(true); setChatUnread(false); }}
-            className="relative p-2 bg-white/50 backdrop-blur-md rounded-full text-[#FB7BA8] hover:text-[#e0568f] transition-colors"
+            className="relative p-2 bg-white/50 backdrop-blur-md rounded-full text-[#FB7BA8] hover:text-[#e0568f] transition-colors after:content-[''] after:absolute after:-inset-1"
             aria-label="꼼톡"
             title="꼼톡"
           >
             <MessageCircle size={20} />
-            {chatUnread && <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white" />}
+            {chatUnread && <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white" aria-hidden="true" />}
           </button>
           <button
             onClick={() => router.push(calendarHref())}
-            className="p-2 bg-white/50 backdrop-blur-md rounded-full text-purple-500 hover:text-purple-600 transition-colors"
+            className="relative p-2 bg-white/50 backdrop-blur-md rounded-full text-purple-500 hover:text-purple-600 transition-colors after:content-[''] after:absolute after:-inset-1"
             aria-label="공유 캘린더"
           >
             <CalendarDays size={20} />
           </button>
           <button
             onClick={() => router.push('/diary')}
-            className="p-2 bg-white/50 backdrop-blur-md rounded-full text-[#D9822B] hover:text-[#B86A1E] transition-colors"
+            className="relative p-2 bg-white/50 backdrop-blur-md rounded-full text-[#D9822B] hover:text-[#B86A1E] transition-colors after:content-[''] after:absolute after:-inset-1"
             aria-label="꼼이어리"
             title="꼼이어리"
           >
             <BookHeart size={20} />
+          </button>
+          <button
+            onClick={() => router.push('/settings')}
+            className="relative ml-0.5 w-8 h-8 flex items-center justify-center bg-white/35 backdrop-blur-md rounded-full text-slate-500 hover:text-slate-700 transition-colors after:content-[''] after:absolute after:-inset-1.5"
+            aria-label={hasUnreadNotice ? '설정 · 새 공지 있음' : '설정'}
+            title={hasUnreadNotice ? '설정 · 새 공지 있음' : '설정'}
+          >
+            <Settings size={18} />
+            {hasUnreadNotice && <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-amber-500 rounded-full ring-2 ring-white" aria-hidden="true" />}
           </button>
         </div>
       </header>
@@ -1246,6 +1269,10 @@ export default function KkomMorningHome() {
             {/* 살아있는 꼼이 — 홈 최상단 마스코트. 공간의 온기를 움짤 기분으로 비춤(다그치지 않음) */}
             {(userName === '우댕' || userName === '꼼이') && (
               <LivingKkom presence={partnerPresence} partner={partner} me={userName} tick={presenceTick} onOpenDoodle={openDoodle} />
+            )}
+            {/* 공지 한 장 — 꼼이Now 바로 아래(사이담 홈 공지 카드, lib/notices.ts). 한 번에 한 장, ✕ = 읽음 */}
+            {(userName === '우댕' || userName === '꼼이') && (
+              <NoticeCard read={noticeRead} markRead={markNoticeRead} />
             )}
             {/* 오늘의 조각 — 헤더 바로 아래(옛 위치토글 자리). 오늘 새로 생긴 것부터 */}
             {(userName === '우댕' || userName === '꼼이') && (
