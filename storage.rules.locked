@@ -5,6 +5,10 @@ service firebase.storage {
     function isMember() {
       return request.auth != null && request.auth.uid in ['udaeng', 'kkomi', 'server'];
     }
+    // 우리 사진 위젯 — 받는 사람 이름 폴더만 쓰며 두 멤버 모두 읽을 수 있다.
+    match /widgetPhotos/{name}/{file} {
+      allow read, write: if name in ['우댕', '꼼이'] && isMember();
+    }
     match /{top}/{rest=**} {
       allow read, write: if top != 'skin' && isMember();
     }

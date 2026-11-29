@@ -63,12 +63,16 @@ allowed(await firestoreWrite('messages/kkomi', 'kkomi'), 'Firestore 꼼이 허�
 allowed(await firestoreWrite('messages/server', 'server'), 'Firestore server 허용');
 denied(await firestoreWrite('skin/blocked', 'udaeng'), 'Firestore skin 우댕 거절');
 denied(await firestoreWrite('skin/blocked-server', 'server'), 'Firestore skin server 클라이언트 거절');
+allowed(await firestoreWrite(`widgetPhoto/${encodeURIComponent('꼼이')}`, 'udaeng'), 'Firestore 위젯 사진 우댕→꼼이 허용');
+allowed(await firestoreWrite(`widgetPhoto/${encodeURIComponent('우댕')}`, 'kkomi'), 'Firestore 위젯 사진 꼼이→우댕 허용');
 
 denied(await storageWrite('chat/no-auth.txt'), 'Storage 무열쇠 거절');
 allowed(await storageWrite('chat/udaeng.txt', 'udaeng'), 'Storage 우댕 허용');
 allowed(await storageWrite('chat/kkomi.txt', 'kkomi'), 'Storage 꼼이 허용');
 allowed(await storageWrite('chat/server.txt', 'server'), 'Storage server 허용');
 denied(await storageWrite('skin/blocked.txt', 'udaeng'), 'Storage skin 거절');
+allowed(await storageWrite(`widgetPhotos/${'꼼이'}/photo.jpg`, 'udaeng'), 'Storage 위젯 사진 우댕→꼼이 허용');
+allowed(await storageWrite(`widgetPhotos/${'우댕'}/photo.jpg`, 'kkomi'), 'Storage 위젯 사진 꼼이→우댕 허용');
 
 denied(await rtdbWrite('canvas/book/currentPage', null, 'main'), 'RTDB 무열쇠 거절');
 allowed(await rtdbWrite('canvas/book/currentPage', 'udaeng', 'main'), 'RTDB 우댕 허용');
@@ -77,4 +81,4 @@ allowed(await rtdbWrite('canvas/book/currentPage', 'server', 'main'), 'RTDB serv
 denied(await rtdbWrite('chatTyping/kkomi', 'udaeng', true), 'RTDB 다른 사용자 경로 쓰기 거절');
 allowed(await rtdbWrite('chatTyping/udaeng', 'udaeng', true), 'RTDB 본인 경로 쓰기 허용');
 
-console.log('잠금 규칙 시험 통과: 무열쇠 거절, 두 사람·server 허용, skin 거절');
+console.log('잠금 규칙 시험 통과: 무열쇠 거절, 두 사람·server·위젯 사진 허용, skin 거절');

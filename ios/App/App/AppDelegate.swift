@@ -2,6 +2,7 @@ import UIKit
 import Capacitor
 import LocalAuthentication
 import UserNotifications
+import WidgetKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -36,6 +37,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         AppLock.shared.authenticateIfNeeded()
+    }
+
+    // 낙서는 잠금화면 알림이 이미 있어, 조용한 푸시로 사진 위젯만 바로 다시 읽는다.
+    func application(_ application: UIApplication,
+                     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard userInfo["widgetReload"] as? String == "1" else {
+            completionHandler(.noData)
+            return
+        }
+        if #available(iOS 14.0, *) {
+            WidgetCenter.shared.reloadTimelines(ofKind: "KkomPhotoWidget")
+        }
+        completionHandler(.newData)
     }
 
     func applicationWillTerminate(_ application: UIApplication) {}

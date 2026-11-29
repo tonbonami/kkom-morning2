@@ -71,7 +71,17 @@ async function post(host: string, token: string, payload: string,
 // 커뮤니케이션 알림(상대 아바타+이름) + 답장 액션용 옵션.
 //   category: UNNotificationCategory 식별자 → 알림 꾹 누르면 답장 버튼.
 //   sender:  보낸 사람 한글 이름(우댕/꼼이) → mutable-content 켜서 NSE가 아바타 입힘.
-export interface ApnsOpts { category?: string; sender?: string; threadId?: string; sound?: string; url?: string }
+export interface ApnsOpts {
+  category?: string;
+  sender?: string;
+  threadId?: string;
+  sound?: string;
+  url?: string;
+  /** NSE·앱이 읽을 사용자 정보. aps는 이 값으로 덮을 수 없다. */
+  userInfo?: Record<string, unknown>;
+  /** sender 없는 알림도 Notification Service Extension을 깨울 때 쓴다. */
+  mutableContent?: boolean;
+}
 
 // userKey('udaeng'|'kkomi')에게 알림 발송. 프로덕션 실패 시 샌드박스 폴백(dev/prod 토큰 환경 불확실성 대응).
 export async function sendApns(userKey: string, title: string, body: string, opts?: ApnsOpts): Promise<boolean> {
@@ -92,8 +102,8 @@ export async function sendApns(userKey: string, title: string, body: string, opt
   else aps.sound = opts?.sound || 'default';
   if (opts?.category) aps.category = opts.category;
   if (opts?.threadId) aps['thread-id'] = opts.threadId;
-  if (opts?.sender) aps['mutable-content'] = 1; // NSE 실행 트리거 → 아바타/이름 입힘
-  const payloadObj: Record<string, unknown> = { aps };
+  if (opts?.sender || opts?.mutableContent) aps['mutable-content'] = 1; // NSE 실행 트리거 → 아바타/사진 입힘
+  const payloadObj: Record<string, unknown> = { ...(opts?.userInfo ?? {}), aps };
   if (opts?.sender) payloadObj.sender = opts.sender; // NSE가 읽어 아바타 선택
   if (opts?.url) payloadObj.url = opts.url; // 본문을 누르면 새 iOS 앱이 허용된 화면만 연다.
   const payload = JSON.stringify(payloadObj);
@@ -109,6 +119,37 @@ export async function sendApns(userKey: string, title: string, body: string, opt
   if (res.status === 200) console.log(`[apns] ${userKey} ✅ ${line}`);
   else console.warn(`[apns] ${userKey} ❌ ${line}`);
   // 만료/무효 토큰 정리
+  if (res.status === 410 || (res.status === 400 && res.body.includes('BadDeviceToken'))) {
+    try { await adminRtdb()?.ref(`pushTokens/${userKey}`).remove(); } catch {}
+  }
+  return res.status === 200;
+}
+
+/**
+ * 소리·배너 없이 앱을 깨우는 위젯 새로고침 푸시.
+ * 왜: 낙서 Live Activity 알림은 이미 따로 가므로 같은 내용을 한 번 더 울리지 않는다.
+ */
+export async function sendApnsBackground(
+  userKey: string,
+  userInfo: Record<string, unknown>,
+): Promise<boolean> {
+  if (!APNS_KEY || !KEY_ID || !TEAM_ID) return false;
+
+  let token: string | null = null;
+  try {
+    const j = (await adminRtdb()?.ref(`pushTokens/${userKey}`).get())?.val() as { token?: string } | null | undefined;
+    token = j?.token || null;
+  } catch {
+    return false;
+  }
+  if (!token) return false;
+
+  const payload = JSON.stringify({ ...userInfo, aps: { 'content-available': 1 } });
+  const headers = { 'apns-push-type': 'background', 'apns-priority': '5' };
+  let res = await post('api.push.apple.com', token, payload, headers);
+  if (res.status === 400 && res.body.includes('BadDeviceToken')) {
+    res = await post('api.sandbox.push.apple.com', token, payload, headers);
+  }
   if (res.status === 410 || (res.status === 400 && res.body.includes('BadDeviceToken'))) {
     try { await adminRtdb()?.ref(`pushTokens/${userKey}`).remove(); } catch {}
   }
