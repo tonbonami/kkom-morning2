@@ -30,16 +30,9 @@ ITEMS = [
   ('ye8/ye-fireworks', 'w19-fireworks', '해피뉴이어'), ('ye8/ye-party', 'w20-party', '송년회'),
 ]
 
-def cut(path, thr=238, div=60):
-    a = np.asarray(Image.open(path).convert('RGB')).astype(np.int16); mn = a.min(axis=2)
-    lab, _ = ndimage.label(mn > thr)
-    edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
-    bg = np.isin(lab, list(edge))
-    al = np.where(bg, 0, 255).astype(np.uint8)
-    ring = ndimage.binary_dilation(bg, iterations=2) & ~bg
-    al[ring] = np.minimum(al[ring], np.clip((255 - mn) * 255 // div, 0, 255).astype(np.uint8)[ring])
-    im = Image.fromarray(np.dstack([a.astype(np.uint8), al]))
-    return im.crop(im.getbbox())
+# 둘러싸인 흰 칸(캐릭터 사이·다리 사이·김 하트 안)까지 빼는 cut — plain_sticker.py 와 같은 것(11/29 흰 찌꺼기 고침).
+sys.path.insert(0, HERE)
+from plain_sticker import cut
 
 os.makedirs(OUT, exist_ok=True)
 for src, name, text in ITEMS:
