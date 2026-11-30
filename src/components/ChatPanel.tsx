@@ -10,7 +10,7 @@ import PackTabFace from '@/components/PackTabFace';
 import { isDemo } from '@/lib/demo';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { X, Send, ImagePlus, Smile, CornerDownRight, Copy, Trash2, Pencil, Mic, Play, Pause, Bookmark, BookmarkCheck, Hourglass, Download, Loader2, Palette, Check, Sparkles, Plus, Keyboard, Search, ChevronLeft, ChevronRight, History, ChevronDown } from 'lucide-react';
+import { X, Send, ImagePlus, Smile, CornerDownRight, Copy, Trash2, Pencil, Mic, Play, Pause, Bookmark, BookmarkCheck, Hourglass, Download, Loader2, Palette, Check, Sparkles, Plus, Keyboard, Search, ChevronLeft, ChevronRight, History, ChevronDown, ChevronUp, Tags } from 'lucide-react';
 import ChatHistorySheet from './ChatHistorySheet';
 import ChatSearchSheet from './ChatSearchSheet';
 import { linkKindOf, linkSubline, normalizePreview } from '@/lib/linkPreview';
@@ -31,6 +31,7 @@ import { MOOD_OPTIONS, moodImage } from '@/lib/moods';
 import { normForMatch, toJamo, prepareAlias, matchTier, isConsonantsOnly, type PreparedAlias } from '@/lib/hangulMatch';
 import { makeDoc, searchDocs, type EmoDoc } from '@/lib/emoSearch';
 import { EMO_META } from '@/lib/emoMeta';
+import { SITU_MAIN, SITU_MORE, sortBySitu, situItems, situAll } from '@/lib/emoSitu';
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
@@ -513,10 +514,11 @@ const STICKER_RE = new RegExp(`\\((${STICKER_ALT})\\)`, 'g');
 // 이모티콘 서랍 탭 — 사이챗과 동일 구조(썸네일 + 이름). id/데이터는 꼼모닝 것.
 // 카톡식 탭 — 최근·자주(🕒) + 세트별 탭. 아이콘은 '실제 스티커 대표 그림'(썸네일)이라
 //   어떤 세트인지 한눈에 보인다(윈도우 이모지 X). 포차코는 한 탭에 몰지 않고 기본/우댕/꼼이/커플로 분리.
-type StickerMode = 'recent' | 'gif' | 'kkul' | 'kkulgif' | 'kkulg' | 'office' | 'uri' | 'winter' | 'pochacco' | 'maltipoo' | 'basic' | 'dang' | 'kkom' | 'couple' | 'mini';
+type StickerMode = 'recent' | 'situ' | 'gif' | 'kkul' | 'kkulgif' | 'kkulg' | 'office' | 'uri' | 'winter' | 'pochacco' | 'maltipoo' | 'basic' | 'dang' | 'kkom' | 'couple' | 'mini';
 //   팩 목록은 lib/emoPrefs.ts CHAT_PACKS(이모티콘 관리 화면과 같이 쓴다). 「최근·자주」만 여기서 맨 앞에.
 const STICKER_TABS: { id: StickerMode; name: string; thumb?: string; icon?: string }[] = [
   { id: 'recent',   name: '최근·자주', icon: '🕒' },
+  { id: 'situ',     name: '상황' },   // 상황별 모아보기(2026-11-30) — 팩이 아니라 탭 줄에 따로 그린다(lib/emoSitu.ts)
   ...(CHAT_PACKS as readonly { id: StickerMode; name: string; thumb: string }[]),
 ];
 
@@ -1003,6 +1005,33 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const packShown = useCallback((m: StickerMode) => m === 'recent'
     || (!hiddenPacks.has(m) && !((m === 'dang' || m === 'kkom' || m === 'couple') && hiddenPacks.has('pochacco'))), [hiddenPacks]);
   const [emoManage, setEmoManage] = useState(false);    // 서랍 안 「관리」 화면
+  // 「상황」 탭(2026-11-30 우댕 「팩 안에도 막 뒤섞였잖아」 → GPT 회의 · 안티그래비티 시안) — 칩을 고르면 모든 캐릭터의 그 상황 그림.
+  //   숨긴 팩·시연 모드 포차코는 빼고(packShown), 글 속 미니는 뺀다(누르면 글로 들어가는 다른 종류). 같은 그림 두 번 X.
+  const [situChip, setSituChip] = useState<string>(SITU_MAIN[0]);
+  const [situMore, setSituMore] = useState(false);
+  const situPool = useMemo(() => {
+    const seen = new Set<string>();
+    return allDrawerItems().filter((x) => {
+      if ((x.onlyFor && x.onlyFor !== me) || x.mode === 'mini' || !packShown(x.mode)) return false;
+      const k = bareSrc(x.image);
+      if (seen.has(k)) return false;
+      seen.add(k); return true;
+    });
+  }, [me, packShown]);
+  // 내 캐릭터 → 둘이(우리·겨울) → 나머지
+  const situRank = useCallback((x: { mode: StickerMode }) => {
+    const own = (OWN_MODES[me] ?? []).indexOf(x.mode);
+    return own >= 0 ? own : x.mode === 'uri' || x.mode === 'winter' ? 10 : 20;
+  }, [me]);
+  const situCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const name of [...SITU_MAIN, ...SITU_MORE]) m.set(name, situItems(situPool, name, situRank).length);
+    m.set('전체', situPool.length);
+    return m;
+  }, [situPool, situRank]);
+  const situSections = useMemo(() => situChip === '전체'
+    ? situAll(situPool, situRank)
+    : [{ label: undefined as string | undefined, items: situItems(situPool, situChip, situRank) }], [situChip, situPool, situRank]);
   const tabRowRef = useRef<HTMLDivElement | null>(null);
   // 최근·자주 쓴 이모티콘(기기별). 첫 탭이 이걸 보여주고, pick 할 때마다 기록된다.
   const [recentPicks, setRecentPicks] = useState<EmoPick[]>([]);
@@ -1062,7 +1091,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   // 보던 탭의 팩을 숨기면 맨 앞 팩(없으면 「최근·자주」)으로.
   // 숨긴 탭이거나 이제 탭 줄에 없는 팩(예: 예전 포차코 우댕 탭)에 머물러 있으면 첫 탭으로.
   useEffect(() => {
-    if (!packShown(stickerMode) || (stickerMode !== 'recent' && !dragTabs.some((t) => t.id === stickerMode))) setStickerMode(dragTabs[0]?.id ?? 'recent');
+    if (!packShown(stickerMode) || (stickerMode !== 'recent' && stickerMode !== 'situ' && !dragTabs.some((t) => t.id === stickerMode))) setStickerMode(dragTabs[0]?.id ?? 'recent');
   }, [packShown, stickerMode, dragTabs]);
   // 카톡식 추천 — 입력할 때마다 갱신(freqPicks 선언 뒤에 둬야 한다: 위에 두면 TDZ로 렌더가 죽는다).
   //   지금 치는 단어(자모 앞부분·초성·한 글자 단축키) + 문맥 + 내가 자주 쓴 것. 같은 점수면 직전 순서를 유지해 깜빡임을 줄인다.
@@ -1674,21 +1703,24 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
         className={`relative grid place-items-center rounded-2xl bg-[var(--ct-cell)] shadow-[var(--ct-cell-shadow)] active:scale-90 transition-transform select-none [-webkit-touch-callout:none] ${sizeCls}`}>
         {video
           ? <video src={p.image} poster={posterOf(p.image)} muted loop autoPlay playsInline className="pointer-events-none w-[88%] h-[88%] object-contain" />
-          : /* eslint-disable-next-line @next/next/no-img-element */ <img src={p.thumb ?? drawerThumb(p.image)} alt="" draggable={false} className="pointer-events-none w-[88%] h-[88%] object-contain" />}
+          : /* eslint-disable-next-line @next/next/no-img-element */ <img src={p.thumb ?? drawerThumb(p.image)} alt="" draggable={false} loading="lazy" decoding="async" className="pointer-events-none w-[88%] h-[88%] object-contain" />}
         {fav && <span aria-hidden className="absolute right-1 top-0.5 text-[12px] leading-none text-[#FB7BA8]">★</span>}
       </button>
     );
   };
   const stickerSections = (mode: StickerMode): { label?: string; items: SItem[] }[] => {
     switch (mode) {
-      case 'gif': return [{ items: ANIM_STICKERS.map((s) => ({ key: s.word, image: s.image, thumb: s.still })) }];
-      case 'kkul': return [{ items: KKUL_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
-      case 'kkulgif': return [{ items: KKUL_ANIM.map((s) => ({ key: s.word, image: s.image, thumb: drawerThumb(s.image) })) }];
-      case 'kkulg': return [{ items: KKUL_GLASSES_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
-      case 'winter': return [{ items: WINTER_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
-      case 'uri': return [{ items: URI_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
-      case 'maltipoo': return [{ items: SAI_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
-      case 'office': return [{ items: KKOM_OFFICE_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
+      // 상황 탭 — 칩 하나면 소제목 없이, 「전체」면 12상황 소제목
+      case 'situ': return situSections.map((sec) => ({ label: sec.label, items: sec.items.map((x) => ({ key: x.key, image: x.image, thumb: x.thumb, video: x.video, mode: x.mode })) }));
+      // 캐릭터 탭 안은 상황 순(lib/emoSitu.ts sortBySitu — 같은 상황 안은 원래 순서)
+      case 'gif': return [{ items: sortBySitu(ANIM_STICKERS.map((s) => ({ key: s.word, image: s.image, thumb: s.still }))) }];
+      case 'kkul': return [{ items: sortBySitu(KKUL_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'kkulgif': return [{ items: sortBySitu(KKUL_ANIM.map((s) => ({ key: s.word, image: s.image, thumb: drawerThumb(s.image) }))) }];
+      case 'kkulg': return [{ items: sortBySitu(KKUL_GLASSES_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'winter': return [{ items: sortBySitu(WINTER_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'uri': return [{ items: sortBySitu(URI_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'maltipoo': return [{ items: sortBySitu(SAI_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'office': return [{ items: sortBySitu(KKOM_OFFICE_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
       case 'mini': return [{ items: SAIDAMI_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
       case 'basic': return [{ items: MOOD_OPTIONS.map((o) => ({ key: o.id, image: moodImage(o, me) })) }];
       // 포차코 — 우댕·꼼이·커플 셋을 한 탭에(소제목). 그림마다 원래 팩(mode)을 달아 최근·★·자주 기록이 예전 그대로 이어진다.
@@ -2767,6 +2799,14 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                           style={stickerMode === 'recent' && !emoManage ? { background: 'var(--ct-tab-active)' } : undefined}>
                           <span className="text-[20px]">🕒</span>
                         </button>
+                        {/* 「상황」 탭 — 안티그래비티 시안(2026-11-30): 아이콘 + 9.5px 글자, 선택 상태는 🕒와 같게 */}
+                        <button type="button" onClick={() => { setEmoManage(false); setStickerMode('situ'); }}
+                          aria-pressed={stickerMode === 'situ' && !emoManage} aria-label="상황별 이모티콘"
+                          className={`shrink-0 flex h-11 w-11 flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${stickerMode === 'situ' && !emoManage ? '' : 'active:bg-black/5'}`}
+                          style={{ color: 'var(--ct-label)', ...(stickerMode === 'situ' && !emoManage ? { background: 'var(--ct-tab-active)' } : {}) }}>
+                          <Tags size={16} />
+                          <span className="text-[9.5px] font-bold leading-none">상황</span>
+                        </button>
                         <DraggableTabs
                           items={dragTabs} scrollRef={tabRowRef}
                           labelOf={(st) => `${st.name} 이모티콘`}
@@ -2803,11 +2843,42 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                         <button type="button" onClick={() => setEmoManage(true)} className="mt-2 font-bold text-[#FB7BA8] underline underline-offset-2">이모티콘 관리 열기</button>
                       </div>
                     ) : (<>
-                    {/* 선택된 탭 이름(어느 탭인지 힌트) + 오른쪽에 ★ 방법 */}
+                    {stickerMode === 'situ' ? (() => {
+                      // 상황 칩 줄 — 안티그래비티 시안: 「전체」+자주 쓰는 6 가로 스크롤 + 더보기(나머지 6 둘째 줄). 그림 없는 칩은 흐리게.
+                      const renderChip = (name: string) => {
+                        const active = situChip === name;
+                        const empty = (situCounts.get(name) ?? 0) === 0;
+                        return (
+                          <button key={name} type="button" onClick={() => setSituChip(name)} aria-pressed={active}
+                            className={`shrink-0 h-[30px] whitespace-nowrap rounded-full px-2.5 text-[12.5px] font-bold transition active:scale-95 ${!active && empty ? 'opacity-40' : ''}`}
+                            style={active ? { background: '#FB7BA8', color: '#fff' } : { background: 'var(--ct-cell)', color: 'var(--ct-label)' }}>
+                            {name}
+                          </button>
+                        );
+                      };
+                      return (
+                        <div className="mb-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5">
+                            <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+                              {['전체', ...SITU_MAIN].map(renderChip)}
+                            </div>
+                            <button type="button" onClick={() => setSituMore(!situMore)} aria-expanded={situMore}
+                              className="shrink-0 inline-flex h-[30px] items-center gap-0.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-bold transition active:scale-95"
+                              style={{ background: 'var(--ct-tab-active)', color: 'var(--ct-label)' }}>
+                              <span>{situMore ? '접기' : '더보기'}</span>
+                              {situMore ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                            </button>
+                          </div>
+                          {situMore && <div className="mt-1.5 flex flex-wrap gap-1.5">{SITU_MORE.map(renderChip)}</div>}
+                        </div>
+                      );
+                    })() : (
+                    /* 선택된 탭 이름(어느 탭인지 힌트) + 오른쪽에 ★ 방법 */
                     <div className="mb-1.5 flex shrink-0 items-center justify-between gap-2 px-0.5 text-[12px] font-bold text-[color:var(--ct-label)]">
                       <span>{STICKER_TABS.find((t) => t.id === stickerMode)?.name}</span>
                       <span className="font-medium opacity-80">꾹 누르면 ★ 즐겨찾기</span>
                     </div>
+                    )}
 
                     <div className={`overflow-y-auto overscroll-contain ${searchEditing ? '' : 'min-h-0 flex-1'}`} style={searchEditing ? { maxHeight: '22vh' } : undefined}>
                       {stickerMode === 'recent' ? (
@@ -2837,6 +2908,13 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                             )}
                           </div>
                         )
+                      ) : stickerMode === 'situ' && situSections.every((sec) => sec.items.length === 0) ? (
+                        // 상황 탭 빈 상태 — 안티그래비티 시안(숨긴 팩 때문에 그 상황 그림이 없을 때)
+                        <div className="py-8 text-center text-[12.5px] leading-relaxed" style={{ color: 'var(--ct-label)' }}>
+                          {situChip === '전체' ? '표시한 팩에 상황별 이모티콘이 없어요.' : `표시한 팩엔 ‘${situChip}’ 이모티콘이 없어요.`}
+                          <br />
+                          <button type="button" onClick={() => setEmoManage(true)} className="mt-2 font-bold text-[#FB7BA8] underline underline-offset-2">이모티콘 관리 열기</button>
+                        </div>
                       ) : (
                         stickerSections(stickerMode).map((sec, si) => (
                           <div key={si} className={si > 0 ? 'mt-3' : ''}>

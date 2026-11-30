@@ -24,7 +24,7 @@ for (const line of readFileSync(SRC, 'utf8').split('\n')) {
   if (!line.trim()) continue;
   const r = JSON.parse(line);
   const key = String(r.src).split('?')[0];
-  const m = (meta[key] ??= { p: r.p, s: r.s || undefined, t: new Set(), d: new Set(), i: new Set() });
+  const m = (meta[key] ??= { p: r.p, s: r.s || undefined, c: (r.concept ?? [])[0], t: new Set(), d: new Set(), i: new Set() });
   for (const t of r.trigger ?? []) m.t.add(clean(t));
   for (const [w, tag] of r.search ?? []) (tag === 'd' ? m.d : m.i).add(clean(w));
 }
@@ -40,13 +40,13 @@ for (const [key, m] of Object.entries(meta)) {
   const t = [...m.t];
   const d = [...m.d].filter((w) => !m.t.has(w));
   const i = [...m.i].filter((w) => !m.t.has(w) && !m.d.has(w));
-  out[key] = { p: m.p, ...(m.s ? { s: m.s } : {}), t, d, i };
+  out[key] = { p: m.p, ...(m.s ? { s: m.s } : {}), ...(m.c ? { c: m.c } : {}), t, d, i };
 }
 
 const body = `// ⚠️ 자동 생성 — scripts/gen-emo-meta.mjs 가 ${SRC} 에서 만든다. 손으로 고치지 말 것.
-// 그림 주소(?v 뗀 것) → 분류(p 주·s 보조) · t 입력칸 추천용 엄격한 말 · d 그림에 보이는 말 · i 보낼 때 상황 말.
+// 그림 주소(?v 뗀 것) → 분류(p 주·s 보조) · c 뜻 묶음(상황 탭에서 같은 뜻 겹침 줄이기) · t 입력칸 추천용 엄격한 말 · d 그림에 보이는 말 · i 보낼 때 상황 말.
 // 엔진은 src/lib/emoSearch.ts. 2026-11-30 이모티콘 찾기 개편(GPT 회의 docs/gpt-emo-search-2026-11-30.md).
-export type EmoMeta = { p: string; s?: string; t: string[]; d: string[]; i: string[] };
+export type EmoMeta = { p: string; s?: string; c?: string; t: string[]; d: string[]; i: string[] };
 export const EMO_META: Record<string, EmoMeta> = ${JSON.stringify(out)};
 `;
 writeFileSync(OUT, body);
