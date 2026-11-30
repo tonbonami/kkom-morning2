@@ -9,6 +9,7 @@ import { MEMO_SLOT_LABEL, type MemoSlot } from '@/lib/skinTypes';
 import { isPractice } from '@/lib/practice';
 import { isDemo } from '@/lib/demo';
 import { demo } from '@/lib/skinDemo';
+import { pickSummaryDay, type SumState } from '@/lib/skinSummaryPick';
 
 type Msg = { id: string; role: 'user' | 'assistant'; text: string; at: string; photoUrls?: string[] };
 // 상담에 보낼 사진(우댕 2026-11-08 「ⓐ 상담 화면에 사진 올리기」) — 일지 사진을 가리킨다(date/id). 새로 찍은 건 먼저 오늘 일지에 올린다.
@@ -95,24 +96,15 @@ export default function SkinChatPage() {
   };
   const removePending = (key: string) => setPending((cur) => cur.filter((p) => p.key !== key));
 
-  // 「상담 정리하기」 버튼 — 최근 7일 중 정리 안 한(또는 반영 전) 날을 **오래된 날부터** 하나씩(어제 → 오늘 순).
-  // 그런 날이 없고 오늘 상담이 있으면 「오늘 정리 다시 보기」. 반영한 뒤 상담을 더 했으면 그날은 다시 「정리하기」.
-  // (우댕 2026-10-22: 어제 28말 상담이 정리 없이 끝남 / 오늘 상담을 시작해도 어제 정리로 갈 길이 남아 있어야)
-  const [sum, setSum] = useState<{ state: 'none' | 'draft' | 'applied'; date: string } | null>(null);
+  // 「상담 정리하기」 버튼 — **오늘이 먼저**, 오늘 상담이 없거나 정리가 끝났을 때만 어제 정리 안 한 상담(lib/skinSummaryPick.ts).
+  // ⚠️ 2026-11-30 꼼이 「오늘 상담 정리하기가 안 보이고 11/24만 뜬다 — 날짜가 밀린다」: 예전엔 최근 7일 중 정리 안 한 날을
+  //    오래된 날부터 하나씩 보여 줘서, 정리를 건너뛴 날이 쌓이면 오늘 차례가 한참 밀렸다. 그제 이전은 단추에 안 올린다.
+  const [sum, setSum] = useState<{ state: SumState; date: string } | null>(null);
   const refreshSummary = useCallback(async () => {
     const today = kstToday();
-    const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)); // 6일 전 → 오늘
-    const rows = await Promise.all(days.map((d) => fetchChatSummary(d).catch(() => null)));
-    let todayRow: { state: 'none' | 'draft' | 'applied'; date: string } | null = null;
-    for (let i = 0; i < days.length; i++) {
-      const r = rows[i];
-      if (!r || r.msgCount === 0) continue;
-      const s = r.summary;
-      const state = !s ? 'none' : s.status === 'applied' && r.msgCount > s.msgCount ? 'none' : s.status;
-      if (state !== 'applied') { setSum({ state, date: days[i] }); return; }
-      if (days[i] === today) todayRow = { state, date: today };
-    }
-    setSum(todayRow);
+    const yesterday = addDays(today, -1);
+    const [rT, rY] = await Promise.all([today, yesterday].map((d) => fetchChatSummary(d).catch(() => null)));
+    setSum(pickSummaryDay(today, yesterday, rT, rY));
   }, []);
   useEffect(() => { void refreshSummary(); }, [refreshSummary]);
 
