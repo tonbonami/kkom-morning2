@@ -15,6 +15,9 @@ import {
 export const runtime = 'nodejs';
 export const maxDuration = 150; // 그림 20초~1분 + 올리기
 
+/** 붙여 넣을 때 따라 들어온 앞뒤 빈칸·줄바꿈은 잘라 쓴다(줄바꿈이 남으면 Authorization 머리가 깨진다). */
+const openaiKey = () => (process.env.OPENAI_API_KEY || '').trim();
+
 const MAX_PHOTO_BYTES = 3_000_000; // 클라가 긴 변 1080px JPEG 로 줄여 보낸다(보통 0.2~0.5MB)
 
 async function member(req: NextRequest): Promise<{ uid: 'udaeng' | 'kkomi'; name: PosePerson } | null> {
@@ -36,13 +39,13 @@ export async function GET(req: NextRequest) {
   const db = adminDb();
   const saved = db ? (await db.collection('poseQuota').doc(me.uid).get().catch(() => null))?.data() : undefined;
   const left = Math.max(0, POSE_DAILY_LIMIT - usedToday(saved, kstDay()));
-  return NextResponse.json({ available: !!process.env.OPENAI_API_KEY && !!db, left, limit: POSE_DAILY_LIMIT });
+  return NextResponse.json({ available: !!openaiKey() && !!db, left, limit: POSE_DAILY_LIMIT });
 }
 
 type Drawn = { buf: Buffer; ext: 'jpg' | 'png'; usage: unknown };
 
 async function draw(photo: Buffer, ref: { buf: Buffer; type: string; name: string }, from: PosePerson): Promise<Drawn> {
-  const key = process.env.OPENAI_API_KEY!;
+  const key = openaiKey();
   const model = process.env.KKOM_IMAGE_MODEL || POSE_MODEL_DEFAULT;
   const call = async (jpeg: boolean) => {
     const form = new FormData();
@@ -91,7 +94,7 @@ export async function POST(req: NextRequest) {
   if (!me) return NextResponse.json({ error: '로그인을 다시 확인해 줘' }, { status: 401 });
   const db = adminDb();
   const bucket = adminBucket();
-  if (!process.env.OPENAI_API_KEY || !db || !bucket) {
+  if (!openaiKey() || !db || !bucket) {
     return NextResponse.json({ error: '아직 그림 열쇠가 없어' }, { status: 503 });
   }
 
