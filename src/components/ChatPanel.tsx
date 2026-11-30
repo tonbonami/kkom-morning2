@@ -29,7 +29,7 @@ import {
 } from '@/lib/chat';
 import { MOOD_OPTIONS, moodImage } from '@/lib/moods';
 import { normForMatch, toJamo, prepareAlias, matchTier, isConsonantsOnly, type PreparedAlias } from '@/lib/hangulMatch';
-import { makeDoc, searchDocs, type EmoDoc } from '@/lib/emoSearch';
+import { makeDoc, searchDocs, searchStrong, type EmoDoc } from '@/lib/emoSearch';
 import { EMO_META } from '@/lib/emoMeta';
 import { SITU_MAIN, SITU_MORE, sortBySitu, situItems, situAll } from '@/lib/emoSitu';
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
@@ -1105,8 +1105,15 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const prevSugOrder = useRef<string[]>([]);
   const wordSugs = useMemo(() => {
     // 「입력할 때 이모티콘 추천」을 끄면 마지막 낱말을 아예 안 찾는다(입력칸 그림·추천 서랍 둘 다 없음). 숨긴 팩 그림은 빠진다.
-    const out = lastWord && emo.prefs.suggestionsEnabled
+    let out = lastWord && emo.prefs.suggestionsEnabled
       ? computeSuggestions(lastWord, me, freqPicks, prevSugOrder.current, favIds).filter((x) => packShown(x.mode)) : [];
+    // 옛 뜻 묶음에 없는 말(「자동차」「군고구마」)은 그림을 보고 붙인 검색어로 — 확실히 맞는 것만(searchStrong). 2026-11-30.
+    if (!out.length && lastWord && emo.prefs.suggestionsEnabled) {
+      const own = OWN_MODES[me] ?? [];
+      out = searchStrong(emoDocs().filter((d) => (!d.item.onlyFor || d.item.onlyFor === me) && packShown(d.item.mode)), lastWord)
+        .sort((a, b) => Number(!own.includes(a.mode)) - Number(!own.includes(b.mode)))
+        .slice(0, 12).map((x) => ({ key: x.key, image: x.image, thumb: x.thumb, mode: x.mode }));
+    }
     prevSugOrder.current = out.map((x) => x.image);
     return out;
   }, [lastWord, me, freqPicks, favIds, emo.prefs.suggestionsEnabled, packShown]);

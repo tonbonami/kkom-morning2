@@ -80,6 +80,19 @@ function tokenScore(tok: string, doc: EmoDoc<unknown>): number {
 }
 
 /**
+ * 입력칸 단추 추천용 — 낱말 하나가 **확실히** 맞는 그림만(이름·엄격한 말·그림에 보이는 말이 딱 맞거나 이름 앞부분).
+ * 짐작한 상황 말(i)만으로는 안 띄운다 — 추천 단추는 엉뚱하면 서랍 찾기보다 훨씬 거슬린다(GPT 회의). 한 글자는 안 다룬다.
+ */
+export function searchStrong<T>(docs: EmoDoc<T>[], word: string, minScore = 95): T[] {
+  const tok = normForMatch(word);
+  if (!tok || syllables(tok) < 2) return [];
+  return docs.map((doc, idx) => ({ doc, idx, s: tokenScore(tok, doc as EmoDoc<unknown>) }))
+    .filter((r) => r.s >= minScore)
+    .sort((a, b) => (b.s - a.s) || (a.idx - b.idx))
+    .map((r) => r.doc.item);
+}
+
+/**
  * 서랍 찾기. bonus(item) = 같은 등급 안 순서용(내 캐릭터·즐겨찾기·자주 쓴 것). 결과는 원래 순서를 깨지 않게 안정 정렬.
  * 자음 한 글자(「ㅂ」)는 여기서 다루지 않는다 — 부르는 쪽의 단축키 표(KEY_SHORTCUTS)가 맡는다.
  */

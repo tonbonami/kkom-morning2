@@ -1,6 +1,6 @@
 // 이모티콘 찾기 회귀 시험 — 피클 2편·재현에서 0건이거나 엉뚱했던 말(2026-11-30). 다시 생기면 여기서 걸린다.
 import { describe, it, expect } from 'vitest';
-import { makeDoc, searchDocs, type EmoDoc } from './emoSearch';
+import { makeDoc, searchDocs, searchStrong, type EmoDoc } from './emoSearch';
 import { EMO_META } from './emoMeta';
 import { ANIM_STICKERS, SAI_STICKERS, KKOM_OFFICE_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, URI_STICKERS, WINTER_STICKERS, DANG_STICKERS, KKOM_STICKERS } from './stickerPacks';
 import { SAIDAMI_STICKERS } from './miniEmoticons';
@@ -71,5 +71,16 @@ describe('이모티콘 찾기(피클 2편 기준선의 실패를 고침)', () =>
   });
   it('없는 건 없다고(치킨)', () => {
     expect(find('치킨')).toEqual([]);
+  });
+});
+
+describe('입력칸 단추 추천(확실한 것만)', () => {
+  it('옛 목록에 없던 말도 그림에 보이는 말이면 단추에', () => {
+    expect(searchStrong(docs, '자동차')[0]).toBe('/emo/uri/26-drive.webp');
+    expect(searchStrong(docs, '군고구마')).toContain('/emo/winter/w11-goguma.webp');
+  });
+  it('짐작한 말·한 글자로는 안 띄운다', () => {
+    expect(searchStrong(docs, '차')).toEqual([]);
+    expect(searchStrong(docs, '오니까')).toEqual([]);
   });
 });
