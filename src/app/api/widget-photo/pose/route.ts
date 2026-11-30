@@ -118,7 +118,13 @@ async function poseTest(req: NextRequest, body: { path?: unknown }): Promise<Nex
   const t0 = Date.now();
   let drawn: Drawn;
   try { drawn = await draw(photo, ref, from); }
-  catch (e) { return NextResponse.json({ error: failText(e), detail: (e as Error)?.message, n }, { status: 502 }); }
+  catch (e) {
+    await db.runTransaction(async (tx) => { // 실패는 시험 장수에서 돌려준다
+      const used = Number((await tx.get(countRef)).data()?.used) || 0;
+      if (used > 0) tx.set(countRef, { used: used - 1, updatedAt: FieldValue.serverTimestamp() });
+    }).catch(() => undefined);
+    return NextResponse.json({ error: failText(e), detail: (e as Error)?.message, n }, { status: 502 });
+  }
   const ms = Date.now() - t0;
   const out = `poseTests/${Date.now()}_${from}.${drawn.ext}`;
   const token = randomUUID();
