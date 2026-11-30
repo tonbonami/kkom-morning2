@@ -1,6 +1,7 @@
-import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { doc, setDoc } from 'firebase/firestore';
 import { db, storage } from './firebase';
+import { ALBUM_LOG, albumLogId } from './widgetPhotoAlbum';
 import { isDemo, settleDemoWrite } from './demo';
 import { isPractice, practiceBlocked } from './practice';
 import { fitWidgetPhotoSize } from './widgetPhotoImage';
@@ -50,18 +51,20 @@ export async function sendWidgetPhoto(from: WidgetPhotoPerson, file: Blob, capti
   const cleanCaption = Array.from(caption.trim()).slice(0, 20).join('');
   const documentRef = doc(db, 'widgetPhoto', to);
 
+  const logRef = doc(db, ALBUM_LOG, albumLogId(atMs, from));
+
   // 시연은 메모리 Firestore에 모양만 남기고 Storage·서버 호출은 절대 하지 않는다.
+  //   모아 보기에서 방금 보낸 걸 보이게, 기록에는 이 탭 안에서만 열리는 임시 주소를 단다.
   if (isDemo()) {
     await settleDemoWrite(setDoc(documentRef, {
       kind: 'photo', caption: cleanCaption, from, atMs, withChar,
     }));
+    await settleDemoWrite(setDoc(logRef, {
+      url: URL.createObjectURL(file), caption: cleanCaption, from, to, atMs, withChar,
+    }));
     return;
   }
 
-  const previous = await getDoc(documentRef);
-  const previousPath = previous.exists() && typeof previous.data().path === 'string'
-    ? previous.data().path as string
-    : '';
   const resized = await resizeWidgetPhoto(file);
   const path = `widgetPhotos/${to}/${atMs}.jpg`;
   const photoRef = ref(storage, path);
@@ -72,10 +75,10 @@ export async function sendWidgetPhoto(from: WidgetPhotoPerson, file: Blob, capti
     kind: 'photo', url, path, caption: cleanCaption, from, atMs, withChar,
   }));
 
-  // 왜: 새 문서가 먼저 안전하게 보인 뒤 옛 파일을 지워, 업로드 실패가 기존 위젯까지 지우지 않게 한다.
-  if (previousPath.startsWith(`widgetPhotos/${to}/`) && previousPath !== path) {
-    await deleteObject(ref(storage, previousPath)).catch(() => undefined);
-  }
+  // 「우리 사진」 모아 보기(lib/widgetPhotoAlbum.ts) — 2026-11-30부터 이전 파일을 지우지 않고 한 줄씩 남긴다.
+  //   기록이 실패해도 보내기는 성공으로 친다(파일은 남아 있어 모아 보기가 Storage 목록으로 찾는다 — 메모만 빠짐).
+  await setDoc(logRef, { url, path, caption: cleanCaption, from, to, atMs, withChar })
+    .catch((e) => console.warn('[widgetPhoto] 모아 보기 기록 실패', e));
 
   const response = await fetch('/api/widget-photo', {
     method: 'POST',

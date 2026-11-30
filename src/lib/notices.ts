@@ -53,6 +53,22 @@ export const NOTICES: Notice[] = [
     action: { kind: 'link', label: '꿀닥터 열기', href: '/skin' },
   },
   {
+    // 우댕 11/30 「사진 위젯으로 보낸 사진 저장 되게 해줘. 지금은 날아가는 거 아냐? 모아서 볼 수 있게.」
+    //   꿀닥터 고침(꼼이용) 다음, 이모티콘 공지보다 먼저(같은 날 important 끼리는 목록 순서).
+    id: 'photo-album-2026-11',
+    type: 'update',
+    title: '보낸 사진이 다 남아요 — 「우리 사진」',
+    body: '꼼이Now 카메라로 서로 보낸 사진이 이제 지워지지 않고 다 남아요. 달마다 모아 보고, 누르면 크게 볼 수 있어요.\n그동안 남아 있던 사진 4장도 찾아서 넣어 뒀어요.',
+    date: '2026-11-30',
+    homeUntil: '2026-12-10T00:00:00+09:00',
+    important: true,
+    action: { kind: 'link', label: '모아 보기', href: '/photos' },
+    detail: [
+      { title: '여는 곳', text: '꼼이Now 카메라 단추 → 「지금까지 보낸 사진」.' },
+      { title: '위젯에서 바로', text: '홈 화면 「우리 사진」 위젯의 사진을 누르면 모아 보기가 열려요(TestFlight 82부터).' },
+    ],
+  },
+  {
     // 우댕 11/30 「꼼이가 이모티콘 찾기 너무 어렵다고 해」 — 꼼이가 바로 알게 홈에 한 주(important: 위젯 글보다 먼저, ✕ 하면 위젯 글로).
     id: 'emoticon-find-2026-11',
     type: 'update',

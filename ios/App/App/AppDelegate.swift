@@ -62,6 +62,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             DoodleDeepLink.openCanvas()
             return true
         }
+        // 위젯 사진을 누르면 kkommorning://widget-photo → 「우리 사진」 모아 보기(/photos). 옛 빌드는 앱만 열렸다.
+        if url.scheme == "kkommorning", url.host == "widget-photo" {
+            DeepLink.openAlbum()
+            return true
+        }
         return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
     }
 

@@ -4,6 +4,7 @@
 //   ⚠️ 절대 다그치지 않음(오늘의 조각 철학). 선물함 UI는 사이담의 위 탭 + 바둑판 시안을 이식.
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, useAnimationControls, useReducedMotion } from 'framer-motion';
 import { Camera } from 'lucide-react';
 import { isTogetherNow, serverNow, type Presence } from '@/lib/presence';
@@ -35,6 +36,7 @@ export default function LivingKkom({ presence, partner, me, tick, onOpenDoodle }
   presence: Presence; partner: string; me: string; tick?: number; onOpenDoodle: () => void;
 }) {
   void tick;
+  const router = useRouter();
   const reduce = useReducedMotion();
   const mood = moodFor(presence, partner);
   const bounce = useAnimationControls();
@@ -283,6 +285,10 @@ export default function LivingKkom({ presence, partner, me, tick, onOpenDoodle }
             onOpenDoodle={() => {
               setWidgetSheetOpen(false);
               onOpenDoodle();
+            }}
+            onOpenAlbum={() => {
+              setWidgetSheetOpen(false);
+              router.push('/photos');
             }}
           />
           {/* 선물함 — 위 칸 탭 + 소품 바둑판 + 바구니(사이담 2026-11-22 개편). */}

@@ -13,10 +13,12 @@ interface Props {
   photos: string[];
   startIndex?: number;
   title?: string;
+  /** 사진마다 한 줄(메모·날짜 등) — 「우리 사진」 모아 보기. photos 와 같은 순서. */
+  captions?: string[];
   onClose: () => void;
 }
 
-export default function PhotoGalleryModal({ open, photos, startIndex = 0, title, onClose }: Props) {
+export default function PhotoGalleryModal({ open, photos, startIndex = 0, title, captions, onClose }: Props) {
   const [index, setIndex] = useState(startIndex);
 
   useEffect(() => {
@@ -58,6 +60,7 @@ export default function PhotoGalleryModal({ open, photos, startIndex = 0, title,
         <div className="flex items-center justify-between px-5 pt-12 pb-3 text-white">
           <div className="flex-1 min-w-0">
             {title && <p className="text-sm font-bold truncate">{title}</p>}
+            {captions?.[safeIdx] && <p className="text-sm font-bold truncate">{captions[safeIdx]}</p>}
             <p className="text-[11px] font-bold text-white/60">{safeIdx + 1} / {total}</p>
           </div>
           <button

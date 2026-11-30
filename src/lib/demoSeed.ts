@@ -154,6 +154,18 @@ export async function seedDemo(db: Firestore): Promise<number> {
 
   add(['gifts', '우댕'], { items: [{ from: '꼼이', item: 'coffee', at: at(-1), nonce: 'demo-gift-1' }, { from: '꼼이', item: 'flower', at: at(0), nonce: 'demo-gift-2' }] });
   add(['gifts', '꼼이'], { items: [{ from: '우댕', item: 'cake', at: at(0), nonce: 'demo-gift-3' }] });
+  // 「우리 사진」 모아 보기(/photos) — 위젯으로 서로 보낸 사진 기록. 메모 없는 장도 섞는다.
+  ([
+    ['/demo/demo-latte.jpg', '꼼이', '창가 자리 찜', 0, 8],
+    ['/demo/demo-sunset.jpg', '우댕', '노을 같이 봐', -1, 18],
+    ['/demo/demo-flowers.jpg', '꼼이', '', -4, 13],
+    ['/demo/demo-pasta.jpg', '우댕', '첫 파스타 성공', -9, 20],
+    ['/demo/demo-snow.jpg', '꼼이', '첫눈!', -28, 9],
+    ['/demo/demo-sea.jpg', '우댕', '', -50, 15],
+  ] as const).forEach(([url, from, caption, days, hh]) => {
+    const atMs = at(days, hh).toMillis();
+    add(['widgetPhotoLog', `${atMs}_${from}`], { url, caption, from, to: from === '우댕' ? '꼼이' : '우댕', atMs, withChar: true });
+  });
   // 홈 카드 배치(settings/home)는 일부러 안 넣는다 — 없으면 홈이 기본 19장 배치를 쓴다.
   add(['settings', 'honeybrary'], { visibilityBackfilled: true });
   add(['settings', 'diary'], { specialSeeded: true });

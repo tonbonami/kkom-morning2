@@ -8,6 +8,7 @@ import {
   Camera,
   Check,
   ImagePlus,
+  Images,
   Loader2,
   Pencil,
   RotateCcw,
@@ -21,6 +22,7 @@ interface WidgetSendSheetProps {
   onClose: () => void;
   onSend: (file: Blob, caption: string, withChar: boolean) => Promise<void>;   // parent uploads; throw on failure
   onOpenDoodle: () => void;        // "낙서로 보내기" → opens the doodle board
+  onOpenAlbum?: () => void;        // 「지금까지 보낸 사진」 → /photos 모아 보기(우댕 11/30). 모아 보기 화면 안에서 열 땐 안 넘긴다.
 }
 
 type SendStatus = 'idle' | 'sending' | 'success' | 'error';
@@ -48,6 +50,7 @@ export function WidgetSendSheet({
   onClose,
   onSend,
   onOpenDoodle,
+  onOpenAlbum,
 }: WidgetSendSheetProps) {
   const titleId = useId();
   const prefersReducedMotion = useReducedMotion();
@@ -447,6 +450,18 @@ export function WidgetSendSheet({
                       <span>낙서로 보내기</span>
                     </button>
                   </>
+                )}
+                {/* 모아 보기 — 「낙서로 보내기」와 같은 옅은 글자 단추(보낸 뒤에도 남는다) */}
+                {onOpenAlbum && (
+                  <button
+                    type="button"
+                    onClick={onOpenAlbum}
+                    disabled={isSending}
+                    className="w-full min-h-[44px] px-4 rounded-2xl text-[14px] font-medium text-[var(--sd-muted)] hover:text-[var(--sd-ink)] hover:bg-[var(--sd-faint)]/40 inline-flex items-center justify-center gap-1.5 transition disabled:opacity-45"
+                  >
+                    <Images className="w-3.5 h-3.5" />
+                    <span>지금까지 보낸 사진</span>
+                  </button>
                 )}
               </div>
             </form>

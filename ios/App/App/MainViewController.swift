@@ -204,6 +204,15 @@ enum DeepLink {
         return safe.isEmpty ? page : "\(page)?\(safe.joined(separator: "&"))"
     }
 
+    /// 홈 화면 「우리 사진」 위젯(사진일 때)을 누르면 모아 보기(빌드 82부터 · 우댕 11/30 「모아서 볼 수 있게」).
+    /// 정해진 주소 하나라 알림 허용 목록(allowed)과 따로 둔다. 콜드 스타트면 알림처럼 보관했다가 viewDidLoad 뒤에 연다.
+    static func openAlbum() {
+        DispatchQueue.main.async {
+            guard webView != nil else { pendingPath = "/photos"; return }
+            go("/photos")
+        }
+    }
+
     private static func go(_ path: String) {
         guard let webView = webView, let url = URL(string: path, relativeTo: webBase)?.absoluteURL else { return }
         webView.load(URLRequest(url: url))
