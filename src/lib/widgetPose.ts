@@ -13,16 +13,18 @@ export const POSE_MODEL_DEFAULT = 'gpt-image-2.5-sunburst';
 export const POSE_QUALITY = 'medium';
 export const POSE_SIZE = '1024x1024';
 
-/** 참고 그림 — 11/29 시험과 같은 그림(public 경로). */
+/** 참고 그림 — 위젯 브이 그림(글자 없고 온몸이 보임).
+ *  ⚠️ 11/30 첫 시험: d-okay(두 팔을 머리 위로 동그라미)를 줬더니 그 팔을 머리 위 분홍 리본으로 그렸고,
+ *     꼼이 hi-still 엔 「안녕!」 글자가 있어 글자가 섞일 위험 → 둘 다 브이 그림으로 바꿈. */
 export const POSE_CHAR: Record<PosePerson, { name: string; ref: string; desc: string }> = {
   우댕: {
     name: '꿀됑',
-    ref: '/emo/kkuldaeng/d-okay.webp',
+    ref: '/emo/vpose/kkul-v.webp',
     desc: 'a baby pig wearing a yellow-and-brown striped bee vest with little wings and a bee antenna headband',
   },
   꼼이: {
     name: '꼼이',
-    ref: '/emo/sai-anim/hi-still.png',
+    ref: '/emo/vpose/kkom-v.webp',
     desc: 'a fluffy white/cream Maltipoo puppy with pink cheeks',
   },
 };
@@ -52,7 +54,7 @@ export function posePrompt(from: PosePerson): string {
   const c = POSE_CHAR[from];
   return [
     'Redraw the attached phone photo (image 1) as a cute illustration for a private couple app, and put the character from image 2 inside the scene.',
-    `Image 2 is "${c.name}": ${c.desc}. Match this exact character design — face, colors, outfit, proportions.`,
+    `Image 2 is "${c.name}": ${c.desc}. Match this exact character design — face, colors, outfit, proportions. Image 2 shows the design only: do not copy its pose, and do not add accessories that are not in it (no bows or ribbons).`,
     '',
     '- Keep the photo\'s composition, camera angle, objects and lighting recognizable, so the partner thinks "that\'s exactly where you are". Simplify details, but don\'t invent a different place.',
     '- Redraw the whole scene in the character\'s style: soft pastel digital illustration, gentle shading, warm and cozy, clean edges — like premium Korean emoticon art. Not photorealistic, not a 3D render.',
