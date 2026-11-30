@@ -1271,7 +1271,8 @@ export default function KkomMorningHome() {
               <LivingKkom presence={partnerPresence} partner={partner} me={userName} tick={presenceTick} onOpenDoodle={openDoodle} />
             )}
             {/* 공지 한 장 — 꼼이Now 바로 아래(사이담 홈 공지 카드, lib/notices.ts). 한 번에 한 장, ✕ = 읽음 */}
-            {(userName === '우댕' || userName === '꼼이') && (
+            {/* 시연 모드엔 안 띄움 — 「TestFlight 79 이상」 같은 줄이 공모전 영상·검수 화면에 그대로 떴다(피클 2편, 11/30) */}
+            {(userName === '우댕' || userName === '꼼이') && !demoView && (
               <NoticeCard read={noticeRead} markRead={markNoticeRead} />
             )}
             {/* 오늘의 조각 — 헤더 바로 아래(옛 위치토글 자리). 오늘 새로 생긴 것부터 */}

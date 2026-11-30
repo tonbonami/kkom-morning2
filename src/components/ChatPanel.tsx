@@ -29,6 +29,8 @@ import {
 } from '@/lib/chat';
 import { MOOD_OPTIONS, moodImage } from '@/lib/moods';
 import { normForMatch, toJamo, prepareAlias, matchTier, isConsonantsOnly, type PreparedAlias } from '@/lib/hangulMatch';
+import { makeDoc, searchDocs, type EmoDoc } from '@/lib/emoSearch';
+import { EMO_META } from '@/lib/emoMeta';
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
@@ -586,29 +588,59 @@ function pairCandidatesBase(sticker: string, me: string): Suggestion[] {
   const rank = (x: Suggestion) => (own.includes(x.mode) ? own.indexOf(x.mode) : bareSrc(x.image) === target ? 50 : 100);
   return [...pool.values()].sort((a, b) => rank(a) - rank(b)).slice(0, 8);
 }
+// 서랍 찾기 — 2026-11-30 개편: 그림마다 붙인 검색어(src/lib/emoMeta.ts — Codex 가 그림 보고 쓴 초안 + 피클이 이름 가린 그림 보고 떠올린 말)
+//   + 예전 뜻 묶음(INTENTS) 별칭을 한 문서로 모아 src/lib/emoSearch.ts 엔진으로 찾는다(낱말마다 따로·한 글자는 딱 그 말만·토씨 떼기).
+//   피클 2편 기준선: 「우산 챙겨」「자동차」 0건, 「차」에 찰떡·찰칵 7장 → 시험 src/lib/emoSearch.test.ts.
+//   자음 한 글자(「ㅂ」)만 예전 길(단축키 표 + 이름 초성).
+let EMO_DOCS: EmoDoc<DrawerItem>[] | null = null;
+function emoDocs(): EmoDoc<DrawerItem>[] {
+  if (EMO_DOCS) return EMO_DOCS;
+  const intentWords = new Map<string, string[]>();
+  for (const it of INTENTS) for (const s of it.get()) {
+    if (!s) continue;
+    const k = bareSrc(s.image);
+    intentWords.set(k, [...(intentWords.get(k) ?? []), ...it.aliases]);
+  }
+  return (EMO_DOCS = allDrawerItems().map((x) => {
+    const k = bareSrc(x.image);
+    const m = EMO_META[k];
+    return makeDoc(x, x.alias.norm, { t: m?.t, d: m?.d, i: [...(m?.i ?? []), ...(intentWords.get(k) ?? [])] });
+  }));
+}
 function searchStickers(q: string, me: string, freq: Record<string, { count: number }>, fav: Set<string>): EmoHit[] {
   const token = normForMatch(q);
   if (!token) return [];
-  const tokenJamo = toJamo(token);
-  const single = [...token].length === 1 && isConsonantsOnly(token);
   const own = OWN_MODES[me] ?? [];
-  const best = new Map<string, { it: EmoHit; score: number }>();
-  const add = (it: EmoHit, base: number) => {
+  const bonusOf = (it: EmoHit) => {
     const id = emoId(it);
-    const score = base + Math.min(8, 2 * Math.log(1 + (freq[id]?.count ?? 0))) + (own.includes(it.mode) ? 3 : 0) + (fav.has(id) ? 4 : 0);
-    const prev = best.get(it.image);
-    if (!prev || prev.score < score) best.set(it.image, { it, score });
+    return Math.min(8, 2 * Math.log(1 + (freq[id]?.count ?? 0))) + (own.includes(it.mode) ? 3 : 0) + (fav.has(id) ? 4 : 0);
   };
-  for (const it of allDrawerItems()) {
-    if (it.onlyFor && it.onlyFor !== me) continue;
-    let t = matchTier(token, tokenJamo, it.alias);
-    if (!t && single && it.alias.cho.startsWith(token)) t = 45;
-    if (!t && !isConsonantsOnly(token) && [...token].length >= 2 && it.alias.norm.includes(token)) t = 50;
-    if (t) { const { alias: _a, ...hit } = it; void _a; add(hit, t); }
+  const toHit = ({ alias: _a, onlyFor: _o, ...hit }: DrawerItem): EmoHit => { void _a; void _o; return hit; };
+  if ([...token].length === 1 && isConsonantsOnly(token)) {
+    const best = new Map<string, { it: EmoHit; score: number }>();
+    const add = (it: EmoHit, base: number) => {
+      const score = base + bonusOf(it);
+      const prev = best.get(it.image);
+      if (!prev || prev.score < score) best.set(it.image, { it, score });
+    };
+    for (const it of allDrawerItems()) {
+      if (it.onlyFor && it.onlyFor !== me) continue;
+      if (it.alias.cho.startsWith(token)) add(toHit(it), 45);
+    }
+    computeSuggestions(q, me, freq, [], fav).forEach((s, i) =>
+      add({ mode: s.mode, key: s.key, image: s.image, thumb: s.thumb, video: isVideoSrc(s.image) }, 80 - i));
+    return [...best.values()].sort((a, b) => b.score - a.score).slice(0, 48).map((x) => x.it);
   }
-  computeSuggestions(q, me, freq, [], fav).forEach((s, i) =>
-    add({ mode: s.mode, key: s.key, image: s.image, thumb: s.thumb, video: isVideoSrc(s.image) }, 80 - i));
-  return [...best.values()].sort((a, b) => b.score - a.score).slice(0, 48).map((x) => x.it);
+  const docs = emoDocs().filter((d) => !d.item.onlyFor || d.item.onlyFor === me);
+  const seen = new Set<string>();
+  const out: EmoHit[] = [];
+  for (const it of searchDocs(docs, q, { bonus: (x) => bonusOf(x), limit: 60 })) {
+    const k = bareSrc(it.image);
+    if (seen.has(k)) continue;   // 같은 그림이 두 탭에(미니·기분) — 한 번만
+    seen.add(k);
+    out.push(toHit(it));
+  }
+  return out.slice(0, 48);
 }
 
 // 답장 미리보기/푸시용 — 미니는 🐶, 텍스트 스티커는 괄호만 벗겨 단어로.
