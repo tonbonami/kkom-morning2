@@ -13,6 +13,7 @@ import { giveGifts, giftSummary, subscribeGifts, clearGifts, giftsFor, giftById,
 import { isDemo } from '@/lib/demo';
 import WidgetSendSheet from '@/components/WidgetSendSheet';
 import { sendWidgetPhoto, type WidgetPhotoPerson } from '@/lib/widgetPhoto';
+import { usePose, TOAST_CLASS } from '@/lib/usePose';
 
 const V = 4;
 const emo = (name: string) => `/emo/sai-anim/${name}.webp?v=${V}`;
@@ -57,6 +58,7 @@ export default function LivingKkom({ presence, partner, me, tick, onOpenDoodle }
   useEffect(() => (me ? subscribeGifts(me, setIncoming) : undefined), [me]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [widgetSheetOpen, setWidgetSheetOpen] = useState(false);
+  const pose = usePose(widgetSheetOpen); // 「포즈 그림으로 보내기」 남은 횟수·보내기·저장
   const [tab, setTab] = useState<GiftCat | 'picks'>('picks');
   // 고른 소품 — 최대 3개, 같은 걸 여러 번 담을 수 있다(인형 3개). 칸을 오가도 유지된다.
   const [picks, setPicks] = useState<string[]>([]);
@@ -290,7 +292,12 @@ export default function LivingKkom({ presence, partner, me, tick, onOpenDoodle }
               setWidgetSheetOpen(false);
               router.push('/photos');
             }}
+            poseAvailable={pose.poseAvailable}
+            poseLeft={pose.poseLeft}
+            onSendPose={pose.onSendPose}
+            onSaveImage={pose.onSaveImage}
           />
+          {pose.toast && <div className={TOAST_CLASS} style={{ bottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>{pose.toast}</div>}
           {/* 선물함 — 위 칸 탭 + 소품 바둑판 + 바구니(사이담 2026-11-22 개편). */}
           <AnimatePresence>
             {sheetOpen && (

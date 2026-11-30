@@ -1,7 +1,8 @@
 'use client';
 // 「우리 사진」 모아 보기 — 홈 화면 위젯으로 서로 보낸 사진 전부(우댕 2026-11-30 「날아가는 거 아냐? 모아서 볼 수 있게」).
 // 겉모습은 WidgetPhotoAlbum(안티그래비티 시안, 값 그대로), 여기선 불러오기·크게 보기·새로 보내기만.
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { usePose, TOAST_CLASS } from '@/lib/usePose';
 import { useRouter } from 'next/navigation';
 import WidgetPhotoAlbum, { type AlbumPhoto } from '@/components/WidgetPhotoAlbum';
 import PhotoGalleryModal from '@/components/PhotoGalleryModal';
@@ -30,6 +31,8 @@ export default function PhotosPage() {
   const [error, setError] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ keys: string[]; index: number } | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
+  const reloadQuiet = useCallback(() => { void loadRef.current(true); }, []);
+  const pose = usePose(sendOpen, reloadQuiet); // 포즈 그림 — 다 그리면 모아 보기 맨 앞에
 
   useEffect(() => {
     const raw = localStorage.getItem('kkom-user');
@@ -48,6 +51,8 @@ export default function PhotosPage() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   const byKey = useMemo(() => new Map(photos.map((p) => [p.key, p])), [photos]);
   const shown = viewer ? viewer.keys.map((k) => byKey.get(k)).filter((p): p is AlbumPhoto => !!p) : [];
@@ -86,6 +91,7 @@ export default function PhotosPage() {
         photos={shown.map((p) => p.url)}
         captions={shown.map((p) => [`${p.from} · ${SEOUL_DAY.format(new Date(p.atMs))}`, p.caption].filter(Boolean).join(' — '))}
         overlays={shown.map((p) => (p.withChar === false ? null : CHAR_V[p.from]))}
+        onSave={async (url) => { await pose.onSaveImage(url).catch((e) => window.alert(e instanceof Error ? e.message : '저장하지 못했어요')); }}
         startIndex={viewer?.index ?? 0}
         onClose={() => setViewer(null)}
       />
@@ -101,7 +107,12 @@ export default function PhotosPage() {
           void load(true); // 보내자마자 모아 보기 맨 앞에
         }}
         onOpenDoodle={() => { void openDoodle(); }}
+        poseAvailable={pose.poseAvailable}
+        poseLeft={pose.poseLeft}
+        onSendPose={pose.onSendPose}
+        onSaveImage={pose.onSaveImage}
       />
+      {pose.toast && <div className={TOAST_CLASS} style={{ bottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>{pose.toast}</div>}
     </>
   );
 }

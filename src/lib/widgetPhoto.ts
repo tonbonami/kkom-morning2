@@ -40,6 +40,59 @@ export async function resizeWidgetPhoto(file: Blob): Promise<Blob> {
 
 const partnerOf = (from: WidgetPhotoPerson): WidgetPhotoPerson => from === '우댕' ? '꼼이' : '우댕';
 
+// ── 포즈 그림으로 보내기(/api/widget-photo/pose) — 돈이 들어 로그인 열쇠(ID 토큰)를 싣는다 ──
+async function authHeader(): Promise<Record<string, string>> {
+  const { getClientAuth, ensureClientAuth } = await import('./auth');
+  const auth = getClientAuth();
+  await auth.authStateReady();
+  if (!auth.currentUser) await ensureClientAuth().catch(() => undefined);
+  const user = auth.currentUser;
+  if (!user) throw new Error('로그인을 다시 확인해 줘.');
+  return { Authorization: `Bearer ${await user.getIdToken()}` };
+}
+
+export type PoseStatus = { available: boolean; left: number };
+
+/** 보내기 화면을 열 때 — 쓸 수 있나(열쇠·시연)·오늘 남은 횟수. */
+export async function fetchPoseStatus(): Promise<PoseStatus> {
+  if (isDemo() || isPractice()) return { available: false, left: 0 };
+  const res = await fetch('/api/widget-photo/pose', { headers: await authHeader(), cache: 'no-store' });
+  if (!res.ok) return { available: false, left: 0 };
+  const j = await res.json().catch(() => ({}));
+  return { available: !!j.available, left: Number(j.left) || 0 };
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
+    reader.onerror = () => reject(new Error('사진을 읽지 못했어.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** 사진 → 서버가 그림으로 다시 그려 상대 위젯·모아 보기·알림까지(20초~1분). 실패하면 throw(err.left = 남은 횟수). */
+export async function sendPosePhoto(file: Blob, caption: string): Promise<{ url: string; left: number }> {
+  if (isPractice()) {
+    practiceBlocked('포즈 그림');
+    throw new Error('연습 모드에서는 그림을 그리지 않아요.');
+  }
+  if (isDemo()) throw new Error('시연 모드에서는 그림을 그리지 않아요.');
+  const image = await blobToBase64(await resizeWidgetPhoto(file));
+  const res = await fetch('/api/widget-photo/pose', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+    body: JSON.stringify({ image, caption: Array.from(caption.trim()).slice(0, 20).join('') }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || typeof j.url !== 'string') {
+    const err = new Error(typeof j.error === 'string' ? j.error : '그림을 못 그렸어') as Error & { left?: number };
+    if (typeof j.left === 'number') err.left = j.left;
+    throw err;
+  }
+  return { url: j.url, left: Number(j.left) || 0 };
+}
+
 // withChar — 받는 위젯이 사진 위에 보낸 사람 캐릭터(브이)를 얹을지(우댕 11/29 「찍으면 꿀됑이 브이」). 사진 자체엔 그려 넣지 않는다(위젯 크기마다 잘리는 곳이 달라서).
 export async function sendWidgetPhoto(from: WidgetPhotoPerson, file: Blob, caption: string, withChar = true): Promise<void> {
   if (isPractice()) {

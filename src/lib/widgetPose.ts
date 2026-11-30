@@ -1,0 +1,65 @@
+// 「포즈 그림으로 보내기」 — 사진 장면을 귀여운 그림으로 다시 그리고, 그 상황에 맞는 포즈로 보낸 사람 캐릭터를 넣는다.
+// 우댕 2026-11-30 「사진 상황에 맞게 꿀됑, 꼼이가 포즈 취하는거 … 하루 최대 2건 제한」 → 「꼬미지랑 같은거 쓰자」(OpenAI).
+// 11/29 Codex 시험(kkom-upgrade/art/photochar — 카페·지하철·사무실·눈길) 요청문을 한 장·정사각으로 옮겼다.
+// 서버·클라이언트 둘 다 쓰는 순수 값만(파이어베이스·fetch 없음).
+
+export type PosePerson = '우댕' | '꼼이';
+
+/** 한 사람 하루(한국 날짜) 최대 — 실패한 그리기는 돌려준다. */
+export const POSE_DAILY_LIMIT = 2;
+
+/** 꼬미지 스튜디오와 같은 모델·품질(KKOM_IMAGE_MODEL 로 바꿀 수 있다). */
+export const POSE_MODEL_DEFAULT = 'gpt-image-2.5-sunburst';
+export const POSE_QUALITY = 'medium';
+export const POSE_SIZE = '1024x1024';
+
+/** 참고 그림 — 11/29 시험과 같은 그림(public 경로). */
+export const POSE_CHAR: Record<PosePerson, { name: string; ref: string; desc: string }> = {
+  우댕: {
+    name: '꿀됑',
+    ref: '/emo/kkuldaeng/d-okay.webp',
+    desc: 'a baby pig wearing a yellow-and-brown striped bee vest with little wings and a bee antenna headband',
+  },
+  꼼이: {
+    name: '꼼이',
+    ref: '/emo/sai-anim/hi-still.png',
+    desc: 'a fluffy white/cream Maltipoo puppy with pink cheeks',
+  },
+};
+
+/** 한국 날짜 'YYYY-MM-DD' */
+export function kstDay(now = Date.now()): string {
+  return new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** 오늘 쓴 횟수(저장된 값이 다른 날이면 0). */
+export function usedToday(saved: { day?: unknown; used?: unknown } | undefined, today: string): number {
+  if (!saved || saved.day !== today) return 0;
+  const n = Number(saved.used);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/** 한 번 더 그려도 되나 — 된다면 쓴 뒤의 값. */
+export function takePose(saved: { day?: unknown; used?: unknown } | undefined, today: string, limit = POSE_DAILY_LIMIT):
+  { ok: true; used: number; left: number } | { ok: false; used: number; left: 0 } {
+  const used = usedToday(saved, today);
+  if (used >= limit) return { ok: false, used, left: 0 };
+  return { ok: true, used: used + 1, left: limit - used - 1 };
+}
+
+/** 이미지 1 = 폰 사진, 이미지 2 = 보낸 사람 캐릭터. 글자·사람 금지, 정사각, 캐릭터는 가운데보다 살짝 위(위젯 크기마다 잘리는 곳이 달라서). */
+export function posePrompt(from: PosePerson): string {
+  const c = POSE_CHAR[from];
+  return [
+    'Redraw the attached phone photo (image 1) as a cute illustration for a private couple app, and put the character from image 2 inside the scene.',
+    `Image 2 is "${c.name}": ${c.desc}. Match this exact character design — face, colors, outfit, proportions.`,
+    '',
+    '- Keep the photo\'s composition, camera angle, objects and lighting recognizable, so the partner thinks "that\'s exactly where you are". Simplify details, but don\'t invent a different place.',
+    '- Redraw the whole scene in the character\'s style: soft pastel digital illustration, gentle shading, warm and cozy, clean edges — like premium Korean emoticon art. Not photorealistic, not a 3D render.',
+    '- Give the character a pose and action that fits what is happening in the photo (eating if there is food, holding an umbrella in the rain, sipping a drink at a cafe, waving on a trip, sleepy at a desk at night, and so on). Happy and expressive, facing the viewer.',
+    '- Character about 40% of the image height, placed slightly above the center so it stays visible when the image is cropped for small and wide widgets. Keep the bottom fifth of the image free of important details.',
+    '- Leave out any real people from the photo — the character takes their place.',
+    '- ABSOLUTELY NO TEXT anywhere: no letters, numbers, signs, speech bubbles, logos or watermarks. Screens and papers blank or abstract.',
+    '- Square image.',
+  ].join('\n');
+}

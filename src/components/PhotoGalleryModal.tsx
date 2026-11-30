@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import ZoomableImage from '@/components/ZoomableImage';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Loader2, X } from 'lucide-react';
 
 interface Props {
   open: boolean;
@@ -18,10 +18,13 @@ interface Props {
   /** 사진 오른쪽 아래에 얹을 그림(「우리 사진」 보낸 사람 브이 — 위젯과 같게). photos 와 같은 순서, 없으면 null.
    *  사진에 그려 넣지 않고 화면에서만 얹는다. 1배일 때만 보이고 확대하면 숨긴다(확대는 사진만 움직인다). */
   overlays?: (string | null)[];
+  /** 있으면 머리에 「사진 앱에 저장」 단추 — 지금 보는 사진 주소로 부른다(「우리 사진」). */
+  onSave?: (url: string) => Promise<void>;
   onClose: () => void;
 }
 
-export default function PhotoGalleryModal({ open, photos, startIndex = 0, title, captions, overlays, onClose }: Props) {
+export default function PhotoGalleryModal({ open, photos, startIndex = 0, title, captions, overlays, onSave, onClose }: Props) {
+  const [saving, setSaving] = useState(false);
   const [index, setIndex] = useState(startIndex);
   const stageRef = useRef<HTMLDivElement>(null);
   const [zoomed, setZoomed] = useState(false);
@@ -97,13 +100,30 @@ export default function PhotoGalleryModal({ open, photos, startIndex = 0, title,
             {captions?.[safeIdx] && <p className="text-sm font-bold truncate">{captions[safeIdx]}</p>}
             <p className="text-[11px] font-bold text-white/60">{safeIdx + 1} / {total}</p>
           </div>
-          <button
-            onClick={(e) => { e.stopPropagation(); onClose(); }}
-            className="h-10 w-10 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center"
-            aria-label="닫기"
-          >
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-2">
+            {onSave && (
+              <button
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  if (saving) return;
+                  setSaving(true);
+                  try { await onSave(current); } finally { setSaving(false); }
+                }}
+                className="h-10 w-10 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center disabled:opacity-50"
+                aria-label="사진 앱에 저장"
+                disabled={saving}
+              >
+                {saving ? <Loader2 size={19} className="animate-spin" /> : <Download size={19} />}
+              </button>
+            )}
+            <button
+              onClick={(e) => { e.stopPropagation(); onClose(); }}
+              className="h-10 w-10 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center"
+              aria-label="닫기"
+            >
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {/* 사진 */}
