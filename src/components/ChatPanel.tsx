@@ -30,8 +30,9 @@ import {
 import { MOOD_OPTIONS, moodImage } from '@/lib/moods';
 import { normForMatch, toJamo, prepareAlias, matchTier, isConsonantsOnly, type PreparedAlias } from '@/lib/hangulMatch';
 import { makeDoc, searchDocs, searchStrong, type EmoDoc } from '@/lib/emoSearch';
+import SituChipRow from '@/components/SituChipRow';
 import { EMO_META } from '@/lib/emoMeta';
-import { SITU_MAIN, SITU_MORE, sortBySitu, situItems, situAll } from '@/lib/emoSitu';
+import { SITU_MAIN, SITU_MORE, SITU_CHIPS, sortBySitu, situItems, situAll } from '@/lib/emoSitu';
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
@@ -1007,8 +1008,15 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const [emoManage, setEmoManage] = useState(false);    // 서랍 안 「관리」 화면
   // 「상황」 탭(2026-11-30 우댕 「팩 안에도 막 뒤섞였잖아」 → GPT 회의 · 안티그래비티 시안) — 칩을 고르면 모든 캐릭터의 그 상황 그림.
   //   숨긴 팩·시연 모드 포차코는 빼고(packShown), 글 속 미니는 뺀다(누르면 글로 들어가는 다른 종류). 같은 그림 두 번 X.
-  const [situChip, setSituChip] = useState<string>(SITU_MAIN[0]);
-  const [situMore, setSituMore] = useState(false);
+  // 처음엔 「전체」, 다음부턴 마지막에 고른 상황(기기별) — GPT 회의 11/30 「상황 고르면 너무 좁은데」
+  const [situChip, setSituChipState] = useState<string>('전체');
+  useEffect(() => {
+    try { const v = localStorage.getItem(`kkom-emo-situ-${me}`); if (v && SITU_CHIPS.some((c) => c.id === v)) setSituChipState(v); } catch {}
+  }, [me]);
+  const setSituChip = useCallback((v: string) => {
+    setSituChipState(v);
+    try { localStorage.setItem(`kkom-emo-situ-${me}`, v); } catch {}
+  }, [me]);
   const situPool = useMemo(() => {
     const seen = new Set<string>();
     return allDrawerItems().filter((x) => {
@@ -2850,36 +2858,10 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                         <button type="button" onClick={() => setEmoManage(true)} className="mt-2 font-bold text-[#FB7BA8] underline underline-offset-2">이모티콘 관리 열기</button>
                       </div>
                     ) : (<>
-                    {stickerMode === 'situ' ? (() => {
-                      // 상황 칩 줄 — 안티그래비티 시안: 「전체」+자주 쓰는 6 가로 스크롤 + 더보기(나머지 6 둘째 줄). 그림 없는 칩은 흐리게.
-                      const renderChip = (name: string) => {
-                        const active = situChip === name;
-                        const empty = (situCounts.get(name) ?? 0) === 0;
-                        return (
-                          <button key={name} type="button" onClick={() => setSituChip(name)} aria-pressed={active}
-                            className={`shrink-0 h-[30px] whitespace-nowrap rounded-full px-2.5 text-[12.5px] font-bold transition active:scale-95 ${!active && empty ? 'opacity-40' : ''}`}
-                            style={active ? { background: '#FB7BA8', color: '#fff' } : { background: 'var(--ct-cell)', color: 'var(--ct-label)' }}>
-                            {name}
-                          </button>
-                        );
-                      };
-                      return (
-                        <div className="mb-1.5 shrink-0">
-                          <div className="flex items-center gap-1.5">
-                            <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
-                              {['전체', ...SITU_MAIN].map(renderChip)}
-                            </div>
-                            <button type="button" onClick={() => setSituMore(!situMore)} aria-expanded={situMore}
-                              className="shrink-0 inline-flex h-[30px] items-center gap-0.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-bold transition active:scale-95"
-                              style={{ background: 'var(--ct-tab-active)', color: 'var(--ct-label)' }}>
-                              <span>{situMore ? '접기' : '더보기'}</span>
-                              {situMore ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                            </button>
-                          </div>
-                          {situMore && <div className="mt-1.5 flex flex-wrap gap-1.5">{SITU_MORE.map(renderChip)}</div>}
-                        </div>
-                      );
-                    })() : (
+                    {stickerMode === 'situ' ? (
+                      // 상황 칩 한 줄(가로 스크롤) — 더보기로 두 줄 펼치면 그림이 한 줄 반만 보였다(우댕 11/30). 시안 components/SituChipRow.
+                      <SituChipRow items={SITU_CHIPS.map((c) => ({ id: c.id, label: c.label, count: situCounts.get(c.id) ?? 0 }))} value={situChip} onChange={setSituChip} />
+                    ) : (
                     /* 선택된 탭 이름(어느 탭인지 힌트) + 오른쪽에 ★ 방법 */
                     <div className="mb-1.5 flex shrink-0 items-center justify-between gap-2 px-0.5 text-[12px] font-bold text-[color:var(--ct-label)]">
                       <span>{STICKER_TABS.find((t) => t.id === stickerMode)?.name}</span>

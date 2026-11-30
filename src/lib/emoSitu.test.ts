@@ -46,3 +46,12 @@ describe('이모티콘 상황 탭', () => {
     expect(tteok).toEqual(['/emo/sai-anim/kkul-tteok-chal.webp', '/emo/sai-anim/kkul-tteok-ssuk.webp', '/emo/sai-anim/kkul-tteok-kong.webp', '/emo/sai-anim/kkul-tteok-gae.webp']);
   });
 });
+
+describe('상황 칩 한 줄', () => {
+  it('전체 + 12상황, 분류 이름과 같은 id', async () => {
+    const { SITU_CHIPS } = await import('./emoSitu');
+    expect(SITU_CHIPS).toHaveLength(13);
+    expect(SITU_CHIPS[0].id).toBe('전체');
+    expect(SITU_CHIPS.slice(1).map((c) => c.id).sort()).toEqual([...SITU_ORDER].sort());
+  });
+});
