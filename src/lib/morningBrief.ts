@@ -2,12 +2,14 @@
 // 미세먼지 브리핑 가능? 잠금화면에서.」「둘다 호평동이야. 아침은 꼼이가 호평동에 있어.」
 // 데이터: /api/weather(기상청 단기예보, 호평동 격자 64·128)의 hourly·today + /api/air(에어코리아 금곡동).
 
+import { AIR_LEVELS, airEmoji, airFamily, isBadAir, isVeryBadAir } from './airGrade';
+
 export type Slot = { time: string; temp: number | null; sky: string | null; pty: string | null; precipProb: number | null };
 export type WeatherLite = { today?: { high?: number | null; low?: number | null } | null; hourly?: Slot[] };
 export type AirLite = { grade: string; pm10?: number | null; pm25?: number | null };
 
-const AIR_OK = ['좋음', '보통', '나쁨', '매우 나쁨'];
-const airEmoji = (g: string) => (g === '매우 나쁨' ? '🚨' : g === '나쁨' ? '😷' : g === '보통' ? '🌤' : g === '좋음' ? '🌿' : '');
+// 12/1부터 WHO 8단계(lib/airGrade.ts) — 마스크는 「나쁨」부터(우댕 「나쁨일 때부터」), KF94 는 「매우 나쁨」부터.
+const AIR_OK: readonly string[] = AIR_LEVELS;
 
 /** 'YYYY-MM-DDTHH…' 의 시(0~23) */
 const hourOf = (iso: string) => Number(iso.slice(11, 13));
@@ -82,7 +84,7 @@ export function weatherBrief(label: string, w: WeatherLite, air: AirLite, now: n
   // ① 미세먼지 — 등급 + 수치(잠금화면 칸과 같은 「미세 42 · 초미세 21」)
   if (AIR_OK.includes(air.grade)) {
     const way = mode === 'evening' ? '퇴근길 ' : '';
-    const tip = air.grade === '매우 나쁨' ? ` — ${way}KF94 꼭` : air.grade === '나쁨' ? ` — ${way}마스크 챙겨` : '';
+    const tip = isVeryBadAir(air.grade) ? ` — ${way}KF94 꼭` : isBadAir(air.grade) ? ` — ${way}마스크 챙겨` : '';
     const nums = [air.pm10 != null ? `미세 ${air.pm10}` : '', air.pm25 != null ? `초미세 ${air.pm25}` : ''].filter(Boolean).join(' · ');
     lines.push(`미세먼지 ${air.grade}${airEmoji(air.grade)}${nums ? `  ${nums}` : ''}${tip}`);
   }
@@ -119,7 +121,7 @@ export function weatherCard(label: string, w: WeatherLite, air: AirLite, now: nu
   const rain = rainToday(todaySlots, todayYmd);
   const r = (n: number) => Math.round(n);
   const grade = AIR_OK.includes(air.grade) ? air.grade : null;
-  const badAir = grade === '나쁨' || grade === '매우 나쁨';
+  const badAir = isBadAir(grade);
 
   let wxMain = '';
   let wxSub = '';
@@ -141,9 +143,9 @@ export function weatherCard(label: string, w: WeatherLite, air: AirLite, now: nu
   let wxScene: WeatherCard['wx']['wxScene'] = null;
   let wxCaption: string | null = null;
   if (rain) { wxScene = 'rain'; wxCaption = rain.kind === '눈' ? '눈 와 — 우산 챙겨' : '우산 챙겨'; }
-  else if (badAir) { wxScene = 'mask'; wxCaption = grade === '매우 나쁨' ? 'KF94 꼭 챙겨' : '마스크 꼭 챙겨'; }
-  else if (grade === '좋음') { wxScene = 'clear'; wxCaption = '숨 쉬기 좋은 날'; }
-  else if (grade === '보통') { wxScene = 'clear'; wxCaption = '무난한 하루'; }
+  else if (badAir) { wxScene = 'mask'; wxCaption = isVeryBadAir(grade) ? 'KF94 꼭 챙겨' : '마스크 꼭 챙겨'; }
+  else if (airFamily(grade) === '좋음') { wxScene = 'clear'; wxCaption = '숨 쉬기 좋은 날'; }
+  else if (airFamily(grade) === '보통') { wxScene = 'clear'; wxCaption = '무난한 하루'; }
 
   return {
     base: {

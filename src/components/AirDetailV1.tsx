@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, Wind, Calendar } from 'lucide-react';
+import { AIR_BANDS, AIR_LEVELS, airFamily, airRank, pm10Level, pm25Level } from '@/lib/airGrade';
 
 // -----------------------------------------------------------------
 // Types
@@ -59,22 +60,13 @@ const DEFAULT_GRADE_STYLE = {
   rank: null as number | null,
 };
 
+// 그래프 띠 — 12/1부터 WHO 8단계 경계(lib/airGrade.ts AIR_BANDS), 색은 네 묶음 그대로.
 const GRADE_BANDS: Record<
   MetricKey,
   Array<{ label: string; from: number; to: number; color: string }>
 > = {
-  pm25: [
-    { label: '좋음', from: 0, to: 15, color: '#10B981' },
-    { label: '보통', from: 15, to: 35, color: '#0EA5E9' },
-    { label: '나쁨', from: 35, to: 75, color: '#FB923C' },
-    { label: '매우 나쁨', from: 75, to: Infinity, color: '#EF4444' },
-  ],
-  pm10: [
-    { label: '좋음', from: 0, to: 30, color: '#10B981' },
-    { label: '보통', from: 30, to: 80, color: '#0EA5E9' },
-    { label: '나쁨', from: 80, to: 150, color: '#FB923C' },
-    { label: '매우 나쁨', from: 150, to: Infinity, color: '#EF4444' },
-  ],
+  pm25: AIR_BANDS.pm25.map((b) => ({ ...b, color: GRADE_STYLES[airFamily(b.label)!].color })),
+  pm10: AIR_BANDS.pm10.map((b) => ({ ...b, color: GRADE_STYLES[airFamily(b.label)!].color })),
 };
 
 const GRADE_TIPS: Record<string, string> = {
@@ -89,22 +81,16 @@ const FALLBACK_TIP = '실시간 측정값을 불러오지 못해 잠시 뒤 다�
 // -----------------------------------------------------------------
 // Helpers
 // -----------------------------------------------------------------
+// 색은 네 묶음(최고·좋음 / 양호·보통 / 나쁨·상당히 나쁨 / 매우 나쁨·최악), 비교 순위는 8단계 그대로.
 function getGradeStyle(grade: string) {
-  return GRADE_STYLES[grade] ?? DEFAULT_GRADE_STYLE;
+  const family = airFamily(grade);
+  const base = GRADE_STYLES[family ?? grade] ?? DEFAULT_GRADE_STYLE;
+  return { ...base, rank: family ? airRank(grade) : null };
 }
 
 function getMetricGrade(metric: MetricKey, value: number | null): string {
   if (value === null || !Number.isFinite(value)) return '정보 없음';
-  if (metric === 'pm25') {
-    if (value <= 15) return '좋음';
-    if (value <= 35) return '보통';
-    if (value <= 75) return '나쁨';
-    return '매우 나쁨';
-  }
-  if (value <= 30) return '좋음';
-  if (value <= 80) return '보통';
-  if (value <= 150) return '나쁨';
-  return '매우 나쁨';
+  return AIR_LEVELS[metric === 'pm25' ? pm25Level(value) : pm10Level(value)];
 }
 
 function formatMeasuredTime(dataTime: string | null): string {
@@ -207,7 +193,7 @@ function computeComparisonSummary(places: AirPlace[]): string | null {
     }
   }
 
-  return a.grade === '좋음' ? '두 곳 다 공기가 좋아요' : '두 곳 비슷해요';
+  return airFamily(a.grade) === '좋음' ? '두 곳 다 공기가 좋아요' : '두 곳 비슷해요';
 }
 
 // -----------------------------------------------------------------
@@ -239,7 +225,7 @@ export default function AirDetailV1({
   const gradeStyle = getGradeStyle(selectedPlace?.grade ?? '정보 없음');
   const trend = useMemo(() => computeTrend(hourly), [hourly]);
   const comparisonSummary = useMemo(() => computeComparisonSummary(places), [places]);
-  const tipText = GRADE_TIPS[selectedPlace?.grade ?? ''] ?? FALLBACK_TIP;
+  const tipText = GRADE_TIPS[airFamily(selectedPlace?.grade) ?? ''] ?? FALLBACK_TIP;
 
   const anim = (delay = 0, initialY = 10) =>
     shouldReduceMotion
@@ -614,7 +600,7 @@ export default function AirDetailV1({
             className="text-[11.5px] font-medium leading-relaxed break-keep"
             style={{ color: 'var(--sd-faint, #94A3B8)' }}
           >
-            출처: 한국환경공단 에어코리아 · 실시간 측정값은 확정 전 자료예요
+            출처: 한국환경공단 에어코리아 · 등급은 WHO 기준 8단계 · 실시간 측정값은 확정 전 자료예요
           </p>
         </footer>
       </main>
@@ -777,7 +763,7 @@ function DustHourlyChart({
   const labelAnchorY = latestY - 12 < padTop - 4 ? latestY + 18 : latestY - 10;
 
   const bands = GRADE_BANDS[metric];
-  const thresholds = metric === 'pm25' ? [15, 35, 75] : [30, 80, 150];
+  const thresholds = metric === 'pm25' ? [15, 25, 50] : [30, 50, 100]; // 좋음 끝 · 나쁨 시작(마스크) · 매우 나쁨 시작
 
   // X-axis ticks every 6 hours anchored at the newest point
   const xTickIndices: number[] = [];
@@ -941,7 +927,7 @@ function DustHourlyChart({
         })}
       </svg>
 
-      {/* Korean standard legend */}
+      {/* 범례 — 12/1부터 WHO 기준. 색이 네 묶음이라 네 칸(최고·좋음 / 양호·보통 / 나쁨·상당히 나쁨 / 매우 나쁨·최악)의 위 경계 */}
       <div className="flex items-center justify-between gap-2 mt-2.5 pt-2.5 border-t text-[10.5px] font-bold"
         style={{
           borderColor: 'var(--sd-border, rgba(148,163,184,0.14))',
@@ -951,15 +937,15 @@ function DustHourlyChart({
         {(metric === 'pm25'
           ? [
               { label: '좋음 ~15', color: '#10B981' },
-              { label: '보통 ~35', color: '#0EA5E9' },
-              { label: '나쁨 ~75', color: '#FB923C' },
-              { label: '매우나쁨 76+', color: '#EF4444' },
+              { label: '보통 ~25', color: '#0EA5E9' },
+              { label: '나쁨 ~50', color: '#FB923C' },
+              { label: '매우나쁨 51+', color: '#EF4444' },
             ]
           : [
               { label: '좋음 ~30', color: '#10B981' },
-              { label: '보통 ~80', color: '#0EA5E9' },
-              { label: '나쁨 ~150', color: '#FB923C' },
-              { label: '매우나쁨 151+', color: '#EF4444' },
+              { label: '보통 ~50', color: '#0EA5E9' },
+              { label: '나쁨 ~100', color: '#FB923C' },
+              { label: '매우나쁨 101+', color: '#EF4444' },
             ]
         ).map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1">

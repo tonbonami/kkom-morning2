@@ -6,6 +6,7 @@
 import React from 'react';
 import { ChevronRight, CloudSun } from 'lucide-react';
 import SkyArt from '@/components/SkyArt';
+import { AIR_LEVELS, airFamily, airRank, maskAdvice } from '@/lib/airGrade';
 
 export interface AirWeatherCardProps {
   placeLabel: string;
@@ -62,10 +63,12 @@ const GRADE_STYLES: Record<string, GradeStyle> = {
   },
 };
 
+// 12/1부터 WHO 8단계(lib/airGrade.ts) — 색은 네 묶음 그대로, 글자·마스크 한 줄은 그 단계 그대로.
 function getGradeStyle(rawGrade: string | null | undefined): GradeStyle | null {
-  if (!rawGrade) return null;
-  const normalized = rawGrade.trim() === '매우나쁨' ? '매우 나쁨' : rawGrade.trim();
-  return GRADE_STYLES[normalized] ?? null;
+  const family = airFamily(rawGrade);
+  if (!family) return null;
+  const label = AIR_LEVELS[airRank(rawGrade)];
+  return { ...GRADE_STYLES[family], label, maskText: maskAdvice(label) ?? GRADE_STYLES[family].maskText };
 }
 
 function getSkyLabel(sky: string | null, pty: string | null): string {

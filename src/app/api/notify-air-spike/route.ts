@@ -2,8 +2,8 @@
 // 2026-11-29 우댕 「할래」(업그레이드 2탄). 아침 07:00·퇴근 17:50 정해진 알림 사이를 메운다.
 //
 // 규칙
-//  - 서울 중구·호평동(금곡동 측정소) 두 곳을 본다. 지난번(한 시간 전) 등급이 좋음/보통 → 지금 나쁨/매우 나쁨,
-//    또는 나쁨 → 매우 나쁨이면 「급변」.
+//  - 서울 중구·호평동(금곡동 측정소) 두 곳을 본다. 12/1부터 WHO 8단계(lib/airGrade.ts): 지난번(한 시간 전) 등급이
+//    나쁨 아래 → 지금 나쁨 이상, 또는 나쁨·상당히 나쁨 → 매우 나쁨 이상이면 「급변」(우댕 「경보도 그걸로. 나쁨일 때부터」).
 //  - 둘 다에게(APNs + 웹푸시) 보낸다. 하루 최대 2번, 밤(22~07시)엔 안 보냄.
 //  - 07시·18시 대는 정해진 알림(07:00·17:50)이 방금 등급을 알려 줬으니 상태만 갱신하고 안 보냄.
 //  - 상태는 Firestore airWatch/state 한 문서 { day, sent, last: { 측정소: 등급 } }.
@@ -17,6 +17,7 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, doc, getDoc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { deliverLiveActivity, sendApns } from '@/lib/apns';
 import { AIR_RANK as RANK, isAirBetter, isAirSpike as isSpike } from '@/lib/airSpike';
+import { isVeryBadAir } from '@/lib/airGrade';
 import { adminRtdb } from '@/lib/firebaseAdmin';
 import { loadMergedLiveActivityState, shouldEndAirBetterActivity } from '@/lib/liveActivity';
 
@@ -54,11 +55,13 @@ export async function GET(req: NextRequest) {
   const ref = doc(db, 'airWatch', 'state');
   const snap = await getDoc(ref).catch(() => null);
   const state = (snap?.exists() ? snap.data() : {}) as {
-    day?: string; sent?: number; betterSent?: Record<string, boolean>; last?: Record<string, string>;
+    day?: string; sent?: number; betterSent?: Record<string, boolean>; last?: Record<string, string>; scale?: string;
   };
   const sentToday = state.day === day ? state.sent ?? 0 : 0;
   const betterSent = state.day === day ? state.betterSent ?? {} : {};
-  const last = state.last ?? {};
+  // 12/1 환경부 4단계 → WHO 8단계: 옛 기준 이름(예: 환경부 「나쁨」)과 새 이름(WHO 「매우 나쁨」)을 비교하면
+  //   공기는 그대로인데 「방금 나빠졌어」가 간다 → 기준 표시가 없는 옛 기록은 한 번 비교에서 빼고 새 기준으로 다시 적는다.
+  const last = state.scale === 'who' ? state.last ?? {} : {};
 
   const now: Record<string, { grade: string; pm10: number | null; pm25: number | null }> = {};
   await Promise.all(PLACES.map(async (p) => {
@@ -86,8 +89,8 @@ export async function GET(req: NextRequest) {
     const pm = now[worst.station].pm25;
     const others = spikes.filter((p) => p !== worst).map((p) => `${p.label}도 ${now[p.station].grade}`);
     payload = {
-      title: `${g === '매우 나쁨' ? '🚨' : '😷'} ${worst.label} 미세먼지 방금 나빠졌어`,
-      body: [`${last[worst.station]} → ${g}${pm != null ? ` (초미세 ${pm})` : ''}`, ...others, g === '매우 나쁨' ? '밖에 있으면 KF94 꼭!' : '마스크 챙겨!'].join(' · '),
+      title: `${isVeryBadAir(g) ? '🚨' : '😷'} ${worst.label} 미세먼지 방금 나빠졌어`,
+      body: [`${last[worst.station]} → ${g}${pm != null ? ` (초미세 ${pm})` : ''}`, ...others, isVeryBadAir(g) ? '밖에 있으면 KF94 꼭!' : '마스크 챙겨!'].join(' · '),
       url: '/',
     };
   }
@@ -170,7 +173,7 @@ export async function GET(req: NextRequest) {
             body: `${place.label} 미세먼지가 ${last[place.station]}→${values.grade}으로 내려왔어`,
           }
         : {
-            title: `${values.grade === '매우 나쁨' ? '🚨' : '😷'} ${place.label} 미세먼지 방금 나빠졌어`,
+            title: `${isVeryBadAir(values.grade) ? '🚨' : '😷'} ${place.label} 미세먼지 방금 나빠졌어`,
             body: `${last[place.station]} → ${values.grade}`,
           };
       const shouldEnd = kind === 'better' && shouldEndAirBetterActivity(updated, eventNow);
@@ -187,7 +190,7 @@ export async function GET(req: NextRequest) {
 
   await setDoc(ref, {
     day, sent: sentToday + (willSend ? 1 : 0), betterSent,
-    last: nextLast, checkedAt: Date.now(),
+    last: nextLast, scale: 'who', checkedAt: Date.now(),
   }).catch(() => null);
 
   return NextResponse.json({

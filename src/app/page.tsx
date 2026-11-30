@@ -73,10 +73,12 @@ import { calendarHref } from '@/lib/calendarLink';
 import { subscribeDiaryMonthMeta, diaryPageId, type DiaryMeta } from '@/lib/diary';
 import { subscribeHoneyBooks, backfillHoneyVisibility, type HoneyBook } from '@/lib/honeybrary';
 import { enterDemo, isDemo, leaveDemo } from '@/lib/demo';
+import { airFamily, isBadAir } from '@/lib/airGrade';
 
 // 등급별 테마 (배경 그라데이션·텍스트·막대 색을 한 색으로 통일)
+// 12/1부터 WHO 8단계 — 색은 네 묶음 그대로(lib/airGrade.ts airFamily)
 const getAirTheme = (grade?: string) => {
-  switch (grade) {
+  switch (airFamily(grade)) {
     case '좋음': return { text: 'text-[#10B981]', bar: 'bg-[#10B981]', gradient: 'from-[#EAF8F5]' };
     case '보통': return { text: 'text-[#0ea5b7]', bar: 'bg-[#22b8cf]', gradient: 'from-[#E7F7FA]' };
     case '나쁨': return { text: 'text-[#F97316]', bar: 'bg-[#F97316]', gradient: 'from-[#FFF7ED]' };
@@ -571,7 +573,7 @@ export default function KkomMorningHome() {
 
   const getPochacco = () => {
     // 사이담 말티푸 8종. 우선순위: 미세먼지 > 더위/추위 > 강수 > 기본
-    if (air?.grade === '나쁨' || air?.grade === '매우 나쁨') {
+    if (isBadAir(air?.grade)) {
       return '/pochacco/sai_cloudy.png'; // 나쁜 공기 = 우중충 (전용 마스크 포즈는 없음)
     }
     const t = weather?.current?.temp ?? 0;

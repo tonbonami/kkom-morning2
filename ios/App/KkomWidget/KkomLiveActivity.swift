@@ -15,7 +15,7 @@ extension Color {
     static let cDoodlePaper = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#EFE9DD") : UIColor(hexW: "#FFFDF8") })
 
     static func airColor(grade: String?) -> Color {
-        switch grade {
+        switch kkomAirFamily(grade) {
         case "좋음": return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#34D399") : UIColor(hexW: "#10B981") })
         case "보통": return Color(UIColor { _ in UIColor(hexW: "#0EA5E9") })
         case "나쁨": return Color(UIColor { _ in UIColor(hexW: "#FB923C") })
@@ -93,8 +93,9 @@ private struct KkomPresentation {
 
         // C. 피부방패 (배너 주인의 캐릭터)
         let grade = state.airGrade?.nonEmptyTrimmed
-        let isBadAir = (grade == "나쁨" || grade == "매우 나쁨")
-        let isGoodAir = (grade == "좋음")
+        // 12/1부터 WHO 8단계 — 마스크 장면은 「나쁨」부터(나쁨·상당히 나쁨·매우 나쁨·최악), 맑은 장면은 최고·좋음.
+        let isBadAir = ["나쁨", "매우 나쁨"].contains(kkomAirFamily(grade) ?? "")
+        let isGoodAir = (kkomAirFamily(grade) == "좋음")
 
         if resolvedOwner == "꼼이" {
             if isBadAir {
@@ -752,5 +753,17 @@ struct KkomLiveActivity: Widget {
                 .font(.system(size: 12, weight: .heavy))
                 .foregroundColor(online ? Color.airColor(grade: "좋음") : Color.cRose)
         }
+    }
+}
+
+/// 미세먼지 WHO 8단계 이름 → 색·그림용 네 묶음(웹 lib/airGrade.ts airFamily 와 같다).
+/// 최고·좋음 → 좋음, 양호·보통 → 보통, 나쁨·상당히 나쁨 → 나쁨, 매우 나쁨·최악 → 매우 나쁨. 12/1 우댕 「WHO 기준으로 보여줘」.
+func kkomAirFamily(_ grade: String?) -> String? {
+    switch grade?.trimmingCharacters(in: .whitespaces) {
+    case "최고", "좋음": return "좋음"
+    case "양호", "보통": return "보통"
+    case "나쁨", "상당히 나쁨": return "나쁨"
+    case "매우 나쁨", "매우나쁨", "최악": return "매우 나쁨"
+    default: return nil
     }
 }

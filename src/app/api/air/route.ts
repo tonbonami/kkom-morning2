@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kstDate, parseRegionGrade } from '@/lib/airHelpers';
+import { airLevel } from '@/lib/airGrade';
 
 const KEY = process.env.AIRKOREA_SERVICE_KEY;
 const DEFAULT_STATION = process.env.AIRKOREA_STATION || '금곡동';
@@ -13,21 +14,7 @@ function num(v?: string | null): number | null {
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
 }
-function gradePm10(v: number | null): number {
-  if (v == null) return 0;
-  if (v <= 30) return 1;
-  if (v <= 80) return 2;
-  if (v <= 150) return 3;
-  return 4;
-}
-function gradePm25(v: number | null): number {
-  if (v == null) return 0;
-  if (v <= 15) return 1;
-  if (v <= 35) return 2;
-  if (v <= 75) return 3;
-  return 4;
-}
-const GRADE_TEXT = ['정보 없음', '좋음', '보통', '나쁨', '매우 나쁨'];
+// 등급은 WHO 기준 8단계(lib/airGrade.ts — 우댕 12/1 「WHO 기준으로 보여줘」). 예전엔 환경부 4단계(초미세 35까지 보통)였다.
 
 export async function GET(req: NextRequest) {
   // 쿼리로 station/region 받으면 우선, 없으면 env 기본값(금곡동/경기북부)
@@ -76,7 +63,7 @@ export async function GET(req: NextRequest) {
     };
     const pm10 = latest('pm10Value');
     const pm25 = latest('pm25Value');
-    const worst = Math.max(gradePm10(pm10), gradePm25(pm25));
+    const level = airLevel(pm10, pm25);
 
     // 시간별(오래된→최신)
     const hourly = items
@@ -111,7 +98,8 @@ export async function GET(req: NextRequest) {
     } catch (_) {}
 
     return NextResponse.json({
-      grade: GRADE_TEXT[worst],
+      grade: level ?? '정보 없음',
+      standard: 'WHO', // 내일 예보(tomorrow.grade)는 에어코리아가 환경부 4단계 글자로만 준다
       pm10,
       pm25,
       location: STATION,

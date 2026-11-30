@@ -3,6 +3,7 @@
 // 웹푸시(PWA) + APNs(네이티브 앱·애플워치) 둘 다 태움 → 잠긴 폰/워치에도 뜸.
 // 'force' 쿼리(=수동 테스트)는 등급 무시하고 무조건 발송 — CRON_SECRET 으로 보호.
 
+import { AIR_LEVELS, airFamily } from '@/lib/airGrade';
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { db } from '@/lib/firebase';
@@ -24,11 +25,12 @@ const USERS = [
   { key: 'kkomi',  name: '꼼이', label: '서울 중구', station: '중구',   region: '서울',     partner: 'udaeng', partnerLabel: '호평동' },
 ] as const;
 
-const VALID_GRADES = ['좋음', '보통', '나쁨', '매우 나쁨'];
+// 12/1부터 WHO 8단계(lib/airGrade.ts). 한마디는 색과 같은 네 묶음(최고·좋음 / 양호·보통 / 나쁨·상당히 나쁨 / 매우 나쁨·최악)으로.
+const VALID_GRADES: readonly string[] = AIR_LEVELS;
 
 // 등급별 이모지 + 한마디
 function tone(grade: string): { emoji: string; advice: string } {
-  switch (grade) {
+  switch (airFamily(grade)) {
     case '매우 나쁨': return { emoji: '🚨', advice: '외출 줄이고 KF94 꼭!' };
     case '나쁨':      return { emoji: '😷', advice: '마스크 꼭 챙겨!' };
     case '보통':      return { emoji: '🌤', advice: '평소대로 외출 OK 👌' };

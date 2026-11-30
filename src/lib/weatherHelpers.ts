@@ -1,3 +1,4 @@
+import { airFamily } from './airGrade'; // 12/1부터 WHO 8단계 — 색은 네 묶음 그대로
 export function getSkyCondition(sky: string | null): {
   text: string;
   emoji: string;
@@ -23,7 +24,7 @@ export function getAirQualityEmoji(grade: string): string {
     '조회 실패': '⚠️',
   };
   
-  return mapping[grade] || '❓';
+  return mapping[airFamily(grade) ?? grade] || '❓';
 }
 
 export function getAirQualityColor(grade: string): string {
@@ -34,7 +35,7 @@ export function getAirQualityColor(grade: string): string {
     '매우 나쁨': 'border-l-red-500',
   };
 
-  return mapping[grade] || 'border-l-gray-400';
+  return mapping[airFamily(grade) ?? grade] || 'border-l-gray-400';
 }
 
 // 등급별 카드 배경/테두리 (한눈에 보이는 색)
@@ -46,7 +47,7 @@ export function getAirQualityBg(grade: string): string {
     '매우 나쁨': 'bg-red-50/80 border-red-200',
   };
 
-  return mapping[grade] || 'bg-slate-50/80 border-slate-200';
+  return mapping[airFamily(grade) ?? grade] || 'bg-slate-50/80 border-slate-200';
 }
 
 // 등급별 글자색 (큰 등급 텍스트용)
@@ -58,5 +59,5 @@ export function getAirQualityText(grade: string): string {
     '매우 나쁨': 'text-red-600',
   };
 
-  return mapping[grade] || 'text-slate-500';
+  return mapping[airFamily(grade) ?? grade] || 'text-slate-500';
 }

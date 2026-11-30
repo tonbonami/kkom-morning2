@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AirDetailV1, { type AirHourlyPoint, type AirPlace, type AirTomorrow } from '@/components/AirDetailV1';
+import { airFamily, isBadAir, isVeryBadAir } from '@/lib/airGrade';
 
 // 홈(page.tsx LOCATIONS)과 같은 짝 — 측정소·예보 권역.
 const LOCATIONS = {
@@ -20,10 +21,11 @@ type AirResponse = {
 
 // 등급 → 말티푸 그림(이미 쓰는 미세먼지 스티커·날씨 캐스터) + 한마디. 의학적 단정은 하지 않는다.
 function pickCaster(grade: string | undefined): { src: string; message: string } {
-  if (grade === '매우 나쁨') return { src: '/emo/sai/air-mask.webp', message: '오늘은 마스크 꼭! 밖은 짧게만 😷' };
-  if (grade === '나쁨') return { src: '/emo/sai/air-mask.webp', message: '마스크 챙겨 가자 😷' };
-  if (grade === '보통') return { src: '/pochacco/sai_partly.png', message: '무난한 공기예요. 민감한 날엔 마스크 하나' };
-  if (grade === '좋음') return { src: '/emo/sai/air-clear.webp', message: '숨 쉬기 좋은 날이야 🌿' };
+  // 12/1부터 WHO 8단계 — 마스크는 「나쁨」부터(lib/airGrade.ts)
+  if (isVeryBadAir(grade)) return { src: '/emo/sai/air-mask.webp', message: '오늘은 마스크 꼭! 밖은 짧게만 😷' };
+  if (isBadAir(grade)) return { src: '/emo/sai/air-mask.webp', message: '마스크 챙겨 가자 😷' };
+  if (airFamily(grade) === '보통') return { src: '/pochacco/sai_partly.png', message: '무난한 공기예요. 민감한 날엔 마스크 하나' };
+  if (airFamily(grade) === '좋음') return { src: '/emo/sai/air-clear.webp', message: '숨 쉬기 좋은 날이야 🌿' };
   return { src: '/pochacco/sai_cloudy.png', message: '측정값을 기다리는 중이에요' };
 }
 

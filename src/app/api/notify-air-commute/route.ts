@@ -8,6 +8,7 @@
 //   → 평일은 **꼼이에게만** 서울 중구 날씨 브리핑(lib/morningBrief.ts eveningBrief — 지금→밤 기온·비 올 때만 비 예보·공기).
 //   주말은 아래 옛 흐름 그대로(금곡동 공기만, 둘 다). ?dry=1 = 보내지 않고 평일 글만 돌려준다(공개 날씨·공기뿐).
 
+import { AIR_LEVELS, airFamily } from '@/lib/airGrade';
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { db } from '@/lib/firebase';
@@ -58,7 +59,8 @@ function pickLocation(): { station: string; region: string; label: string; isWee
 function makePayload(grade: string, locationLabel: string, isWeekend: boolean) {
   let emoji: string;
   let tip: string;
-  switch (grade) {
+  // 12/1부터 WHO 8단계 — 한마디는 색과 같은 네 묶음으로(lib/airGrade.ts airFamily).
+  switch (airFamily(grade)) {
     case '매우 나쁨':
       emoji = '🚨';
       tip = isWeekend ? '외출 줄이고 KF94 꼭!' : '퇴근길 외출 줄이고 KF94 꼭!';
@@ -132,7 +134,7 @@ export async function GET(req: NextRequest) {
   const grade = air?.grade as string | undefined;
 
   // B안: 좋음/보통도 매일 발송.
-  const validGrades = ['좋음', '보통', '나쁨', '매우 나쁨'];
+  const validGrades: readonly string[] = AIR_LEVELS;
   const shouldSend = force || (!!grade && validGrades.includes(grade));
   if (!shouldSend) {
     return NextResponse.json({ sent: 0, reason: 'no valid grade', station: label, grade });

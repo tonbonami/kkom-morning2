@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { airFamily } from '@/lib/airGrade';
 
 type Grade = '좋음' | '보통' | '나쁨' | '매우 나쁨' | string | null | undefined;
 
@@ -11,7 +12,8 @@ interface Props {
 
 // 등급별 비주얼 컨피그
 function configFor(grade: Grade) {
-  switch (grade) {
+  // 12/1부터 WHO 8단계 — 그림은 네 묶음 그대로(lib/airGrade.ts airFamily)
+  switch (airFamily(grade)) {
     case '좋음':
       return {
         sky: ['#A8E2EA', '#E4F6F4'],  // 청록 → 옅은 민트
@@ -130,7 +132,7 @@ export default function AirSkyVisual({ grade, height = 180 }: Props) {
             r="18"
             fill={c.sunColor}
             opacity={c.sunOpacity * 0.9}
-            animate={grade === '좋음' ? { r: [18, 20, 18], opacity: [0.9, 1, 0.9] } : {}}
+            animate={airFamily(grade) === '좋음' ? { r: [18, 20, 18], opacity: [0.9, 1, 0.9] } : {}}
             transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
           />
         </g>

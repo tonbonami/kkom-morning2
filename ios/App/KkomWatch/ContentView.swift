@@ -196,7 +196,7 @@ struct PresenceView: View {
 
     // MARK: - 미세먼지 색상 헬퍼
     private func airColor(for grade: String) -> Color {
-        switch grade {
+        switch watchAirFamily(grade) {
         case "좋음": return Color(hexW: "#34D399")
         case "보통": return Color(hexW: "#60A5FA")
         case "나쁨": return Color(hexW: "#FB923C")
@@ -581,7 +581,7 @@ struct AirView: View {
 
     // MARK: - 등급별 속성 매핑 로직
     private func gradeAttributes(for grade: String) -> (color: Color, icon: String, copy: String) {
-        switch grade {
+        switch watchAirFamily(grade) {
         case "좋음":
             return (Color(hexW: "#34D399"), "face.smiling", "숨쉬기 좋아요")
         case "보통":
@@ -618,5 +618,16 @@ struct RolePicker: View {
                 .background(cRose.opacity(0.3)).clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// 미세먼지 WHO 8단계 이름 → 색·문구용 네 묶음(웹 lib/airGrade.ts airFamily 와 같다). 12/1 우댕 「WHO 기준으로 보여줘」.
+func watchAirFamily(_ grade: String) -> String {
+    switch grade.trimmingCharacters(in: .whitespaces) {
+    case "최고", "좋음": return "좋음"
+    case "양호", "보통": return "보통"
+    case "나쁨", "상당히 나쁨": return "나쁨"
+    case "매우 나쁨", "매우나쁨", "최악": return "매우 나쁨"
+    default: return grade
     }
 }

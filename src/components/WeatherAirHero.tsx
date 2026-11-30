@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
+import { airFamily } from '@/lib/airGrade';
 
 export interface WeatherAirProps {
   dday: number;
@@ -18,7 +19,7 @@ export interface WeatherAirProps {
     startTimeKor: string | null;
   } | null;
   air: {
-    grade: '좋음' | '보통' | '나쁨' | '매우 나쁨' | '정보 없음';
+    grade: string; // WHO 8단계 이름 또는 '정보 없음'
     pm10: number | null;
     pm25: number | null;
     location: string;
@@ -48,8 +49,9 @@ export default function WeatherAirHero({
   };
 
   // 2. 미세먼지 등급별 색상 토큰 (Light / Dark)
+  // 12/1부터 WHO 8단계 — 색은 네 묶음 그대로(lib/airGrade.ts airFamily)
   const getAirColor = (grade?: string) => {
-    switch (grade) {
+    switch (airFamily(grade)) {
       case '좋음':
         return { text: 'text-[#10B981] dark:text-[#34D399]', bg: 'bg-[#10B981]/15 dark:bg-[#34D399]/15', solid: 'bg-[#10B981] dark:bg-[#34D399]', emoji: '😄' };
       case '보통':
