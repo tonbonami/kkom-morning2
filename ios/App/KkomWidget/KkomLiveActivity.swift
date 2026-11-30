@@ -55,6 +55,9 @@ private struct KkomPresentation {
     let giftIds: [String]
     let newestGiftId: String?
     let airAsset: (name: String, caption: String, tint: Color)?
+    /// 아침 7:10·저녁 5:50 날씨 칸(우댕 11/30 시안) — 굵은 줄·작은 줄·동네 줄. wxUntil 지나면 nil.
+    let weatherLine: (main: String?, sub: String?, loc: String?)?
+    let weatherAsset: (name: String, caption: String, tint: Color)?
     let primaryScene: KkomScene
 
     init(state: KkomActivityAttributes.ContentState, now: Date = Date()) {
@@ -112,7 +115,28 @@ private struct KkomPresentation {
             }
         }
 
-        // 우선순위: 낙서 > 선물 > 공기 캐릭터
+        // D. 날씨 칸 — 서버(notify-morning·notify-air-commute)가 wx* 를 채워 보낸다. 비 > 미세먼지 나쁨 > 맑음.
+        //   꿀됑은 맑은 날·비 오는 날 그림이 아직 없어(새로 그리면 우댕 OK 뒤) 맑음은 꼼이 그림, 비는 둘이 우산 그림을 같이 쓴다.
+        if let until = state.wxUntil, nowMs < until,
+           state.wxMain?.nonEmptyTrimmed != nil || state.wxSub?.nonEmptyTrimmed != nil {
+            self.weatherLine = (state.wxMain?.nonEmptyTrimmed, state.wxSub?.nonEmptyTrimmed, state.wxLoc?.nonEmptyTrimmed)
+            let caption = state.wxCaption?.nonEmptyTrimmed
+            switch state.wxScene {
+            case "rain":
+                self.weatherAsset = ("wx_umbrella", caption ?? "우산 챙겨", Color.airColor(grade: "보통"))
+            case "mask":
+                self.weatherAsset = (resolvedOwner == "꼼이" ? "air_kkom_mask" : "air_kkul_bad", caption ?? "마스크 꼭 챙겨", Color.airColor(grade: grade ?? "나쁨"))
+            case "clear":
+                self.weatherAsset = ("air_kkom_clear", caption ?? "숨 쉬기 좋은 날", Color.airColor(grade: grade ?? "좋음"))
+            default:
+                self.weatherAsset = nil
+            }
+        } else {
+            self.weatherLine = nil
+            self.weatherAsset = nil
+        }
+
+        // 우선순위: 낙서 > 선물 > 날씨 칸 > 공기 캐릭터
         if let doodle = self.freshDoodle {
             self.primaryScene = .doodle(decoded: doodle.decoded, from: doodle.from, at: doodle.at)
         } else if !self.giftIds.isEmpty {
@@ -123,6 +147,8 @@ private struct KkomPresentation {
                 from: sender,
                 msg: state.giftMsg?.nonEmptyTrimmed
             )
+        } else if let wx = self.weatherAsset {
+            self.primaryScene = .air(assetName: wx.name, caption: wx.caption, tint: wx.tint)
         } else if let air = self.airAsset {
             self.primaryScene = .air(assetName: air.name, caption: air.caption, tint: air.tint)
         } else {
@@ -384,8 +410,10 @@ struct LockLiveView: View {
                         }
                     }
 
+                    weatherLineView(presentation)
+
                     HStack(spacing: 6) {
-                        if let location = airLocation {
+                        if let location = presentation.weatherLine?.loc ?? airLocation {
                             Text(location)
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundColor(.cInkSoft)
@@ -403,6 +431,8 @@ struct LockLiveView: View {
                         }
                     }
                 } else {
+                    weatherLineView(presentation)
+
                     HStack(spacing: 6) {
                         Text("미세먼지 정보 없음")
                             .font(.system(size: 12.5, weight: .semibold))
@@ -440,6 +470,17 @@ struct LockLiveView: View {
         .padding(.vertical, 14)
         .frame(maxHeight: 156)
         .background(Color.cCream)
+    }
+
+    /// 날씨 칸의 한 줄 — 「**낮 17°** 오후 3시 · 비 소식 없음」(우댕 11/30 시안). 없으면 아무것도 안 그린다.
+    @ViewBuilder
+    private func weatherLineView(_ p: KkomPresentation) -> some View {
+        if let wx = p.weatherLine {
+            (Text(wx.main.map { $0 + (wx.sub != nil ? " " : "") } ?? "").font(.system(size: 11.5, weight: .bold)).foregroundColor(.cInk)
+             + Text(wx.sub ?? "").font(.system(size: 11.5, weight: .semibold)).foregroundColor(.cInkSoft))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
     }
 
     private var partnerFooterRow: some View {

@@ -24,5 +24,13 @@ struct KkomActivityAttributes: ActivityAttributes {
         var giftFrom: String?
         var giftMsg: String?
         var airBetterUntil: Double?
+        // 아침 7:10·저녁 5:50 날씨 칸(우댕 11/30 시안 「이대로 하자») — 서버 lib/morningBrief.ts weatherCard 가 채운다.
+        //   기본값 nil 이라 옛 서버·옛 푸시와도 그대로 맞는다(없으면 안 그림). wxUntil(ms) 지나면 안 그림.
+        var wxMain: String? = nil      // 굵게: 「낮 17°」 / 「오후 3시부터 비 70%」
+        var wxSub: String? = nil       // 「오후 3시 · 비 소식 없음」
+        var wxLoc: String? = nil       // 「호평동」 / 「호평동 · 낮 8°」(airLoc 자리를 대신)
+        var wxScene: String? = nil     // clear | rain | mask
+        var wxCaption: String? = nil   // 그림 아래 한 줄
+        var wxUntil: Double? = nil
     }
 }

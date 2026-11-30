@@ -96,6 +96,67 @@ export function weatherBrief(label: string, w: WeatherLite, air: AirLite, now: n
   return { title, body: lines.join('\n') };
 }
 
+/** 잠금화면 칸(Live Activity)에 넣을 값 — 우댕 11/30 시안 「이대로 하자」(아침 7:10 날씨를 글 알림 대신 칸으로).
+ *  base(=앱이 올리는 칸 기본값과 같은 키)는 그날 그 동네 값으로 덮고, wx* 는 새 줄·오른쪽 그림.
+ *  - 맑고 공기 좋음: 「낮 17°」 + 「오후 3시 · 비 소식 없음」, 그림 clear 「숨 쉬기 좋은 날」
+ *  - 비·눈:        「오후 3시부터 비 70%」, 아래 줄 「호평동 · 낮 8°」, 그림 rain 「우산 챙겨」
+ *  - 나쁨 이상:    그림 mask 「마스크 꼭 챙겨」(비가 오면 비가 먼저 — 우산은 나갈 때 챙겨야 하니까)
+ *  저녁(서울 중구)은 낮 최고 대신 밤 기온. 칸은 wxUntil 지나면 날씨 줄·그림을 안 그린다(앱을 열면 서버에서도 지움). */
+export type WeatherCard = {
+  base: { temp: number | null; skyEmoji: string; rainEmoji: string | null; airGrade: string | null; pm10: number | null; pm25: number | null; airLoc: string };
+  wx: { wxMain: string; wxSub: string; wxLoc: string; wxScene: 'clear' | 'rain' | 'mask' | null; wxCaption: string | null; wxUntil: number };
+};
+export function weatherCard(label: string, w: WeatherLite, air: AirLite, now: number, mode: 'morning' | 'evening'): WeatherCard {
+  const todayYmd = new Date(now + 9 * 3600e3).toISOString().slice(0, 10);
+  const nowHour = new Date(now + 9 * 3600e3).toISOString().slice(0, 13);
+  const todaySlots = (w.hourly ?? []).filter((s) => s.time && s.time.slice(0, 10) === todayYmd && s.time.slice(0, 13) >= nowHour);
+  const nowSlot = todaySlots[0];
+  const temps = todaySlots.map((s) => s.temp).filter((t): t is number => typeof t === 'number');
+  const cur = nowSlot?.temp ?? (temps.length ? temps[0] : null);
+  const high = typeof w.today?.high === 'number' ? w.today.high : (temps.length ? Math.max(...temps) : null);
+  const peak = todaySlots.find((s) => typeof s.temp === 'number' && high != null && Math.round(s.temp) === Math.round(high));
+  const low = temps.length ? Math.min(...temps) : null;
+  const rain = rainToday(todaySlots, todayYmd);
+  const r = (n: number) => Math.round(n);
+  const grade = AIR_OK.includes(air.grade) ? air.grade : null;
+  const badAir = grade === '나쁨' || grade === '매우 나쁨';
+
+  let wxMain = '';
+  let wxSub = '';
+  let wxLoc = label;
+  if (rain) {
+    wxMain = `${hourLabel(rain.from)}부터 ${rain.kind} ${rain.prob}%`;
+    const t = mode === 'morning' ? (high != null ? `낮 ${r(high)}°` : '') : (low != null ? `밤 ${r(low)}°` : '');
+    if (t) wxLoc = `${label} · ${t}`;
+  } else if (mode === 'morning') {
+    if (high != null && (cur == null || r(high) > r(cur))) {
+      wxMain = `낮 ${r(high)}°`;
+      wxSub = [peak ? hourLabel(Number(peak.time.slice(11, 13))) : '', '비 소식 없음'].filter(Boolean).join(' · ');
+    } else wxMain = '비 소식 없음';
+  } else {
+    wxMain = low != null && (cur == null || r(low) < r(cur)) ? `밤 ${r(low)}°` : '';
+    wxSub = '비 소식 없음';
+  }
+
+  let wxScene: WeatherCard['wx']['wxScene'] = null;
+  let wxCaption: string | null = null;
+  if (rain) { wxScene = 'rain'; wxCaption = rain.kind === '눈' ? '눈 와 — 우산 챙겨' : '우산 챙겨'; }
+  else if (badAir) { wxScene = 'mask'; wxCaption = grade === '매우 나쁨' ? 'KF94 꼭 챙겨' : '마스크 꼭 챙겨'; }
+  else if (grade === '좋음') { wxScene = 'clear'; wxCaption = '숨 쉬기 좋은 날'; }
+  else if (grade === '보통') { wxScene = 'clear'; wxCaption = '무난한 하루'; }
+
+  return {
+    base: {
+      temp: cur != null ? r(cur) : null,
+      skyEmoji: skyEmoji(nowSlot, rain),
+      rainEmoji: rain ? (rain.kind === '눈' ? '🌨️' : '☔') : null,
+      airGrade: grade, pm10: air.pm10 ?? null, pm25: air.pm25 ?? null, airLoc: label,
+    },
+    // 아침 칸은 저녁 6시 전(10시간), 저녁 칸은 밤 11시 전(5시간)까지만 날씨 줄을 그린다 — 지난 예보가 밤까지 남지 않게.
+    wx: { wxMain, wxSub, wxLoc, wxScene, wxCaption, wxUntil: now + (mode === 'morning' ? 10 : 5) * 3600e3 },
+  };
+}
+
 /** 받아 온 값이 쓸 만한가 — 7:10 정각엔 기상청·에어코리아가 빈 값을 줄 때가 있어 보내기 전에 본다(11/30 첫 알림 사고). */
 export function briefDataReady(w: WeatherLite, air: AirLite, now: number): { weather: boolean; air: boolean } {
   const todayYmd = new Date(now + 9 * 3600e3).toISOString().slice(0, 10);

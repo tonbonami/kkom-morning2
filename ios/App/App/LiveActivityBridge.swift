@@ -314,6 +314,16 @@ final class LiveActivityManager {
                 s.airGrade = "나쁨"; s.pm10 = 96; s.pm25 = 48
             case "better":
                 s.airGrade = "좋음"; s.pm10 = 24; s.pm25 = 12; s.airBetterUntil = now + 30 * 60 * 1000
+            // 아침 7:10 날씨 칸(우댕 11/30 시안) — 서버 weatherCard 가 보내는 모양 그대로
+            case "wx-clear":
+                s.airLoc = "호평동"; s.airGrade = "좋음"; s.pm10 = 20; s.pm25 = 11; s.temp = 3; s.skyEmoji = "☀️"
+                s.wxMain = "낮 17°"; s.wxSub = "오후 3시 · 비 소식 없음"; s.wxLoc = "호평동"; s.wxScene = "clear"; s.wxCaption = "숨 쉬기 좋은 날"; s.wxUntil = now + 3600 * 1000
+            case "wx-rain":
+                s.airLoc = "호평동"; s.airGrade = "보통"; s.pm10 = 40; s.pm25 = 18; s.temp = 4; s.skyEmoji = "🌂"; s.rainEmoji = "☔"
+                s.wxMain = "오후 3시부터 비 70%"; s.wxSub = nil; s.wxLoc = "호평동 · 낮 8°"; s.wxScene = "rain"; s.wxCaption = "우산 챙겨"; s.wxUntil = now + 3600 * 1000
+            case "wx-mask":
+                s.airLoc = "호평동"; s.airGrade = "나쁨"; s.pm10 = 95; s.pm25 = 40; s.temp = 6; s.skyEmoji = "☁️"
+                s.wxMain = "낮 12°"; s.wxSub = "오후 2시 · 비 소식 없음"; s.wxLoc = "호평동"; s.wxScene = "mask"; s.wxCaption = "마스크 꼭 챙겨"; s.wxUntil = now + 3600 * 1000
             default: break
             }
             do {

@@ -15,8 +15,9 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { sendApns } from '@/lib/apns';
 import { promotePendingLetters } from '@/lib/promoteLetters';
-import { eveningBrief } from '@/lib/morningBrief';
+import { eveningBrief, weatherCard } from '@/lib/morningBrief';
 import { fetchBriefData } from '@/lib/briefFetch';
+import { deliverWeatherCard } from '@/lib/briefLive';
 
 export const maxDuration = 60;
 
@@ -24,7 +25,7 @@ const WORK = { nx: 60, ny: 127, station: '중구', region: '서울' };   // 서�
 
 async function eveningWorkBrief(origin: string, at = Date.now(), tries = 4) {
   const { w, air } = await fetchBriefData(origin, WORK, at, tries);
-  return eveningBrief(w, air, at);
+  return { msg: eveningBrief(w, air, at), card: weatherCard('서울 중구', w, air, at, 'evening') };
 }
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
@@ -89,7 +90,8 @@ export async function GET(req: NextRequest) {
   const url0 = new URL(req.url);
   if (url0.searchParams.get('dry') === '1') {
     const atMs = Date.parse(url0.searchParams.get('at') ?? '');   // 시험: 그 시각에 보낸다고 치고
-    return NextResponse.json({ dry: true, to: 'kkomi', ...(await eveningWorkBrief(url0.origin, Number.isFinite(atMs) ? atMs : Date.now(), 1)) });
+    const { msg, card } = await eveningWorkBrief(url0.origin, Number.isFinite(atMs) ? atMs : Date.now(), 1);
+    return NextResponse.json({ dry: true, to: 'kkomi', ...msg, card });
   }
   if (!authorized(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
@@ -102,10 +104,11 @@ export async function GET(req: NextRequest) {
 
   const { station, region, label, isWeekend } = pickLocation();
 
-  // 평일 — 꼼이에게만, 서울 중구 날씨 브리핑(앱·워치 APNs). 웹푸시 구독은 꼼이 것만.
+  // 평일 — 꼼이에게만, 서울 중구 날씨 브리핑. 우댕 11/30 「이대로 하자」: 잠금화면 칸으로(못 띄우면 글 알림). 웹푸시 구독은 꼼이 것만.
   if (!isWeekend) {
-    const msg = await eveningWorkBrief(url.origin);
-    const kkomi = await sendApns('kkomi', msg.title, msg.body).catch(() => false);
+    const { msg, card } = await eveningWorkBrief(url.origin);
+    const lock = await deliverWeatherCard('kkomi', card, msg).catch(() => 'failed');
+    const kkomi = lock === 'card' ? null : await sendApns('kkomi', msg.title, msg.body).catch(() => false);
     const snap = await getDocs(collection(db, 'pushSubscriptions'));
     let web = 0;
     await Promise.all(snap.docs.map(async (d) => {
@@ -117,7 +120,7 @@ export async function GET(req: NextRequest) {
         if (status === 404 || status === 410) await deleteDoc(d.ref).catch(() => {});
       }
     }));
-    return NextResponse.json({ weekday: true, to: 'kkomi', ...msg, apns: { kkomi }, web });
+    return NextResponse.json({ weekday: true, to: 'kkomi', ...msg, lock: { kkomi: lock }, apns: { kkomi }, web });
   }
 
   // /api/air 에 station/region 넘겨서 호출

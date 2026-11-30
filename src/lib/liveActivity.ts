@@ -28,8 +28,12 @@ export function applyLiveActivitySeen(
   delete kept.doodleFrom;
   delete kept.doodleAt;
   delete kept.airBetterUntil;
+  for (const k of WX_KEYS) delete kept[k];   // 아침·저녁 날씨 칸도 앱을 열면 끝
   return { token: null, extra: Object.keys(kept).length ? kept : null };
 }
+
+/** 아침 7:10·저녁 5:50 날씨 칸(우댕 11/30 시안)이 extra 에 남기는 키 — notify-morning·notify-air-commute 가 쓴다. */
+export const WX_KEYS = ['wxMain', 'wxSub', 'wxLoc', 'wxScene', 'wxCaption', 'wxUntil'] as const;
 
 /** 공기 회복만 보여 주는 칸은 종료해도 되는지 판단한다. */
 export function shouldEndAirBetterActivity(
@@ -55,6 +59,9 @@ export function mergeLiveActivityState(
     delete merged.doodle;
     delete merged.doodleFrom;
     delete merged.doodleAt;
+  }
+  if (typeof merged.wxUntil !== 'number' || merged.wxUntil <= now) {
+    for (const k of WX_KEYS) delete merged[k];
   }
   return merged;
 }

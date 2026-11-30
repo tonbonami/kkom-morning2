@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { morningBrief, eveningBrief, rainToday, hourLabel, briefDataReady, type Slot } from './morningBrief';
+import { morningBrief, eveningBrief, rainToday, hourLabel, briefDataReady, weatherCard, type Slot } from './morningBrief';
+import { applyLiveActivitySeen, mergeLiveActivityState } from './liveActivity';
 
 const at = (h: number, o: Partial<Slot> = {}): Slot => ({
   time: `2026-12-01T${String(h).padStart(2, '0')}:00:00+09:00`, temp: 2 + h / 3, sky: '1', pty: '0', precipProb: 0, ...o,
@@ -66,5 +67,38 @@ describe('평일 저녁(꼼이, 서울 중구)', () => {
     const m = eveningBrief({ hourly }, { grade: '보통', pm10: 40, pm25: 18 }, EVE);
     expect(m.title).toBe('🌂 서울 중구 지금 6° · 밤 4°');
     expect(m.body).toBe('미세먼지 보통🌤  미세 40 · 초미세 18\n☂️ 오후 7시부터 비 80% — 우산 챙겨');
+  });
+});
+
+describe('잠금화면 날씨 칸(우댕 11/30 시안 「이대로 하자」)', () => {
+  const sunny = Array.from({ length: 17 }, (_, i) => at(7 + i, { temp: [3, 4, 5, 8, 10, 12, 14, 16, 17, 15, 13, 12, 12, 11, 11, 10, 10][i] }));
+  it('맑고 좋음 — 낮 17° · 오후 3시 · 비 소식 없음, 숨 쉬기 좋은 날', () => {
+    const c = weatherCard('호평동', { today: { high: 17 }, hourly: sunny }, { grade: '좋음', pm10: 20, pm25: 11 }, NOW, 'morning');
+    expect(c.base).toEqual({ temp: 3, skyEmoji: '☀️', rainEmoji: null, airGrade: '좋음', pm10: 20, pm25: 11, airLoc: '호평동' });
+    expect(c.wx).toMatchObject({ wxMain: '낮 17°', wxSub: '오후 3시 · 비 소식 없음', wxLoc: '호평동', wxScene: 'clear', wxCaption: '숨 쉬기 좋은 날' });
+    expect(c.wx.wxUntil).toBe(NOW + 10 * 3600e3);
+  });
+  it('오후 비 — 비가 먼저, 아래 줄에 낮 기온, 나쁨이어도 우산', () => {
+    const hourly = Array.from({ length: 17 }, (_, i) => { const h = 7 + i; return at(h, h >= 15 ? { pty: '1', precipProb: 70, temp: 7 } : { temp: h < 12 ? 4 : 8 }); });
+    const c = weatherCard('호평동', { today: { high: 8 }, hourly }, { grade: '나쁨', pm10: 95, pm25: 40 }, NOW, 'morning');
+    expect(c.base.rainEmoji).toBe('☔');
+    expect(c.wx).toMatchObject({ wxMain: '오후 3시부터 비 70%', wxSub: '', wxLoc: '호평동 · 낮 8°', wxScene: 'rain', wxCaption: '우산 챙겨' });
+  });
+  it('미세먼지 나쁨 — 마스크, 공기 정보 없으면 그림 없음', () => {
+    expect(weatherCard('호평동', { hourly: sunny }, { grade: '매우 나쁨' }, NOW, 'morning').wx).toMatchObject({ wxScene: 'mask', wxCaption: 'KF94 꼭 챙겨' });
+    const none = weatherCard('호평동', { hourly: sunny }, { grade: '정보 없음' }, NOW, 'morning');
+    expect(none.base.airGrade).toBeNull();
+    expect(none.wx.wxScene).toBeNull();
+  });
+  it('저녁(서울 중구) — 밤 기온', () => {
+    const c = weatherCard('서울 중구', { hourly: [at(18, { temp: 6 }), at(20, { temp: 4 }), at(23, { temp: 2 })] }, { grade: '보통', pm10: 40, pm25: 18 }, EVE, 'evening');
+    expect(c.wx).toMatchObject({ wxMain: '밤 2°', wxSub: '비 소식 없음', wxLoc: '서울 중구', wxScene: 'clear', wxCaption: '무난한 하루' });
+    expect(c.wx.wxUntil).toBe(EVE + 5 * 3600e3);
+  });
+  it('기한 지나거나 앱을 열면 날씨 줄을 지운다', () => {
+    const wx = { wxMain: '낮 17°', wxSub: '', wxLoc: '호평동', wxScene: 'clear', wxCaption: '숨', wxUntil: NOW + 1000 };
+    expect(mergeLiveActivityState({ partnerName: '우댕' }, wx, NOW)).toMatchObject({ wxMain: '낮 17°' });
+    expect(mergeLiveActivityState({ partnerName: '우댕' }, wx, NOW + 2000)).toEqual({ partnerName: '우댕' });
+    expect(applyLiveActivitySeen(null, { ...wx, giftIds: ['cocoa'] }).extra).toEqual({ giftIds: ['cocoa'] });
   });
 });
