@@ -2,7 +2,7 @@
 // ⚠️ 돈이 드는 길이라 두 사람만: Firebase Auth ID 토큰(uid udaeng|kkomi)을 확인한다(다른 /api 처럼 열어 두지 않는다).
 // ⚠️ 한 사람 하루 2번(한국 날짜) — poseQuota/{uid}. 그리기가 실패하면 쓴 횟수를 돌려준다.
 // 열쇠: Vercel 환경 변수 OPENAI_API_KEY(꼬미지와 같은 이름). 없으면 GET 이 available:false → 보내기 화면이 고르기를 숨긴다.
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminBucket, adminDb } from '@/lib/firebaseAdmin';
@@ -90,57 +90,7 @@ function failText(e: unknown): string {
   return '그림을 못 그렸어';
 }
 
-// ── 시험 그리기(우댕 11/30 「너가 우리 사진으로 실험도 해봐」) — Claude 가 두 분 위젯 사진으로 그려 보는 길.
-//    위젯·모아 보기·알림·하루 횟수는 안 건드리고 결과는 poseTests/ 에만. 무작위 암호(지문만 여기 — 공개 저장소)로만 열리고 최대 8장.
-//    ⚠️ 시험이 끝나면 지운다.
-const POSE_TEST_HASH = 'acbc7c14b3c80da415ea945de695352a3d6edd2faa4ef368d61a5d7bce209909';
-const POSE_TEST_MAX = 8;
-
-async function poseTest(req: NextRequest, body: { path?: unknown }): Promise<NextResponse> {
-  const db = adminDb();
-  const bucket = adminBucket();
-  if (!openaiKey() || !db || !bucket) return NextResponse.json({ error: 'no key' }, { status: 503 });
-  const path = typeof body.path === 'string' ? body.path : '';
-  const m = /^widgetPhotos\/(우댕|꼼이)\/\d{12,14}\.jpg$/.exec(path);
-  if (!m) return NextResponse.json({ error: 'path' }, { status: 400 });
-  const from = partnerOf(m[1] as PosePerson); // 받는 사람 폴더 → 보낸 사람 캐릭터
-  const countRef = db.collection('poseQuota').doc('_test');
-  const n = await db.runTransaction(async (tx) => {
-    const used = Number((await tx.get(countRef)).data()?.used) || 0;
-    if (used >= POSE_TEST_MAX) return -1;
-    tx.set(countRef, { used: used + 1, updatedAt: FieldValue.serverTimestamp() });
-    return used + 1;
-  });
-  if (n < 0) return NextResponse.json({ error: 'test limit' }, { status: 429 });
-  const [photo] = await bucket.file(path).download();
-  const c = POSE_CHAR[from];
-  const refRes = await fetch(new URL(c.ref, req.nextUrl.origin));
-  const ref = { buf: Buffer.from(await refRes.arrayBuffer()), type: refRes.headers.get('content-type') || 'image/png', name: c.ref.split('/').pop() || 'character.png' };
-  const t0 = Date.now();
-  let drawn: Drawn;
-  try { drawn = await draw(photo, ref, from); }
-  catch (e) {
-    await db.runTransaction(async (tx) => { // 실패는 시험 장수에서 돌려준다
-      const used = Number((await tx.get(countRef)).data()?.used) || 0;
-      if (used > 0) tx.set(countRef, { used: used - 1, updatedAt: FieldValue.serverTimestamp() });
-    }).catch(() => undefined);
-    return NextResponse.json({ error: failText(e), detail: (e as Error)?.message, n }, { status: 502 });
-  }
-  const ms = Date.now() - t0;
-  const out = `poseTests/${Date.now()}_${from}.${drawn.ext}`;
-  const token = randomUUID();
-  await bucket.file(out).save(drawn.buf, { resumable: false, contentType: drawn.ext === 'jpg' ? 'image/jpeg' : 'image/png', metadata: { metadata: { firebaseStorageDownloadTokens: token } } });
-  const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(out)}?alt=media&token=${token}`;
-  return NextResponse.json({ ok: true, url, from, ms, usage: drawn.usage, bytes: drawn.buf.length, n });
-}
-
 export async function POST(req: NextRequest) {
-  const testKey = req.headers.get('x-pose-test');
-  if (testKey) {
-    const hash = createHash('sha256').update(testKey).digest('hex');
-    if (hash !== POSE_TEST_HASH) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
-    return poseTest(req, await req.json().catch(() => ({})));
-  }
   const me = await member(req);
   if (!me) return NextResponse.json({ error: '로그인을 다시 확인해 줘' }, { status: 401 });
   const db = adminDb();
