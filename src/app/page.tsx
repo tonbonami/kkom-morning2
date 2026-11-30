@@ -59,6 +59,8 @@ import { subscribeCalendar } from '@/lib/calendar';
 import { todayYmd } from '@/lib/calendarLayout';
 import { getPushState, enablePush, disablePush, type PushState } from '@/lib/push';
 import AirSkyVisual from '@/components/AirSkyVisual';
+import AirWeatherCard from '@/components/AirWeatherCard';
+import { metroTomorrowLine } from '@/lib/airTomorrow';
 import { subscribeHomeLayout, saveHomeLayout, type HomeLayout } from '@/lib/homeLayout';
 import { Bell, BellOff, MessageCircle } from 'lucide-react';
 import ChatPanel, { preview } from '@/components/ChatPanel';
@@ -1119,6 +1121,31 @@ export default function KkomMorningHome() {
     }),
   };
 
+  // 「오늘 밖 + 미세먼지」 한 장(우댕 11/30 C안 OK) — 두 카드가 다 켜져 있으면 앞에 있는 카드 자리에 한 장으로.
+  //   하나만 켜 둔 사람은 예전 카드 그대로(배치 설정을 안 깬다).
+  const airWeatherMerged = shownModules.some((m) => m.id === 'air') && shownModules.some((m) => m.id === 'weather');
+  const airWeatherFirst = airWeatherMerged ? shownModules.find((m) => m.id === 'air' || m.id === 'weather')?.id ?? null : null;
+  const airWeatherNode = (() => {
+    const w = (weather as any)?.current as { temp: number | null; sky: string | null; pty: string | null; humidity: number | null } | undefined;
+    const td = (weather as any)?.today as { high: number | null; low: number | null; precipProb: number | null } | undefined;
+    const tm = (weather as any)?.tomorrow as { high: number | null; low: number | null; precipProb: number | null } | undefined;
+    const at = typeof air?.dataTime === 'string' ? (air.dataTime as string).slice(11, 16) : undefined;
+    const grade = air?.grade && air.grade !== '정보 없음' && air.grade !== '조회 실패' ? air.grade as string : null;
+    return (
+      <AirWeatherCard
+        placeLabel={LOCATIONS[locKey].label}
+        stationLabel={air?.location || LOCATIONS[locKey].station}
+        measuredAt={at || undefined}
+        weather={w ? { temp: w.temp, sky: w.sky, pty: w.pty, humidity: w.humidity, high: td?.high ?? null, low: td?.low ?? null, precipProb: td?.precipProb ?? null,
+          tmHigh: tm?.high ?? null, tmLow: tm?.low ?? null, tmPrecip: tm?.precipProb ?? null } : null}
+        air={air ? { grade, pm10: air.pm10 ?? null, pm25: air.pm25 ?? null } : null}
+        tomorrowAirLine={metroTomorrowLine(air?.tomorrow?.summary)}
+        onOpenWeather={() => router.push('/weather')}
+        onOpenAir={() => router.push('/air')}
+      />
+    );
+  })();
+
   // 위치 토글은 미세먼지 카드 위(없으면 날씨 위)에 작게. 둘 다 꺼져 있으면 안 띄움.
   const locAnchorId = shownModules.some((m) => m.id === 'air') ? 'air'
     : shownModules.some((m) => m.id === 'weather') ? 'weather' : null;
@@ -1281,6 +1308,10 @@ export default function KkomMorningHome() {
             )}
             <div className="grid grid-cols-2 gap-4 auto-rows-min">
               {shownModules.flatMap((m) => {
+                if (airWeatherMerged && (m.id === 'air' || m.id === 'weather')) {
+                  if (m.id !== airWeatherFirst) return [];
+                  return [locToggleEl, <div key="air-weather" className="col-span-2">{airWeatherNode}</div>];
+                }
                 const cell = (
                   <div key={m.id} className={SIZE_CLASS[sizes[m.id] ?? DEFAULT_SIZE[m.id] ?? '1x1']}>
                     {moduleNodes[m.id]}
