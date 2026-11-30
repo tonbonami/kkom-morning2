@@ -15,8 +15,9 @@ import {
 export const runtime = 'nodejs';
 export const maxDuration = 150; // 그림 20초~1분 + 올리기
 
-/** 붙여 넣을 때 따라 들어온 앞뒤 빈칸·줄바꿈은 잘라 쓴다(줄바꿈이 남으면 Authorization 머리가 깨진다). */
-const openaiKey = () => (process.env.OPENAI_API_KEY || '').trim();
+/** 붙여 넣을 때 섞여 들어온 빈칸·줄바꿈·보이지 않는 글자는 빼고 쓴다(열쇠엔 원래 빈칸이 없다).
+ *  11/30 첫 시험이 「Incorrect API key」 — 메모에서 줄이 넘어간 채 복사하면 가운데 줄바꿈이 섞인다. */
+const openaiKey = () => (process.env.OPENAI_API_KEY || '').replace(/[\s​-‍⁠﻿]+/g, '');
 
 const MAX_PHOTO_BYTES = 3_000_000; // 클라가 긴 변 1080px JPEG 로 줄여 보낸다(보통 0.2~0.5MB)
 
