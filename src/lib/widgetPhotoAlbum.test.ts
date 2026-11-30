@@ -14,7 +14,7 @@ describe('우리 사진 모아 보기 — 기록 + 위젯 칸 합치기', () => 
       [{ path, url: 'https://x/a.jpg', caption: '', from: '꼼이', to: '우댕', atMs: 1764450000000 }],
       [{ kind: 'photo', path, url: 'https://x/a.jpg', caption: '퇴근길', from: '꼼이', atMs: 1764450000000, to: '우댕' }],
     );
-    expect(out).toEqual([{ key: path, url: 'https://x/a.jpg', caption: '퇴근길', from: '꼼이', atMs: 1764450000000 }]);
+    expect(out).toEqual([{ key: path, url: 'https://x/a.jpg', caption: '퇴근길', from: '꼼이', atMs: 1764450000000, withChar: true }]);
   });
 
   it('기록에 없는 위젯 칸 한 장도 들어간다(기록 실패 대비)', () => {
@@ -41,6 +41,22 @@ describe('우리 사진 모아 보기 — 기록 + 위젯 칸 합치기', () => 
   it('시연 기록 — 파일 없이 주소만 있어도 들어간다', () => {
     const out = mergeAlbum([{ url: '/demo/demo-sea.jpg', caption: '바다', from: '꼼이', to: '우댕', atMs: 1764300000000 }], []);
     expect(out[0]).toMatchObject({ key: 'log-1764300000000_꼼이', url: '/demo/demo-sea.jpg', caption: '바다' });
+  });
+
+  it('브이 — 적힌 값을 따르고, 옮긴 옛 기록처럼 모르면 위젯 칸 값, 그것도 없으면 켬', () => {
+    const a = P('꼼이', 1764400000000);
+    const b = P('우댕', 1764410000000);
+    const c = P('꼼이', 1764420000000);
+    const out = mergeAlbum(
+      [
+        { path: a, url: 'ua', from: '우댕', atMs: 1764400000000, withChar: false },
+        { path: b, url: 'ub', from: '꼼이', atMs: 1764410000000 },               // 옮긴 옛 기록(값 없음)
+        { path: c, url: 'uc', from: '우댕', atMs: 1764420000000 },
+      ],
+      [{ kind: 'photo', path: b, url: 'ub', from: '꼼이', atMs: 1764410000000, withChar: false }],
+    );
+    const by = Object.fromEntries(out.map((p) => [p.key, p.withChar]));
+    expect(by).toEqual({ [a]: false, [b]: false, [c]: true });
   });
 
   it('주소·보낸 사람·시각을 모르면 뺀다', () => {

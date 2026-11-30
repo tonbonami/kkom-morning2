@@ -10,6 +10,8 @@ export type AlbumPhoto = {
   caption: string;
   from: '우댕' | '꼼이';
   atMs: number;
+  /** 보낸 사람 브이 캐릭터를 얹나(위젯과 같게 — 「꿀됑도 같이 보내기」). 없으면 켬. */
+  withChar?: boolean;
 };
 
 export interface WidgetPhotoAlbumProps {
@@ -347,18 +349,29 @@ export default function WidgetPhotoAlbum({
                           {/* Bottom readability gradient */}
                           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-black/65 via-black/20 to-transparent" />
 
-                          {/* Top-left sender avatar */}
-                          <div className="pointer-events-none absolute top-1.5 left-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[var(--sd-card-solid)] p-0.5 shadow-[0_1px_3px_rgba(0,0,0,0.18)]">
+                          {/* 보낸 사람 브이 — 위젯·보내기 미리보기(WidgetSendSheet)와 같은 자리·크기(우댕 11/30 「사진에 꼼이랑 꿀됑이 안 나오네」) */}
+                          {photo.withChar !== false ? (
                             <img
                               src={CHAR_IMAGE[photo.from]}
                               alt=""
                               aria-hidden="true"
-                              className="h-full w-full object-contain"
+                              loading="lazy"
+                              className="pointer-events-none select-none absolute right-1 bottom-0 translate-y-[4%] h-[40%] aspect-square object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.16)]"
                             />
-                          </div>
+                          ) : (
+                            /* Top-left sender avatar — 브이 없이 보낸 사진만 */
+                            <div className="pointer-events-none absolute top-1.5 left-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[var(--sd-card-solid)] p-0.5 shadow-[0_1px_3px_rgba(0,0,0,0.18)]">
+                              <img
+                                src={CHAR_IMAGE[photo.from]}
+                                alt=""
+                                aria-hidden="true"
+                                className="h-full w-full object-contain"
+                              />
+                            </div>
+                          )}
 
                           {/* Bottom caption or date */}
-                          <div className="pointer-events-none absolute inset-x-2 bottom-1.5">
+                          <div className={`pointer-events-none absolute left-2 bottom-1.5 ${photo.withChar !== false ? 'right-[42%]' : 'right-2'}`}>
                             <p className="truncate text-[11px] font-medium leading-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
                               {displayLabel}
                             </p>

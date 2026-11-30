@@ -17,7 +17,10 @@ type Person = '우댕' | '꼼이';
 //   이 화면 안에서만 바탕 #FCFAF7(설정 화면과 같음)·옅은 면 --sd-surface-2 로 맞춘다(보내기 시트는 밖에 둬서 그대로).
 const ALBUM_TOKENS = { '--sd-bg': '#FCFAF7', '--sd-faint': 'var(--sd-surface-2)' } as CSSProperties;
 
-const SEOUL_DAY = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' });
+// 보낸 사람 브이(위젯·보내기 화면과 같은 그림)
+const CHAR_V: Record<Person, string> = { 우댕: '/emo/vpose/kkul-v.webp', 꼼이: '/emo/vpose/kkom-v.webp' };
+
+const SEOUL_DAY =new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' });
 
 export default function PhotosPage() {
   const router = useRouter();
@@ -82,6 +85,7 @@ export default function PhotosPage() {
         open={!!viewer && shown.length > 0}
         photos={shown.map((p) => p.url)}
         captions={shown.map((p) => [`${p.from} · ${SEOUL_DAY.format(new Date(p.atMs))}`, p.caption].filter(Boolean).join(' — '))}
+        overlays={shown.map((p) => (p.withChar === false ? null : CHAR_V[p.from]))}
         startIndex={viewer?.index ?? 0}
         onClose={() => setViewer(null)}
       />

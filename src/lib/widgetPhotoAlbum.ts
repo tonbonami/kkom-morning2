@@ -23,7 +23,7 @@ const partnerOf = (p: AlbumPerson): AlbumPerson => (p === '우댕' ? '꼼이' : 
 export const albumLogId = (atMs: number, from: AlbumPerson) => `${atMs}_${from}`;
 
 /** 기록·위젯 칸 문서에서 읽는 모양(필드가 빠졌거나 틀린 값이어도 걸러 낸다). */
-export type AlbumSource = { path?: unknown; url?: unknown; caption?: unknown; from?: unknown; to?: unknown; atMs?: unknown; kind?: unknown };
+export type AlbumSource = { path?: unknown; url?: unknown; caption?: unknown; from?: unknown; to?: unknown; atMs?: unknown; kind?: unknown; withChar?: unknown };
 
 /**
  * 기록 + 위젯 칸을 합쳐 최신순으로. 같은 파일(path)은 한 장만 — 주소·메모는 먼저 있는 것, 비어 있으면 뒤의 것으로 채운다.
@@ -31,6 +31,7 @@ export type AlbumSource = { path?: unknown; url?: unknown; caption?: unknown; fr
  */
 export function mergeAlbum(logs: AlbumSource[], current: AlbumSource[]): AlbumPhoto[] {
   const byKey = new Map<string, AlbumPhoto>();
+  const charKnown = new Set<string>();   // withChar 를 실제로 적어 둔 곳에서 읽었나(옮긴 옛 기록엔 없다)
   const take = (s: AlbumSource) => {
     if (s.kind !== undefined && s.kind !== 'photo') return;
     const url = typeof s.url === 'string' && s.url ? s.url : null;
@@ -41,9 +42,16 @@ export function mergeAlbum(logs: AlbumSource[], current: AlbumSource[]): AlbumPh
     if (!from || atMs === null) return;
     const key = path ?? `log-${albumLogId(atMs, from)}`;
     const caption = typeof s.caption === 'string' ? s.caption : '';
+    // 보낸 사람 브이(위젯이 얹는 캐릭터) — 보내기 화면 기본값이 켬이라 모르면 켬.
+    const withChar = typeof s.withChar === 'boolean' ? s.withChar : undefined;
     const had = byKey.get(key);
-    if (had) { if (!had.caption && caption) had.caption = caption; return; }
-    byKey.set(key, { key, url, caption, from, atMs });
+    if (had) {
+      if (!had.caption && caption) had.caption = caption;
+      if (!charKnown.has(key) && withChar !== undefined) { had.withChar = withChar; charKnown.add(key); }
+      return;
+    }
+    if (withChar !== undefined) charKnown.add(key);
+    byKey.set(key, { key, url, caption, from, atMs, withChar: withChar ?? true });
   };
   logs.forEach(take);
   current.forEach(take);

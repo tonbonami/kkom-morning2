@@ -3,7 +3,7 @@
 // 위시리스트/또갈래 사진 갤러리 — 여러 장 사진 풀스크린 보기 + 좌우 스와이프.
 // 단순 단일 컴포넌트, 외부 lib 없음 (Framer Motion swipe만).
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import ZoomableImage from '@/components/ZoomableImage';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
@@ -15,15 +15,49 @@ interface Props {
   title?: string;
   /** 사진마다 한 줄(메모·날짜 등) — 「우리 사진」 모아 보기. photos 와 같은 순서. */
   captions?: string[];
+  /** 사진 오른쪽 아래에 얹을 그림(「우리 사진」 보낸 사람 브이 — 위젯과 같게). photos 와 같은 순서, 없으면 null.
+   *  사진에 그려 넣지 않고 화면에서만 얹는다. 1배일 때만 보이고 확대하면 숨긴다(확대는 사진만 움직인다). */
+  overlays?: (string | null)[];
   onClose: () => void;
 }
 
-export default function PhotoGalleryModal({ open, photos, startIndex = 0, title, captions, onClose }: Props) {
+export default function PhotoGalleryModal({ open, photos, startIndex = 0, title, captions, overlays, onClose }: Props) {
   const [index, setIndex] = useState(startIndex);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [zoomed, setZoomed] = useState(false);
+  const [photoBox, setPhotoBox] = useState<{ l: number; t: number; w: number; h: number } | null>(null);
+  const overlay = open ? overlays?.[Math.max(0, Math.min(index, photos.length - 1))] ?? null : null;
+  const currentSrc = open ? photos[Math.max(0, Math.min(index, photos.length - 1))] : undefined;
 
   useEffect(() => {
     if (open) setIndex(Math.max(0, Math.min(startIndex, photos.length - 1)));
   }, [open, startIndex, photos.length]);
+
+  // 브이를 사진 오른쪽 아래에 맞추려고, 화면에 그려진 사진 칸(object-contain 이라 여백 뺀 크기)을 잰다.
+  useEffect(() => {
+    setZoomed(false);
+    setPhotoBox(null);
+    const stage = stageRef.current;
+    if (!overlay || !stage) return;
+    let img: HTMLImageElement | null = null;
+    const measure = () => {
+      img = stage.querySelector('img[draggable="false"]');
+      if (!img || !img.complete || !img.naturalWidth) return;
+      const s = stage.getBoundingClientRect();
+      const r = img.getBoundingClientRect();
+      setPhotoBox({ l: r.left - s.left, t: r.top - s.top, w: r.width, h: r.height });
+    };
+    const timer = window.setTimeout(measure, 230); // 넘김 움직임(0.2초) 끝난 뒤
+    const onLoad = () => window.setTimeout(measure, 30);
+    const found = stage.querySelector('img[draggable="false"]');
+    found?.addEventListener('load', onLoad);
+    window.addEventListener('resize', measure);
+    return () => {
+      window.clearTimeout(timer);
+      found?.removeEventListener('load', onLoad);
+      window.removeEventListener('resize', measure);
+    };
+  }, [overlay, currentSrc]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +107,7 @@ export default function PhotoGalleryModal({ open, photos, startIndex = 0, title,
         </div>
 
         {/* 사진 */}
-        <div className="flex-1 flex items-center justify-center px-4 relative" onClick={(e) => e.stopPropagation()}>
+        <div ref={stageRef} className="flex-1 flex items-center justify-center px-4 relative" onClick={(e) => e.stopPropagation()}>
           {/* 넘기기·확대는 ZoomableImage 한 곳에서(1배일 때 옆으로 밀면 넘김, 두 손가락·두 번 톡이면 확대 — 앱 웹뷰는 화면 확대가 꺼져 있다) */}
           <motion.div
             key={current}
@@ -85,9 +119,21 @@ export default function PhotoGalleryModal({ open, photos, startIndex = 0, title,
             <ZoomableImage
               src={current}
               onBackgroundTap={onClose}
+              onZoomChange={setZoomed}
               onSwipe={total > 1 ? (dir) => handleSwipe(dir) : undefined}
             />
           </motion.div>
+
+          {/* 보낸 사람 브이 — 위젯처럼 사진 오른쪽 아래(짧은 변의 36%). 확대 중엔 숨김. */}
+          {overlay && photoBox && !zoomed && (() => {
+            const size = Math.min(photoBox.w, photoBox.h) * 0.36;
+            return (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={overlay} alt="" aria-hidden="true"
+                className="pointer-events-none select-none absolute object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.2)]"
+                style={{ width: size, height: size, left: photoBox.l + photoBox.w - size - photoBox.w * 0.015, top: photoBox.t + photoBox.h - size * 0.96 }} />
+            );
+          })()}
 
           {/* 좌우 화살표 (사진 2장 이상일 때) */}
           {total > 1 && safeIdx > 0 && (
