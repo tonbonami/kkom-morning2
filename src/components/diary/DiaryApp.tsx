@@ -23,7 +23,6 @@ import { DiaryStashSheet } from './DiaryStashSheet';
 import { ARCHIVE_STEP, DiaryArchiveScreen, type ArchiveWho } from './DiaryArchiveScreen';
 import { DiaryTrashPage, type RestoreResult } from './DiaryTrash';
 import { DECOR_ASSETS } from './DiaryDecor';
-import { KKUL_STICKERS, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, SAI_STICKERS, URI_STICKERS, KKWAGI_STICKERS } from '@/lib/stickerPacks';
 import { DAKU_PACKS, dakuSrc } from '@/lib/dakuStickers';
 import { diaryInkAvailable, diaryInkFormat, editDiaryInk, inkFormatOf, PAPER_HEX, placeStrokes, type DiaryInkResult, type InkSidecar } from '@/lib/diaryInk';
 import { subscribeCalendar, type CalendarEvent } from '@/lib/calendar';
@@ -59,35 +58,28 @@ const dayLabelShort = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.sli
 const shiftMonth = (ym: string, n: number) => { const t = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; };
 const newId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-const STICKER = (pack: string, list: { word: string; image: string }[]): DiaryAssetVM[] =>
-  list.map((s, i) => ({ id: `${pack}-${i}`, packId: pack, kind: 'sticker', src: s.image, label: s.word }));
+// 꼼톡 이모티콘 팩(꼼이·직장인 꼼이·꿀됑·안경 꿀됑·우리·꽉이)은 서랍에서 뺐다 — 우댕 2026-12-03 「꼬미어리에서 이모티콘은 빼고, 스티커 위주로만.
+//   꼼이나 꿀댕이, 또는 꽉이로 만든 스티커들 있잖아. 그건 최고인데, 그냥 이모티콘은 어차피 여기서 안 써」.
+//   실제 사용(12/3, 28장·스티커 82개): 사진 친구 14 · 꼼이·꿀됑 9 가 1·2등. 이미 장에 붙인 이모티콘은 src 로 저장돼 그대로 보인다.
+//   최근·즐겨찾기도 ALL_ASSETS 에서 찾으니 이모티콘은 저절로 빠진다. (답장 스티커는 lib/diaryReplyStickers 따로 — 그대로.)
 const ASSETS: Record<string, DiaryAssetVM[]> = {
-  // 다꾸 전용 팩(lib/dakuStickers.ts) — 탭 맨 앞
   ...Object.fromEntries(DAKU_PACKS.map((p) => [p.id, p.items.map((s): DiaryAssetVM => ({ id: `${p.id}-${s.id}`, packId: p.id, kind: 'sticker', src: dakuSrc(p.id, s.id), label: s.label, ratio: s.ratio, w: s.w }))])),
-  kkom: STICKER('kkom', SAI_STICKERS),
-  kkomoff: STICKER('kkomoff', KKOM_OFFICE_STICKERS),
-  kkul: STICKER('kkul', KKUL_STICKERS),
-  kkulg: STICKER('kkulg', KKUL_GLASSES_STICKERS),
-  uri: STICKER('uri', URI_STICKERS),
-  kkwagi: STICKER('kkwagi', KKWAGI_STICKERS),
   tape: DECOR_ASSETS.filter((d) => d.kind === 'tape').map((d) => ({ id: d.id, packId: 'tape', kind: 'tape', decorId: d.id, label: d.label })),
   stamp: DECOR_ASSETS.filter((d) => d.kind === 'stamp').map((d) => ({ id: d.id, packId: 'stamp', kind: 'stamp', decorId: d.id, label: d.label })),
 };
 const ALL_ASSETS = Object.values(ASSETS).flat();
 /** 서랍 탭 — 「최근·즐겨찾기」는 늘 맨 앞(고정), 팩은 사람마다 끄고 옮긴다(lib/diaryAssetPrefs.ts). 새 팩은 PACKS 에 더하면 저절로 보인다. */
 const FIXED_TABS = [{ id: 'recent', label: '최근' }, { id: 'favorite', label: '즐겨찾기' }];
+// 캐릭터 다꾸 팩(제일 많이 쓴 사진 친구·꼼이·꿀됑)을 앞으로, 꾸미기 재료 팩은 뒤로. 사람마다 옮긴 순서(diaryAssetPrefs.order)가 있으면 그게 먼저.
+const PACK_FRONT = ['photo-buddy', 'couple', 'kkoka-day'];
 const PACKS: DiaryPackVM[] = [
-  ...DAKU_PACKS.map((p) => ({ id: p.id, label: p.label, thumbSrc: dakuSrc(p.id, p.items.find((s) => s.id.startsWith('tape'))?.id ?? p.items[0].id) })),
-  { id: 'kkom', label: '꼼이', thumbSrc: SAI_STICKERS[0]?.image },
-  { id: 'kkomoff', label: '직장인 꼼이', thumbSrc: KKOM_OFFICE_STICKERS[0]?.image },
-  { id: 'kkul', label: '꿀됑', thumbSrc: KKUL_STICKERS[0]?.image },
-  { id: 'kkulg', label: '안경 꿀됑', thumbSrc: KKUL_GLASSES_STICKERS[0]?.image },
-  { id: 'uri', label: '우리', thumbSrc: URI_STICKERS[2]?.image },
-  { id: 'kkwagi', label: '꽉이', thumbSrc: KKWAGI_STICKERS[1]?.image },
+  ...[...DAKU_PACKS].sort((a, b) => (PACK_FRONT.includes(b.id) ? 1 : 0) - (PACK_FRONT.includes(a.id) ? 1 : 0) || PACK_FRONT.indexOf(a.id) - PACK_FRONT.indexOf(b.id))
+    .map((p) => ({ id: p.id, label: p.label, thumbSrc: dakuSrc(p.id, p.items.find((s) => s.id.startsWith('tape'))?.id ?? p.items[0].id) })),
   { id: 'tape', label: '테이프', thumbDecorId: ASSETS.tape[0]?.decorId },
   { id: 'stamp', label: '도장', thumbDecorId: ASSETS.stamp[0]?.decorId },
 ];
-const SPECIAL_STICKERS = [...ASSETS.uri.slice(0, 6), ...ASSETS.kkul.slice(0, 4), ...ASSETS.kkom.slice(0, 2)];
+// 기념일 전용 스티커(생일·처음 만난 날 칸) — 이모티콘 대신 둘 장면·사진 친구 꼼이. 이미 고른 기념일 스티커는 src 그대로 보인다.
+const SPECIAL_STICKERS = [...ASSETS.couple, ...ASSETS['photo-buddy'].filter((a) => a.id.startsWith('photo-buddy-kkomi'))];
 const ratioOfDecor = (id?: string) => DECOR_ASSETS.find((d) => d.id === id)?.ratio ?? 1;
 /** 사진 여러 장을 넣을 때 놓는 자리(가운데·기울기) — 글 칸 위쪽은 비워 두고 종이 아래쪽 반에 흩어 놓는다. */
 const PHOTO_SLOTS = [
@@ -564,7 +556,7 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
   // 처음엔 다꾸 전용 팩(종이·테이프), 그걸 껐으면 내 캐릭터 팩(우댕 꿀됑·꼼이 꼼이), 그것도 껐으면 보이는 첫 팩, 다 껐으면 최근.
   const tab = tabPick && (tabPick === 'recent' || tabPick === 'favorite' || visiblePacks.some((p) => p.id === tabPick))
     ? tabPick
-    : visiblePacks.find((p) => p.id === DAKU_PACKS[0]?.id)?.id ?? visiblePacks.find((p) => p.id === (me === '우댕' ? 'kkul' : 'kkom'))?.id ?? visiblePacks[0]?.id ?? 'recent';
+    : visiblePacks[0]?.id ?? 'recent'; // 기본 탭 = 맨 앞 팩(사진 친구, 사람이 옮겼으면 그 순서)
   const assets = useMemo(() => {
     const byId = (ids: string[]) => ids.map((id) => ALL_ASSETS.find((x) => x.id === id)).filter((x): x is DiaryAssetVM => !!x && packShown(x));
     const base = tab === 'recent' ? byId(recentIds) : tab === 'favorite' ? byId(favIds) : ASSETS[tab] ?? [];
