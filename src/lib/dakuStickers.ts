@@ -155,4 +155,28 @@ export const DAKU_PACKS: DakuPack[] = [
       { id: 'kkappi-peek', label: '까삐 빼꼼', ratio: 0.804, w: 0.28 },
     ],
   },
+  // ── 우리 사진 친구(12/3, 우댕 「꼬미어리는 스티커 위주로 … 그 조사 결과 바탕으로 gpt한테 스티커 더 만들라고」 → 「스티커는 배포해줘」) ──
+  //   실제 사용 1·2등(사진 친구 14 · 둘 장면 9)을 GPT 회의(art/daku/pack6/gpt-answer.md)에 넘겨 고른 16개: 꿀됑 첫 사진 친구 4 · 꼼이 4 · 꽉이 4 · 함께 4.
+  //   Codex 처음부터 투명(테두리도 Codex 가 그림 — cut.py border:false), 덩어리별 자르기. 꼼모닝 캐릭터라 shared:false.
+  {
+    id: 'photo-buddy2', label: '우리 사진 친구', shared: false,
+    items: [
+      { id: 'kkul-push', label: '꿀됑 사진 밀기', ratio: 1.148, w: 0.3 },
+      { id: 'kkul-clip', label: '꿀됑 집게 고정', ratio: 1.202, w: 0.3 },
+      { id: 'kkul-hang', label: '꿀됑 매달리기', ratio: 1.213, w: 0.3 },
+      { id: 'kkul-magnifier', label: '꿀됑 돋보기', ratio: 1.058, w: 0.3 },
+      { id: 'kkomi-tape', label: '꼼이 테이프 꾹꾹', ratio: 1.008, w: 0.3 },
+      { id: 'kkomi-petals', label: '꼼이 꽃잎 뿌리기', ratio: 0.922, w: 0.3 },
+      { id: 'kkomi-ribbon', label: '꼼이 리본 묶기', ratio: 1.034, w: 0.3 },
+      { id: 'kkomi-nap', label: '꼼이 사진 위 낮잠', ratio: 0.822, w: 0.3 },
+      { id: 'kkwagi-clip', label: '꽉이 클립 끼우기', ratio: 0.902, w: 0.3 },
+      { id: 'kkwagi-duster', label: '꽉이 먼지 털기', ratio: 0.875, w: 0.3 },
+      { id: 'kkwagi-steps', label: '꽉이 발자국', ratio: 0.896, w: 0.3 },
+      { id: 'kkwagi-sit', label: '꽉이 사진 위 앉기', ratio: 0.98, w: 0.3 },
+      { id: 'lift-photo', label: '둘이 사진 들기', ratio: 0.914, w: 0.38 },
+      { id: 'flower-necklace', label: '꽃목걸이', ratio: 0.877, w: 0.4 },
+      { id: 'cheek-trio', label: '셋이 볼 맞대기', ratio: 0.971, w: 0.38 },
+      { id: 'deco-trio', label: '셋이 사진 꾸미기', ratio: 0.742, w: 0.4 },
+    ],
+  },
 ];

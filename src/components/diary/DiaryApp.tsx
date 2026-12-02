@@ -71,7 +71,7 @@ const ALL_ASSETS = Object.values(ASSETS).flat();
 /** 서랍 탭 — 「최근·즐겨찾기」는 늘 맨 앞(고정), 팩은 사람마다 끄고 옮긴다(lib/diaryAssetPrefs.ts). 새 팩은 PACKS 에 더하면 저절로 보인다. */
 const FIXED_TABS = [{ id: 'recent', label: '최근' }, { id: 'favorite', label: '즐겨찾기' }];
 // 캐릭터 다꾸 팩(제일 많이 쓴 사진 친구·꼼이·꿀됑)을 앞으로, 꾸미기 재료 팩은 뒤로. 사람마다 옮긴 순서(diaryAssetPrefs.order)가 있으면 그게 먼저.
-const PACK_FRONT = ['photo-buddy', 'couple', 'kkoka-day'];
+const PACK_FRONT = ['photo-buddy2', 'photo-buddy', 'couple', 'kkoka-day'];
 const PACKS: DiaryPackVM[] = [
   ...[...DAKU_PACKS].sort((a, b) => (PACK_FRONT.includes(b.id) ? 1 : 0) - (PACK_FRONT.includes(a.id) ? 1 : 0) || PACK_FRONT.indexOf(a.id) - PACK_FRONT.indexOf(b.id))
     .map((p) => ({ id: p.id, label: p.label, thumbSrc: dakuSrc(p.id, p.items.find((s) => s.id.startsWith('tape'))?.id ?? p.items[0].id) })),
