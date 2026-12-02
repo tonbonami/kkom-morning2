@@ -42,41 +42,57 @@ const PERSON_KEY: Record<string, string> = { '우댕': 'udaeng', '꼼이': 'kkom
  */
 // face = 탭 전용 얼굴 아이콘(글자 없이 얼굴만 잘라 둠, public/emo/tabs — 우댕 「탭 너무 작아서 뭐가 뭔지 모르겠다」
 //   → GPT 회의(2026-11-29): 탭 크기 그대로, 통째 스티커 28px 대신 얼굴 36px + 움짤 ▶·미니 ✦ 배지). thumb 는 관리 화면·예전 자리용.
+// short = 탭 아이콘 밑 이름(B안 2026-12-03 — Aside 「탭에 이름이 없고 꼼이 탭 아이콘 4개가 다 흰 털 얼굴」). name = 관리 화면·읽어 주기용 전체 이름.
+// 「기분」 탭은 서랍에서 뺐다(미니 1~12와 같은 그림 · 꿀됑 얼굴 12장 중 10장이 45일 0번) — 기분 얼굴은 「오늘의 기분」에만.
 export const CHAT_PACKS = [
-  { id: 'gif',      name: '움짤',      thumb: '/emo/sai-anim/love-still.png', face: '/emo/tabs/gif.webp', badge: 'play' as const },
-  { id: 'maltipoo', name: '말티푸',    thumb: '/emo/sai/kkk.webp', face: '/emo/tabs/maltipoo.webp' },
-  { id: 'office',   name: '직장인 꼼이', thumb: '/emo/kkom/office/k04-salryeojwo.webp', face: '/emo/tabs/office.webp' }, // 찍찍이 출근길 꼼이 16종(2026-11-26 전면 교체)
-  { id: 'basic',    name: '기분',      thumb: '/emo/kkuldaeng/mood/happy.png', face: '/emo/tabs/basic-u.webp' }, // 기분 얼굴 12 — 우댕=꿀됑·꼼이=꼼이(2026-11-28 포차코에서 교체, 썸네일은 defaultPacks 가 사람별로)
-  { id: 'mini',     name: '미니',      thumb: '/emo/saidami/love.webp', face: '/emo/tabs/mini.webp', badge: 'sparkle' as const },
-  { id: 'kkul',     name: '꿀됑',      thumb: '/emo/kkuldaeng/01-ggomsyun.webp', face: '/emo/tabs/kkul.webp' },   // 우댕 지시: 탭 맨 끝
-  { id: 'kkulgif',  name: '꿀됑 움짤', thumb: '/emo/sai-anim/kkul-euak-still.png', face: '/emo/tabs/kkulgif.webp', badge: 'play' as const },  // 우댕 지시: 움짤은 탭 따로
-  { id: 'kkulg',    name: '안경 꿀됑', thumb: '/emo/kkuldaeng/glasses/g01-algesseo.webp', face: '/emo/tabs/kkulg.webp' }, // 안경 쓴 지적인 꿀됑 12종(2026-11-25)
-  { id: 'uri',      name: '우리',      thumb: '/emo/uri/03-love.webp', face: '/emo/tabs/uri.webp' },               // 꿀됑+꼼이 커플 16종 — 맨 끝(2026-10-27)
-  { id: 'winter',   name: '겨울',      thumb: '/emo/winter/w02-santa.webp', face: '/emo/tabs/winter.webp' },   // 크리스마스·겨울·연말 20종(2026-11-29)
-  { id: 'pochacco', name: '포차코',    thumb: '/pochacco_couple/love.png', face: '/emo/tabs/couple.webp' },   // 우댕·꼼이·커플 포차코를 한 탭에(소제목 셋) — 우댕 「없애지는 말고 한 탭에 다 모아서」 2026-11-29
+  { id: 'gif',      name: '꼼이 움짤',      short: '꼼이 움짤', thumb: '/emo/sai-anim/love-still.png', face: '/emo/tabs/gif.webp', badge: 'play' as const },
+  { id: 'maltipoo', name: '꼼이',           short: '꼼이',     thumb: '/emo/sai/kkk.webp', face: '/emo/tabs/maltipoo.webp' },
+  { id: 'office',   name: '직장인 꼼이',    short: '직장인',   thumb: '/emo/kkom/office/k04-salryeojwo.webp', face: '/emo/tabs/office.webp' }, // 찍찍이 출근길 꼼이 16종(2026-11-26 전면 교체)
+  { id: 'mini',     name: '글 속 미니',     short: '글속미니', thumb: '/emo/saidami/love.webp', face: '/emo/tabs/mini.webp', badge: 'sparkle' as const },
+  { id: 'kkul',     name: '꿀됑',           short: '꿀됑',     thumb: '/emo/kkuldaeng/01-ggomsyun.webp', face: '/emo/tabs/kkul.webp' },
+  { id: 'kkulgif',  name: '꿀됑·우리 움짤', short: '꿀됑 움짤', thumb: '/emo/sai-anim/kkul-euak-still.png', face: '/emo/tabs/kkulgif.webp', badge: 'play' as const },  // 16장 중 8장이 커플이라 이름에 「우리」
+  { id: 'kkulg',    name: '안경 꿀됑',      short: '안경꿀됑', thumb: '/emo/kkuldaeng/glasses/g01-algesseo.webp', face: '/emo/tabs/kkulg.webp' }, // 안경 쓴 지적인 꿀됑 12종(2026-11-25)
+  { id: 'uri',      name: '우리',           short: '우리',     thumb: '/emo/uri/03-love.webp', face: '/emo/tabs/uri.webp' },               // 꿀됑+꼼이 커플(혼자 탭에 섞였던 커플 그림도 여기로 — lib/emoDrawer MOVE_TO_URI)
+  { id: 'winter',   name: '겨울',           short: '겨울',     thumb: '/emo/winter/w02-santa.webp', face: '/emo/tabs/winter.webp' },   // 계절 탭 — 12/1~1/15 만 앞(넷째)
+  { id: 'pochacco', name: '포차코',         short: '포차코',   thumb: '/pochacco_couple/love.png', face: '/emo/tabs/couple.webp' },   // 우댕·꼼이·커플 포차코를 한 탭에(소제목 셋) — 우댕 「없애지는 말고 한 탭에 다 모아서」 2026-11-29
 ] as const;
 export type ChatPackId = (typeof CHAT_PACKS)[number]['id'];
 /** 포차코(산리오) 그림 팩 — 시연 모드(공모전 영상)에선 서랍·관리 화면에서 뺀다. */
 export const POCHACCO_PACKS: string[] = ['pochacco', 'dang', 'kkom', 'couple'];   // 'pochacco' = 한 탭(11/29~), 셋은 그 안 그림의 mode
-/** 내 캐릭터 팩 — 우댕은 꿀됑·꿀됑 움짤·안경 꿀됑, 꼼이는 꼼이 움짤·말티푸·직장인 꼼이·미니. 탭 앞자리 + 추천 가산점. */
+/** 내 캐릭터 팩 — 우댕은 꿀됑·꿀됑 움짤·안경 꿀됑, 꼼이는 꼼이 움짤·꼼이·직장인 꼼이·미니. 추천 가산점·상황 탭 순서에 쓴다. */
 //   ⚠️ 꼼이 정지 그림(말티푸 38장)이 빠져 있어 추천에서 꼼이 그림이 앞으로 안 왔다(GPT 회의 2026-11-30) → 둘째 자리에.
 export const OWN_PACKS: Record<string, ChatPackId[]> = { '우댕': ['kkul', 'kkulgif', 'kkulg'], '꼼이': ['gif', 'maltipoo', 'office', 'mini'] };
-/** 기본 탭 순서 — 내 캐릭터 팩 먼저, 나머지는 원래 순서. 사용자 순서(withOrder)는 이 위에 입힌다. */
-export type PackTab = { id: ChatPackId; name: string; thumb: string; face?: string; badge?: 'play' | 'sparkle' };
-export function defaultPacks(me: string): PackTab[] {
-  const own = OWN_PACKS[me] ?? [];
-  const rank = (id: ChatPackId) => (own.includes(id) ? own.indexOf(id) : 100 + CHAT_PACKS.findIndex((t) => t.id === id));
-  return [...CHAT_PACKS].sort((a, b) => rank(a.id) - rank(b.id))
-    .map((t): PackTab => (t.id === 'basic' && me !== '우댕' ? { ...t, thumb: '/emo/saidami/happy.webp', face: '/emo/tabs/basic-k.webp' } : t));
+/** 기본 탭 순서(B안) — **사람마다 최근 45일 많이 보낸 순**(2026-12-03 꼼톡 집계). 사용자가 끌어 옮긴 순서(withOrder)는 이 위에 입힌다.
+ *  우댕도 꼼이 그림을 많이 보내서(움짤) 「내 캐릭터 먼저」보다 실제 쓴 순이 맞다. */
+const TAB_ORDER: Record<string, ChatPackId[]> = {
+  '우댕': ['kkul', 'kkulgif', 'gif', 'maltipoo', 'pochacco', 'uri', 'office', 'kkulg', 'mini'],
+  '꼼이': ['gif', 'maltipoo', 'uri', 'pochacco', 'kkul', 'kkulgif', 'office', 'mini', 'kkulg'],
+};
+const TAB_ORDER_ALL: ChatPackId[] = ['kkul', 'gif', 'maltipoo', 'uri', 'pochacco', 'kkulgif', 'office', 'mini', 'kkulg'];
+/** 겨울(계절) 탭은 12/1~1/15 동안만 넷째 자리, 그 밖엔 맨 끝. */
+export function winterSeason(now = new Date()): boolean {
+  const m = now.getMonth() + 1, d = now.getDate();
+  return m === 12 || (m === 1 && d <= 15);
+}
+export type PackTab = { id: ChatPackId; name: string; short: string; thumb: string; face?: string; badge?: 'play' | 'sparkle' };
+export function defaultPacks(me: string, now = new Date()): PackTab[] {
+  const order: ChatPackId[] = [...(TAB_ORDER[me] ?? TAB_ORDER_ALL)];
+  if (winterSeason(now)) order.splice(3, 0, 'winter'); else order.push('winter');
+  const rank = (id: ChatPackId) => { const i = order.indexOf(id); return i >= 0 ? i : 100 + CHAT_PACKS.findIndex((t) => t.id === id); };
+  return [...CHAT_PACKS].sort((a, b) => rank(a.id) - rank(b.id));
 }
 
 function parse(raw: unknown): EmoPrefs {
-  const r = (raw ?? {}) as { hiddenSetIds?: unknown; suggestionsEnabled?: unknown; order?: unknown };
+  const r = (raw ?? {}) as { hiddenSetIds?: unknown; suggestionsEnabled?: unknown; tabOrder?: unknown };
   const strs = (v: unknown) => (Array.isArray(v)
     ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length <= 40))].slice(0, MAX)
     : []);
-  return { hiddenSetIds: strs(r.hiddenSetIds), suggestionsEnabled: r.suggestionsEnabled !== false, order: strs(r.order) };
+  // ⚠️ 탭 순서는 B안(2026-12-03)부터 `tabOrder` 칸 — 예전 `order`(옛 탭 구조 dang·kkom·couple·basic 이 섞인 값, 둘 다 저장돼 있었음)는
+  //   읽지 않아서 새 기본 순서(사람별 많이 쓴 순)에서 다시 시작한다. 옛 칸은 지우지 않고 그대로 둔다.
+  return { hiddenSetIds: strs(r.hiddenSetIds), suggestionsEnabled: r.suggestionsEnabled !== false, order: strs(r.tabOrder) };
 }
+/** Firestore·기기 사본에 적는 모양 — 메모리의 order 는 `tabOrder` 칸으로. */
+const serialize = (p: EmoPrefs) => ({ hiddenSetIds: p.hiddenSetIds, suggestionsEnabled: p.suggestionsEnabled, tabOrder: p.order });
 
 /** 첫 그림에서 숨긴 팩이 잠깐 떴다 사라지지 않게, 마지막 값을 기기에도 적어 둔다. */
 const ckey = (who: string) => `kkom-emo-prefs:${who}`;
@@ -84,7 +100,7 @@ function readCache(who: string): EmoPrefs | null {
   try { const raw = localStorage.getItem(ckey(who)); return raw ? parse(JSON.parse(raw)) : null; } catch { return null; }
 }
 function writeCache(who: string, p: EmoPrefs) {
-  try { localStorage.setItem(ckey(who), JSON.stringify(p)); } catch { /* 저장이 막힌 기기 — 없어도 된다 */ }
+  try { localStorage.setItem(ckey(who), JSON.stringify(serialize(p))); } catch { /* 저장이 막힌 기기 — 없어도 된다 */ }
 }
 
 /** 숨긴 팩을 뺀 목록. 서랍·추천·★ 가 전부 이 결과를 쓴다. */
@@ -134,7 +150,7 @@ export function useEmoPrefs(me: string): {
     setPrefs(next);            // 먼저 그린다 — 스위치가 늦게 따라오면 두 번 누르게 된다
     if (isPractice()) return true;
     try {
-      await setDoc(doc(db, 'userPrefs', key), { emoticonPrefs: next }, { merge: true });
+      await setDoc(doc(db, 'userPrefs', key), { emoticonPrefs: serialize(next) }, { merge: true });
       writeCache(key, next);
       return true;
     } catch {

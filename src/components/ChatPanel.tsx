@@ -32,7 +32,8 @@ import { normForMatch, toJamo, prepareAlias, matchTier, isConsonantsOnly, type P
 import { makeDoc, searchDocs, searchStrong, type EmoDoc } from '@/lib/emoSearch';
 import SituChipRow from '@/components/SituChipRow';
 import { EMO_META } from '@/lib/emoMeta';
-import { SITU_MAIN, SITU_MORE, SITU_CHIPS, sortBySitu, situItems, situAll } from '@/lib/emoSitu';
+import { SITU_MAIN, SITU_MORE, SITU_CHIPS, situItems, situAll } from '@/lib/emoSitu';
+import { isDrawerHidden, isMovedToUri, MOVE_TO_URI, sortByPop } from '@/lib/emoDrawer';
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
@@ -458,7 +459,7 @@ function computeSuggestions(
   let order = 0;
   const add = (items: (Suggestion | undefined)[], base: number) => {
     items.forEach((s, i) => {
-      if (!s) return;
+      if (!s || isDrawerHidden(s.image)) return;   // B안 — 서랍에서 숨긴 그림은 추천에도 안 띄운다
       const f = freq[emoId(s)]?.count ?? 0;
       const own = OWN_MODES[me]?.includes(s.mode) ? 3 : 0;
       const star = fav?.has(emoId(s)) ? 4 : 0;   // ★ 즐겨찾기 살짝 앞
@@ -536,15 +537,18 @@ let ALL_DRAWER_ITEMS: DrawerItem[] | null = null;
 function allDrawerItems() {
   if (ALL_DRAWER_ITEMS) return ALL_DRAWER_ITEMS;
   const out: DrawerItem[] = [];
-  const put = (mode: StickerMode, key: string, image: string, thumb: string, name = key, onlyFor?: string) =>
+  // B안(2026-12-03, lib/emoDrawer): 서랍에서 숨긴 그림은 빼고, 혼자 탭의 커플 그림은 「우리」로 옮겨 넣는다.
+  const put = (mode: StickerMode, key: string, image: string, thumb: string, name = key, onlyFor?: string) => {
+    if (isDrawerHidden(image)) return;
+    if (mode !== 'uri' && isMovedToUri(image)) return;
     out.push({ mode, key, image, thumb, video: isVideoSrc(image), alias: prepareAlias(name), ...(onlyFor ? { onlyFor } : {}) });
+  };
   ANIM_STICKERS.forEach((s) => put('gif', s.word, s.image, s.still));
   SAI_STICKERS.forEach((s) => put('maltipoo', s.word, s.image, s.image));
   KKOM_OFFICE_STICKERS.forEach((s) => put('office', s.word, s.image, s.image));
   // 기본(기분 얼굴) — 2026-11-28 포차코 → 캐릭터. 서랍 「기분」 탭은 로그인한 사람 얼굴 12장만 그린다.
   //   ⚠️ 예전엔 찾기에 꿀됑 얼굴만 넣어서 꼼이가 「행복」을 찾으면 꿀됑 얼굴이 나갔다(GPT 회의 2026-11-30) → 사람별로 넣고 onlyFor 로 거른다.
-  (['우댕', '꼼이'] as const).forEach((who) =>
-    MOOD_OPTIONS.forEach((o) => { const img = moodImage(o, who); put('basic', o.id, img, img, o.label, who); }));
+  // 「기분」 탭은 B안에서 서랍에서 뺐다(미니 1~12와 같은 그림 — 꼼이 얼굴은 미니로 찾힌다). 기분 얼굴은 「오늘의 기분」에만.
   DANG_STICKERS.forEach((s) => put('dang', s.word, s.image, s.image));
   KKOM_STICKERS.forEach((s) => put('kkom', s.word, s.image, s.image));
   POCKET_STICKERS.forEach((s) => put('couple', s.word, s.image, s.image));
@@ -553,6 +557,7 @@ function allDrawerItems() {
   KKUL_ANIM.forEach((s) => put('kkulgif', s.word, s.image, drawerThumb(s.image)));
   KKUL_GLASSES_STICKERS.forEach((s) => put('kkulg', s.word, s.image, s.image));
   URI_STICKERS.forEach((s) => put('uri', s.word, s.image, s.image));
+  MOVE_TO_URI.forEach((s) => put('uri', s.word, s.image, s.image));
   WINTER_STICKERS.forEach((s) => put('winter', s.word, s.image, s.image));
   return (ALL_DRAWER_ITEMS = out);
 }
@@ -578,7 +583,7 @@ function pairCandidatesBase(sticker: string, me: string): Suggestion[] {
   const items = all.filter((x) => !x.onlyFor || x.onlyFor === me);   // 상대 기분 얼굴은 내 답장 후보에서 뺀다
   const self = all.find((x) => bareSrc(x.image) === target);          // 받은 그림 자체는 상대 것이어도 찾는다(같은 이름 짝)
   const pool = new Map<string, Suggestion>();
-  const put = (s?: Suggestion) => { if (s && !pool.has(bareSrc(s.image))) pool.set(bareSrc(s.image), s); };
+  const put = (s?: Suggestion) => { if (s && !isDrawerHidden(s.image) && !pool.has(bareSrc(s.image))) pool.set(bareSrc(s.image), s); };
   for (const it of INTENTS) {
     const got = it.get().filter((x): x is Suggestion => !!x);
     if (got.some((x) => bareSrc(x.image) === target)) got.forEach(put);
@@ -1723,20 +1728,23 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       </button>
     );
   };
+  const tabItems = (mode: StickerMode, items: SItem[]): SItem[] =>
+    sortByPop(items.filter((x) => !isDrawerHidden(x.image) && (mode === 'uri' || !isMovedToUri(x.image))), (x) => favIds.has(emoId({ mode, key: x.key })));
   const stickerSections = (mode: StickerMode): { label?: string; items: SItem[] }[] => {
     switch (mode) {
       // 상황 탭 — 칩 하나면 소제목 없이, 「전체」면 12상황 소제목
       case 'situ': return situSections.map((sec) => ({ label: sec.label, items: sec.items.map((x) => ({ key: x.key, image: x.image, thumb: x.thumb, video: x.video, mode: x.mode })) }));
-      // 캐릭터 탭 안은 상황 순(lib/emoSitu.ts sortBySitu — 같은 상황 안은 원래 순서)
-      case 'gif': return [{ items: sortBySitu(ANIM_STICKERS.map((s) => ({ key: s.word, image: s.image, thumb: s.still }))) }];
-      case 'kkul': return [{ items: sortBySitu(KKUL_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
-      case 'kkulgif': return [{ items: sortBySitu(KKUL_ANIM.map((s) => ({ key: s.word, image: s.image, thumb: drawerThumb(s.image) }))) }];
-      case 'kkulg': return [{ items: sortBySitu(KKUL_GLASSES_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
-      case 'winter': return [{ items: sortBySitu(WINTER_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
-      case 'uri': return [{ items: sortBySitu(URI_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
-      case 'maltipoo': return [{ items: sortBySitu(SAI_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
-      case 'office': return [{ items: sortBySitu(KKOM_OFFICE_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
-      case 'mini': return [{ items: SAIDAMI_STICKERS.map((s) => ({ key: s.word, image: s.image })) }];
+      // 캐릭터 탭 안 — B안(2026-12-03): ★ 즐겨찾기 먼저, 그다음 꼼톡에서 많이 쓴 순(lib/emoDrawer sortByPop). 예전엔 상황 순이라
+      //   47번 쓴 「꼼슌아」가 34장 중 30번째였다(Aside). 서랍에서 숨긴 그림은 빼고, 혼자 탭의 커플 그림은 「우리」로.
+      case 'gif': return [{ items: tabItems('gif', ANIM_STICKERS.map((s) => ({ key: s.word, image: s.image, thumb: s.still }))) }];
+      case 'kkul': return [{ items: tabItems('kkul', KKUL_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'kkulgif': return [{ items: tabItems('kkulgif', KKUL_ANIM.map((s) => ({ key: s.word, image: s.image, thumb: drawerThumb(s.image) }))) }];
+      case 'kkulg': return [{ items: tabItems('kkulg', KKUL_GLASSES_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'winter': return [{ items: tabItems('winter', WINTER_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'uri': return [{ items: tabItems('uri', [...URI_STICKERS, ...MOVE_TO_URI].map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'maltipoo': return [{ items: tabItems('maltipoo', SAI_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'office': return [{ items: tabItems('office', KKOM_OFFICE_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'mini': return [{ items: SAIDAMI_STICKERS.filter((s) => !isDrawerHidden(s.image)).map((s) => ({ key: s.word, image: s.image })) }];
       case 'basic': return [{ items: MOOD_OPTIONS.map((o) => ({ key: o.id, image: moodImage(o, me) })) }];
       // 포차코 — 우댕·꼼이·커플 셋을 한 탭에(소제목). 그림마다 원래 팩(mode)을 달아 최근·★·자주 기록이 예전 그대로 이어진다.
       case 'pochacco': return [
@@ -2806,18 +2814,19 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                       <div ref={tabRowRef} className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto pb-0.5">
                         {/* 맨 앞 🔍 — 누를 때만 찾기 글칸이 열린다(평소 서랍엔 글칸 없음) */}
                         <button type="button" onClick={() => { setEmoManage(false); startEmoSearch(); }} aria-label="이모티콘 찾기"
-                          className="shrink-0 grid h-11 w-11 place-items-center rounded-xl active:bg-black/5" style={{ color: 'var(--ct-label)' }}>
+                          className="shrink-0 grid h-[50px] w-10 place-items-center rounded-xl active:bg-black/5" style={{ color: 'var(--ct-label)' }}>
                           <Search size={20} />
                         </button>
                         <button onClick={() => { setEmoManage(false); setStickerMode('recent'); }} aria-pressed={stickerMode === 'recent' && !emoManage} aria-label="최근·자주 이모티콘"
-                          className={`shrink-0 grid h-11 w-11 place-items-center rounded-xl transition-colors ${stickerMode === 'recent' && !emoManage ? '' : 'active:bg-black/5'}`}
-                          style={stickerMode === 'recent' && !emoManage ? { background: 'var(--ct-tab-active)' } : undefined}>
-                          <span className="text-[20px]">🕒</span>
+                          className={`shrink-0 flex h-[50px] w-12 flex-col items-center justify-center gap-1 rounded-xl transition-colors ${stickerMode === 'recent' && !emoManage ? '' : 'active:bg-black/5'}`}
+                          style={{ color: 'var(--ct-label)', ...(stickerMode === 'recent' && !emoManage ? { background: 'var(--ct-tab-active)' } : {}) }}>
+                          <span className="text-[18px] leading-none">🕒</span>
+                          <span className="text-[9.5px] font-bold leading-none">최근</span>
                         </button>
                         {/* 「상황」 탭 — 안티그래비티 시안(2026-11-30): 아이콘 + 9.5px 글자, 선택 상태는 🕒와 같게 */}
                         <button type="button" onClick={() => { setEmoManage(false); setStickerMode('situ'); }}
                           aria-pressed={stickerMode === 'situ' && !emoManage} aria-label="상황별 이모티콘"
-                          className={`shrink-0 flex h-11 w-11 flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${stickerMode === 'situ' && !emoManage ? '' : 'active:bg-black/5'}`}
+                          className={`shrink-0 flex h-[50px] w-12 flex-col items-center justify-center gap-1 rounded-xl transition-colors ${stickerMode === 'situ' && !emoManage ? '' : 'active:bg-black/5'}`}
                           style={{ color: 'var(--ct-label)', ...(stickerMode === 'situ' && !emoManage ? { background: 'var(--ct-tab-active)' } : {}) }}>
                           <Tags size={16} />
                           <span className="text-[9.5px] font-bold leading-none">상황</span>
@@ -2832,6 +2841,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                             <PackTabFace
                               src={st.face}
                               fallback={st.thumb}
+                              label={st.short}
                               badge={st.badge}
                               on={st.id === stickerMode && !emoManage}
                               dragging={dragging}
@@ -2865,7 +2875,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                     /* 선택된 탭 이름(어느 탭인지 힌트) + 오른쪽에 ★ 방법 */
                     <div className="mb-1.5 flex shrink-0 items-center justify-between gap-2 px-0.5 text-[12px] font-bold text-[color:var(--ct-label)]">
                       <span>{STICKER_TABS.find((t) => t.id === stickerMode)?.name}</span>
-                      <span className="font-medium opacity-80">꾹 누르면 ★ 즐겨찾기</span>
+                      {/* 미니는 누르면 그림이 바로 가지 않고 입력칸에 (낱말)로 들어간다 — Aside 「설명이 찾기 결과에만 있다」(B안 2026-12-03) */}
+                      <span className="font-medium opacity-80">{stickerMode === 'mini' ? '누르면 글 속에 쏙 · 꾹 누르면 ★' : '꾹 누르면 ★ 즐겨찾기'}</span>
                     </div>
                     )}
 

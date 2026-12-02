@@ -1,4 +1,6 @@
-// 꼼톡 서랍 팩 탭 한 칸 — 얼굴 36px + 움짤 ▶·미니 ✦ 배지 + 선택 표시선. Antigravity 제미나이 시안 그대로(2026-11-29, GPT 회의 결정).
+// 꼼톡 서랍 팩 탭 한 칸 — 얼굴 + 움짤 ▶·미니 ✦ 배지 + 선택 표시선. Antigravity 제미나이 시안(2026-11-29, GPT 회의 결정).
+//   B안(2026-12-03): 얼굴 밑에 짧은 이름(label) — Aside 「탭에 이름이 없고 꼼이 탭 아이콘 4개가 다 흰 털 얼굴이라 구분이 안 된다」.
+//   이름이 있으면 칸 50px(얼굴 32 + 이름 9.5px), 없으면 예전 44px.
 //   버튼·끌기는 DraggableTabs 가 맡고 여기는 겉모습(span)만.
 export default function PackTabFace({
   src,
@@ -6,30 +8,18 @@ export default function PackTabFace({
   badge,
   on,
   dragging,
+  label,
 }: {
   src?: string;
   fallback: string;
+  label?: string;
   badge?: 'play' | 'sparkle';
   on: boolean;
   dragging: boolean;
 }) {
   const hasFace = Boolean(src);
 
-  return (
-    <span
-      className={`relative grid h-11 w-11 place-items-center rounded-xl transition-all duration-150 ${
-        on || dragging ? '' : 'active:bg-black/5'
-      } ${dragging ? 'z-10 scale-105 shadow-md' : ''}`}
-      style={on || dragging ? { background: 'var(--ct-tab-active)' } : undefined}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src || fallback}
-        alt=""
-        draggable={false}
-        className={`pointer-events-none object-contain ${hasFace ? 'h-9 w-9' : 'h-7 w-7'}`}
-      />
-      {badge && (
+  const badgeEl = badge && (
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute bottom-0.5 right-0.5 grid h-3 w-3 place-items-center rounded-full text-white ring-1 ring-white/75 shadow-sm ${
@@ -46,7 +36,43 @@ export default function PackTabFace({
             </svg>
           )}
         </span>
-      )}
+  );
+  if (label) {
+    // 이름 붙은 칸 — 얼굴(32px, 배지는 얼굴 오른쪽 아래) 위, 이름 아래
+    return (
+      <span
+        className={`relative flex h-[50px] w-12 flex-col items-center justify-center gap-1 rounded-xl transition-all duration-150 ${
+          on || dragging ? '' : 'active:bg-black/5'
+        } ${dragging ? 'z-10 scale-105 shadow-md' : ''}`}
+        style={on || dragging ? { background: 'var(--ct-tab-active)' } : undefined}
+      >
+        <span className="relative grid h-8 w-8 place-items-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src || fallback} alt="" draggable={false}
+            className={`pointer-events-none object-contain ${hasFace ? 'h-8 w-8' : 'h-6 w-6'}`} />
+          {badgeEl}
+        </span>
+        <span className="pointer-events-none max-w-[46px] truncate text-[9.5px] font-bold leading-none" style={{ color: 'var(--ct-label)' }}>
+          {label}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`relative grid h-11 w-11 place-items-center rounded-xl transition-all duration-150 ${
+        on || dragging ? '' : 'active:bg-black/5'
+      } ${dragging ? 'z-10 scale-105 shadow-md' : ''}`}
+      style={on || dragging ? { background: 'var(--ct-tab-active)' } : undefined}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src || fallback}
+        alt=""
+        draggable={false}
+        className={`pointer-events-none object-contain ${hasFace ? 'h-9 w-9' : 'h-7 w-7'}`}
+      />
+      {badgeEl}
       {on && (
         <span
           aria-hidden="true"
