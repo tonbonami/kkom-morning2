@@ -409,13 +409,26 @@ export default function SkinChat({
                   <ImageIcon size={22} />
                 </button>
               )}
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={hasPhotos ? '사진과 함께 보낼 말을 적어보세요' : '증상이나 궁금한 점을 물어보세요'}
-                className="flex-1 bg-transparent border-none outline-none resize-none max-h-24 py-2.5 px-2 text-[15px]"
-                rows={input.split('\n').length > 4 ? 4 : input.split('\n').length || 1}
-              />
+              {/* 글이 길어지면 칸이 따라 커진다 — 화면 40%(최대 260px, 11줄쯤)까지, 넘으면 속스크롤.
+                  (꼼이 2026-12-02 「길게 쓸 때 지우려고 하면 쓰는 창이 작아서 지우거나 확인하기가 어렵다」 — 예전엔 줄 수를
+                  엔터 친 횟수로만 세고 최대 96px 이라, 엔터 없이 긴 글은 두 줄 칸 안에서 스크롤됐다.)
+                  높이는 꼼톡 입력칸과 같은 grid 겹치기: 안 보이는 「그림자 글」이 칸 높이를 정하고 textarea 는 그 칸을 채운다.
+                  JS 로 height='auto'→scrollHeight 를 재면 아이폰 캐럿이 엉뚱한 줄에 남는다(ChatPanel taRef 주석). */}
+              <div className="grid min-w-0 flex-1">
+                <div
+                  aria-hidden
+                  className="invisible col-start-1 row-start-1 max-h-[min(40vh,260px)] overflow-hidden whitespace-pre-wrap break-words py-2.5 px-2 text-[15px] leading-normal"
+                >
+                  {input + ' '}
+                </div>
+                <textarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={hasPhotos ? '사진과 함께 보낼 말을 적어보세요' : '증상이나 궁금한 점을 물어보세요'}
+                  className="col-start-1 row-start-1 h-full min-w-0 bg-transparent border-none outline-none resize-none overflow-y-auto break-words max-h-[min(40vh,260px)] py-2.5 px-2 text-[15px] leading-normal"
+                  rows={1}
+                />
+              </div>
               <motion.button
                 whileTap={{ scale: 0.9 }}
                 onClick={handleSend}
