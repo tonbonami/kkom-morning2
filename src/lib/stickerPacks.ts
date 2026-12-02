@@ -279,7 +279,8 @@ export const SAI_STICKERS: { word: string; image: string }[] = [
   { word: '쓰담쓰담', image: '/emo/sai/pat.webp' },           // 머리 내밀며 쓰다듬어 달라고
   // 포차코 대신 — 글자 없이(우댕 「포차코 대신 8장도 OK, 꼼톡에 넣어줘」 2026-11-29, 원본 kkom-upgrade/art/chat8)
   { word: '달려가는 중', image: '/emo/sai/run.webp' },       // 귀 날리며 달려옴, 먼지
-  { word: '꾸미는 중', image: '/emo/sai/makeup.webp' },      // 손거울·볼터치, 리본
+  // 손거울·볼터치, 리본. ?v=2 — 왼쪽 앞발이 둘로 그려져 「손이 하나 더」(우댕 2026-12-02) → 앞발 둘로 다시 그림(art/kkomi-makeup)
+  { word: '꾸미는 중', image: '/emo/sai/makeup.webp?v=2' },
   { word: '야호!', image: '/emo/sai/yaho.webp' },            // 펄쩍, 색종이
   // 꼼이 일상 7 — 글자 없이(같은 날 OK, 원본 kkom-upgrade/art/kkom8 — 그 안 쓰담쓰담은 어색해 다시 그린 ye8 판을 위에 씀)
   { word: '사랑해', image: '/emo/sai/d-love.webp' },
@@ -289,6 +290,11 @@ export const SAI_STICKERS: { word: string; image: string }[] = [
   { word: '오케이', image: '/emo/sai/d-ok.webp' },
   { word: '기다릴게', image: '/emo/sai/d-wait.webp' },
   { word: '최고야', image: '/emo/sai/d-best.webp' },
+  // 분홍 내복 꼼이 — 꼼이는 분홍 내복 입으면 우댕 앞에서 부끄러워하고, 우댕은 귀엽다고 쫓아다닌다(우댕 2026-12-02).
+  //   연분홍 민무늬 내복(우댕이 보여 준 아동 내복 사진처럼) · 들켰다 → 추격전 → 잡았다. GPT 회의·원본 art/kkomi-naebok(clean-d), 글자 없이.
+  { word: '보지 마!', image: '/emo/sai/naebok-caught.webp' },  // 웅크려 두 앞발로 얼굴 가렸는데 눈 하나 빼꼼, 땀
+  { word: '귀여워!!', image: '/emo/sai/naebok-chase.webp' },   // 얼굴 가리고 도망가는 꼼이, 하트 띄우고 쫓는 꿀됑
+  { word: '잡았다!', image: '/emo/sai/naebok-gotcha.webp' },   // 꿀됑 백허그, 꼼이 얼굴 가리고 김 폴폴
 ];
 
 // 꽉이 탭 — 사이담 오리 「꽉이」 12종 그대로(우댕 2026-11-19 「꽉이 이모티콘도 전부 우리걸로 가져다 줘」).
