@@ -82,6 +82,7 @@ export const KKUL_STICKERS: { word: string; image: string }[] = [
   { word: '약속!',    image: '/emo/kkuldaeng/21-yaksok.webp' },  // 하트 카드에 코 도장(콧구멍 두 개), 코끝에 잉크 — 글 속 (약속)과 같은 그림(art/yaksok)
   { word: '귀엽꼬미', image: '/emo/kkuldaeng/22-gwiyeopkkomi.webp' }, // 두 발로 서서 배 톡톡 + 반짝 — 포차코 「귀엽꼬미」(83번 씀) 대신(우댕 A안 OK 2026-11-28, 원본 kkom-upgrade/art/gwiyeop)
   { word: '치카치카', image: '/emo/kkuldaeng/23-chicca.webp' },  // 두 발로 서서 양치, 컵·거품 — 포차코 치카치카 대신(원본 kkom-upgrade/art/batch1, 우댕 「다 OK」 2026-11-28)
+  { word: '헐',       image: '/emo/kkuldaeng/24-hul.webp' },    // 꼼이 「헐」의 짝 — 앞발 둘 볼에, 더듬이 공 튐 + 식은땀, 글자는 사이담 add-emo-label 값(주아체·#64493D·흰 테두리)으로 얹음(우댕 「B로 하자」 2026-12-03, 원본 art/kkuldaeng/hul)
   { word: '공기 나빠', image: '/emo/kkuldaeng/air-bad.webp' },  // 창밖 먼지 보고 놀라 공기청정기 가리킴 — 글자 없음(2026-11-29)
   { word: '귀여워', image: '/emo/kkuldaeng/cute2.webp' },   // 하트 눈, 두 볼 감싸고 꺅 — 포차코 앙 귀여워 대신(글자 없음, 2026-11-29)
   { word: '졸려', image: '/emo/kkuldaeng/sleepy.webp' },     // 잠옷·고깔모자, 베개 안고 하품 — 포차코 푸데데 대신
