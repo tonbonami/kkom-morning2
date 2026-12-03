@@ -11,6 +11,7 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, getDocs } from 'firebase/firestore';
 import { sendApns, keyForName } from '@/lib/apns';
 import { promotePendingLetters } from '@/lib/promoteLetters';
+import { selfOrigin } from '@/lib/selfOrigin';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -72,7 +73,7 @@ export async function GET(req: NextRequest) {
   // 예약편지 봉인 해제 + 도착 알림도 이 크론에 얹음 (하루 4윈도우 커버 — Hobby 무료 유지).
   await promotePendingLetters().catch(() => null);
   const url = new URL(req.url);
-  const origin = url.origin;
+  const origin = selfOrigin(req.url);   // 배포별 주소는 보호돼 있어 자기 API 를 못 부른다(lib/selfOrigin.ts)
   const force = url.searchParams.get('force') === '1';
 
   // 두 지역 공기 한 번씩만 조회 (서로의 지역도 브리핑에 넣으니 재사용)

@@ -20,6 +20,7 @@ import { AIR_RANK as RANK, isAirBetter, isAirSpike as isSpike } from '@/lib/airS
 import { isVeryBadAir } from '@/lib/airGrade';
 import { adminRtdb } from '@/lib/firebaseAdmin';
 import { loadMergedLiveActivityState, shouldEndAirBetterActivity } from '@/lib/liveActivity';
+import { selfOrigin } from '@/lib/selfOrigin';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -48,6 +49,7 @@ function kstNow() {
 export async function GET(req: NextRequest) {
   await ensureServerFirebaseAuth();
   const url = new URL(req.url);
+  const origin = selfOrigin(req.url);   // 배포별 주소는 보호돼 있어 자기 API 를 못 부른다(lib/selfOrigin.ts)
   const dry = url.searchParams.get('dry') === '1' && process.env.NODE_ENV !== 'production';
   if (!dry && !authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
 
@@ -66,7 +68,7 @@ export async function GET(req: NextRequest) {
   const now: Record<string, { grade: string; pm10: number | null; pm25: number | null }> = {};
   await Promise.all(PLACES.map(async (p) => {
     try {
-      const j = await (await fetch(`${url.origin}/api/air?station=${encodeURIComponent(p.station)}&region=${encodeURIComponent(p.region)}`, { cache: 'no-store' })).json();
+      const j = await (await fetch(`${origin}/api/air?station=${encodeURIComponent(p.station)}&region=${encodeURIComponent(p.region)}`, { cache: 'no-store' })).json();
       now[p.station] = { grade: j?.grade ?? '정보 없음', pm10: j?.pm10 ?? null, pm25: j?.pm25 ?? null };
     } catch { now[p.station] = { grade: '정보 없음', pm10: null, pm25: null }; }
   }));

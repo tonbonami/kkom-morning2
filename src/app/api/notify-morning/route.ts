@@ -13,6 +13,7 @@ import { promotePendingLetters } from '@/lib/promoteLetters';
 import { morningBrief, weatherCard } from '@/lib/morningBrief';
 import { fetchBriefData } from '@/lib/briefFetch';
 import { deliverWeatherCard } from '@/lib/briefLive';
+import { selfOrigin } from '@/lib/selfOrigin';
 
 export const maxDuration = 60;   // 빈 값이면 12초 쉬고 다시 받아서(briefFetch) 넉넉히
 
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const dry = url.searchParams.get('dry') === '1';
   if (!dry && !authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
-  const origin = url.origin;
+  const origin = selfOrigin(req.url);   // 배포별 주소는 보호돼 있어 자기 API 를 못 부른다(lib/selfOrigin.ts)
 
   // 시험: ?dry=1&at=2026-12-01T07:10:00%2B09:00 — 그 시각에 보낸다고 치고 글을 만든다(보내기엔 안 씀)
   const atMs = dry ? Date.parse(url.searchParams.get('at') ?? '') : NaN;

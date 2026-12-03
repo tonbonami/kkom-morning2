@@ -19,6 +19,7 @@ import { promotePendingLetters } from '@/lib/promoteLetters';
 import { eveningBrief, weatherCard } from '@/lib/morningBrief';
 import { fetchBriefData } from '@/lib/briefFetch';
 import { deliverWeatherCard } from '@/lib/briefLive';
+import { selfOrigin } from '@/lib/selfOrigin';
 
 export const maxDuration = 60;
 
@@ -102,13 +103,14 @@ export async function GET(req: NextRequest) {
   // 예약편지 봉인 해제 + 도착 알림도 이 크론에 얹음 (하루 4윈도우 커버 — Hobby 무료 유지).
   await promotePendingLetters().catch(() => null);
   const url = new URL(req.url);
+  const origin = selfOrigin(req.url);   // 배포별 주소는 보호돼 있어 자기 API 를 못 부른다(lib/selfOrigin.ts)
   const force = url.searchParams.get('force') === '1';
 
   const { station, region, label, isWeekend } = pickLocation();
 
   // 평일 — 꼼이에게만, 서울 중구 날씨 브리핑. 우댕 11/30 「이대로 하자」: 잠금화면 칸으로(못 띄우면 글 알림). 웹푸시 구독은 꼼이 것만.
   if (!isWeekend) {
-    const { msg, card } = await eveningWorkBrief(url.origin);
+    const { msg, card } = await eveningWorkBrief(origin);
     const lock = await deliverWeatherCard('kkomi', card, msg).catch(() => 'failed');
     const kkomi = lock === 'card' ? null : await sendApns('kkomi', msg.title, msg.body).catch(() => false);
     const snap = await getDocs(collection(db, 'pushSubscriptions'));
@@ -127,7 +129,7 @@ export async function GET(req: NextRequest) {
 
   // /api/air 에 station/region 넘겨서 호출
   const airRes = await fetch(
-    `${url.origin}/api/air?station=${encodeURIComponent(station)}&region=${encodeURIComponent(region)}`,
+    `${origin}/api/air?station=${encodeURIComponent(station)}&region=${encodeURIComponent(region)}`,
     { cache: 'no-store' }
   );
   const air = await airRes.json();
@@ -144,7 +146,7 @@ export async function GET(req: NextRequest) {
   // 평일엔 퇴근해서 도착할 집(호평동) 공기도 한 줄 — 아침 브리핑의 「상대 지역 한 줄」과 같은 꼴.
   if (!isWeekend) {
     try {
-      const h = await (await fetch(`${url.origin}/api/air?station=${encodeURIComponent('금곡동')}&region=${encodeURIComponent('경기북부')}`, { cache: 'no-store' })).json();
+      const h = await (await fetch(`${origin}/api/air?station=${encodeURIComponent('금곡동')}&region=${encodeURIComponent('경기북부')}`, { cache: 'no-store' })).json();
       if (h?.grade && validGrades.includes(h.grade)) {
         const e = makePayload(h.grade, '', true).title.split(' ')[0];
         payload.body = [payload.body, `호평동 ${h.grade}${e}`].filter(Boolean).join(' · ');
