@@ -7,6 +7,7 @@ import { demo } from './skinDemo';
 import type { SkinDraft, MedStatus } from '@/components/skin/skinUi';
 import type { ReportDay } from '@/components/skin/SkinDayReport';
 import type { ApplyItem, ChatSummary, MemoryCandidate } from './skinChatSummary';
+import type { SkinPlan } from './skinPlan';
 
 export const DEFAULT_MED = '항히스타민';
 export const READ_ONLY_MSG = '보기 전용이에요 — 기록은 꼼이만 써요';
@@ -157,6 +158,17 @@ export async function saveSkinSettings(partnerAlert: boolean): Promise<boolean> 
   if (useSkinDemo()) { demo.setSettings(partnerAlert); return true; }
   const r = await fetch('/api/skin/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ partnerAlert }) });
   return r.ok;
+}
+// 꿀닥터 새 단장 고르기(/skin/plan) — null = PIN 필요
+export async function fetchSkinPlan(): Promise<{ plan: SkinPlan; role: SkinRole } | null> {
+  if (useSkinDemo()) return { plan: demo.plan(), role: demo.session().role };
+  const r = await fetch('/api/skin/plan', { cache: 'no-store' });
+  return r.ok ? r.json() : null;
+}
+export async function saveSkinPlan(plan: SkinPlan): Promise<string | null> {
+  if (useSkinDemo()) return demo.setPlan(plan);
+  const r = await fetch('/api/skin/plan', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan }) });
+  return r.ok ? (await r.json()).updatedAt ?? null : null;
 }
 export async function fetchIntake(): Promise<Record<string, string | string[]> | null> {
   if (useSkinDemo()) return demo.intake();

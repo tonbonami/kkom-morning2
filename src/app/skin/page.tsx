@@ -323,6 +323,17 @@ export default function SkinJournalPage() {
         {/* 알림 스위치는 폼 아래로(점수·약이 첫 화면에 오게 — Aside 2차 TOP1). 폼 아래 여백(pb-32)을 당겨 쓰고, 저장 막대에 안 가리게 아래 여백 */}
         <div className={readOnly ? 'mt-4 pb-16' : '-mt-24 pb-40'}>
           <SkinPartnerAlert on={partnerAlert} readOnly={readOnly} busy={alertBusy} onToggle={toggleAlert} />
+          {/* 꿀닥터 새 단장 고르기(12/3) — 꼼이가 고르면 그대로 만든다. 다 만들면 이 줄은 뺀다 */}
+          <button type="button" onClick={() => { void leave('/skin/plan'); }}
+            className="sd-card sd-card--quiet mt-3 w-full px-5 py-4 flex items-center justify-between gap-3 text-left">
+            <span className="min-w-0">
+              <span className="block text-[15px] font-bold" style={{ color: 'var(--sd-ink)' }}>꿀닥터 새 단장 고르기</span>
+              <span className="block text-[13px] mt-0.5" style={{ color: 'var(--sd-muted)' }}>
+                {readOnly ? '꼼이가 고른 것 보기' : '바꿀 것 12가지 · 「하자·보류·빼자」만 눌러 주세요'}
+              </span>
+            </span>
+            <span aria-hidden className="text-[20px]" style={{ color: 'var(--sd-muted)' }}>›</span>
+          </button>
           {readOnly && (
             <p className="text-center text-[13px] mt-3" style={{ color: 'var(--sd-muted)' }}>{READ_ONLY_MSG}</p>
           )}

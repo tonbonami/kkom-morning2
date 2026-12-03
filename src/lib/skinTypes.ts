@@ -9,7 +9,8 @@
 export const SKIN_OWNER = 'kkomi' as const;
 export const skinLogPath = (date: string) => `skin/${SKIN_OWNER}/logs/${date}`;
 export const SKIN_SETTINGS_PATH = `skin/${SKIN_OWNER}/meta/settings`; // { partnerAlert: boolean } — 꼼이가 켜고 끔
-export const SKIN_CYCLE_PATH = `skin/${SKIN_OWNER}/meta/cycle`;       // { starts: ['YYYY-MM-DD', …] } 생리 시작일
+export const SKIN_PLAN_PATH = `skin/${SKIN_OWNER}/meta/plan`;         // 꿀닥터 새 단장 고르기(skinPlan.ts) — 꼼이 고름·답
+export const SKIN_CYCLE_PATH =`skin/${SKIN_OWNER}/meta/cycle`;       // { starts: ['YYYY-MM-DD', …] } 생리 시작일
 export const SKIN_INTAKE_PATH = `skin/${SKIN_OWNER}/survey/intake`;   // { answers: { '4.1': … } }
 export const SKIN_START = '2026-05-01'; // 꼼이 증상 시작(5월) — 「전체」 기간과 상담 맥락의 시작
 // 백업(우댕 2026-10-21 "기록이 절대 날아가면 안 된다")

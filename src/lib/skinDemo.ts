@@ -5,6 +5,7 @@ import { addDaysIso, sevOf, type MemoSlot, type SkinLog } from './skinTypes';
 import { practiceAsViewer } from './practice';
 import { demoAs, isDemo } from './demo';
 import { patchFromProposals, type ApplyItem, type ChatSummary, type MemoryCandidate, type Proposal } from './skinChatSummary';
+import { emptyPlan, sanitizePlan, type SkinPlan } from './skinPlan';
 
 const kst = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 const add = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
@@ -47,7 +48,7 @@ function demoLogs(): Record<string, SkinLog> {
 
 const store = { logs: demoLogs(), photos: {} as Record<string, { id: string; url: string; t: string | null; slot?: MemoSlot | null }[]>, partnerAlert: false,
   intake: { '1.1': '30대', '2.4': '6' } as Record<string, string | string[]>, role: 'kkomi' as 'kkomi' | 'viewer',
-  summaries: {} as Record<string, ChatSummary> };
+  summaries: {} as Record<string, ChatSummary>, plan: emptyPlan() as SkinPlan };
 
 // 연습 모드 상담 정리 예시(지어낸 것) — 약 용량 고치기·일지와 다를 때·날짜 고르기·짐작을 다 보여 주게
 const P = (p: Partial<Proposal> & Pick<Proposal, 'field' | 'label' | 'evidence'>): Proposal => ({
@@ -102,6 +103,8 @@ export const demo = {
   deletePhoto(date: string, id: string) { store.photos[date] = (store.photos[date] ?? []).filter((p) => p.id !== id); },
   settings() { return { partnerAlert: store.partnerAlert }; },
   setSettings(v: boolean) { store.partnerAlert = v; },
+  plan(): SkinPlan { return { ...store.plan }; },
+  setPlan(p: SkinPlan) { store.plan = { ...sanitizePlan(p), updatedAt: new Date().toISOString() }; return store.plan.updatedAt!; },
   intake() { return { ...store.intake }; },
   setIntake(id: string, value: string | string[] | null) { if (value === null) delete store.intake[id]; else store.intake[id] = value; },
   chatSummary(date: string): ChatSummary | null { return store.summaries[date] ?? null; },
