@@ -84,6 +84,7 @@ export const KKUL_STICKERS: { word: string; image: string }[] = [
   { word: '치카치카', image: '/emo/kkuldaeng/23-chicca.webp' },  // 두 발로 서서 양치, 컵·거품 — 포차코 치카치카 대신(원본 kkom-upgrade/art/batch1, 우댕 「다 OK」 2026-11-28)
   { word: '헐',       image: '/emo/kkuldaeng/24-hul.webp' },    // 꼼이 「헐」의 짝 — 앞발 둘 볼에, 더듬이 공 튐 + 식은땀, 글자는 사이담 add-emo-label 값(주아체·#64493D·흰 테두리)으로 얹음(우댕 「B로 하자」 2026-12-03, 원본 art/kkuldaeng/hul)
   { word: '꼼이 해방', image: '/emo/kkuldaeng/25-haebang.webp' }, // 빨간 머리띠 1인 시위, 피켓 「꼼이를 해방하라」 — 꼼이가 일에 치일 때 우댕 장난 「꼼이 해방시켜라, 강아지를 이렇게 혹사시키는 나라가 어디 있냐」(GPT 3안 중 우댕 ①번 2026-12-03, 글자는 주아체로 직접 얹음, 원본 art/kkuldaeng/picket)
+  { word: '배불러',   image: '/emo/kkuldaeng/26-baebulleo.webp' }, // 꼼이 「배불러」의 짝 — 털썩 앉아 빵빵한 배를 앞발로 두드림, 조끼 위로 분홍 배, 더듬이 축, 글자는 주아체로 얹음(Codex 3안 중 우댕 A안 「글자 넣은 버전으로 지금 넣어」 2026-12-04, 원본 art/kkuldaeng/full)
   { word: '공기 나빠', image: '/emo/kkuldaeng/air-bad.webp' },  // 창밖 먼지 보고 놀라 공기청정기 가리킴 — 글자 없음(2026-11-29)
   { word: '귀여워', image: '/emo/kkuldaeng/cute2.webp' },   // 하트 눈, 두 볼 감싸고 꺅 — 포차코 앙 귀여워 대신(글자 없음, 2026-11-29)
   { word: '졸려', image: '/emo/kkuldaeng/sleepy.webp' },     // 잠옷·고깔모자, 베개 안고 하품 — 포차코 푸데데 대신
