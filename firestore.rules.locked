@@ -11,9 +11,19 @@ service cloud.firestore {
       allow read, write: if name in ['우댕', '꼼이'] && isMember();
     }
 
+    // 나만 보는 노트 — 운영 firestore.rules 와 같은 잠금(경로 주인 uid 만). server 열쇠도 못 연다.
+    match /notes/{owner}/items/{noteId} {
+      allow read, delete: if request.auth != null && request.auth.uid == owner;
+      allow create, update: if request.auth != null && request.auth.uid == owner
+        && request.resource.data.keys().hasOnly(['title', 'body', 'pinned', 'createdAt', 'updatedAt', 'schemaVersion'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.body is string && request.resource.data.body.size() <= 50000
+        && request.resource.data.pinned is bool;
+    }
+
     // 피부 기록은 기존처럼 클라이언트 전면 차단. /api/skin/* Admin만 접근한다.
     match /{collection}/{document=**} {
-      allow read, write: if collection != 'skin' && isMember();
+      allow read, write: if collection != 'skin' && collection != 'notes' && isMember();
     }
   }
 }

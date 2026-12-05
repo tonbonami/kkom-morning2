@@ -177,6 +177,15 @@ export async function seedDemo(db: Firestore): Promise<number> {
   });
   add(['specialDates', 'demo-first-day'], { label: '우리 처음 만난 날', kind: 'anniversary', monthDay: ymd(18).slice(5), startYear: new Date().getFullYear() - 1, owner: 'together', repeat: 'yearly', createdAt: at() });
 
+  // 나만 보는 노트(lib/notes.ts) — 시연에선 ?as= 로 고른 사람 것만 보인다. 실제 개인 내용은 절대 넣지 말 것.
+  const note = (owner: 'udaeng' | 'kkomi', id: string, title: string, body: string, pinned: boolean, made: number, edited: number, hour = 12) =>
+    add(['notes', owner, 'items', id], { title, body, pinned, createdAt: at(made, hour), updatedAt: at(edited, hour + 1), schemaVersion: 1 });
+  note('udaeng', 'demo-note-1', '주말 장보기', '우유, 계란, 사과 몇 개\n꽃집 들러서 작은 화병', true, -3, 0, 9);
+  note('udaeng', 'demo-note-2', '', '바다 갈 때 챙길 것 — 돗자리, 보조배터리, 얇은 겉옷', false, -2, -1, 20);
+  note('udaeng', 'demo-note-3', '읽고 싶은 책', '겨울에 읽기 좋은 소설 두 권 찾아보기', false, -9, -6, 22);
+  note('kkomi', 'demo-note-4', '이번 주 할 일', '화분 물 주기\n택배 반품 접수', true, -2, 0, 8);
+  note('kkomi', 'demo-note-5', '', '파스타 소스는 토마토 두 숟가락 더', false, -5, -4, 19);
+
   // 오프라인 Firestore의 write Promise는 서버 확인을 기다릴 수 있어 일부러 기다리지 않는다.
   // setDoc 호출 자체가 로컬 mutation queue에 즉시 들어가며 DemoProvider가 다음 task까지 기다린 뒤 화면을 연다.
   for (const item of docs) {

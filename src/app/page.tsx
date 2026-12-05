@@ -11,7 +11,7 @@ import { motion, AnimatePresence, useAnimation, Reorder, useDragControls } from 
 import {
   Wind, Heart, PenLine, BookOpen, ChefHat, BookText,
   BookHeart, ChevronRight, Shirt, Smile, Camera, Sparkles, Home, Building2, CheckCircle2, Award, CalendarDays,
-  Library, ExternalLink, Link2, MapPin, CloudSun, Mail, LayoutGrid, GripVertical, Check, LoaderCircle, Stethoscope, Settings,
+  Library, ExternalLink, Link2, MapPin, CloudSun, Mail, LayoutGrid, GripVertical, Check, LoaderCircle, Stethoscope, Settings, StickyNote,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -1178,60 +1178,77 @@ export default function KkomMorningHome() {
       {/* 상단 등급색 그라데이션 — 전체를 하나의 흐름으로 */}
       {/* 사이담은 페이지 바탕이 .sd-app 그라디언트 하나뿐 — 여분 상단 wash 제거(더 진해 보이던 원인) */}
 
-      {/* 1. Header */}
-      <header className="relative z-10 px-6 pt-12 pb-4 flex justify-between items-start">
-        <div>
-          <p className="text-sm font-semibold text-slate-500 mb-1 opacity-80">{dateText}</p>
-          <h1 className="text-3xl font-extrabold tracking-tight">안녕, {userName} 👋</h1>
-          {/* 상대 접속 시각 — presenceTick으로 매 1분 재계산 */}
-          <p className="text-xs font-bold text-slate-500 mt-1.5">
-            <span className="text-[#E4685E]">{partner}</span>
-            <span className="text-slate-400"> · </span>
-            <span suppressHydrationWarning>{
+      {/* 1. Header — 12/5 우댕 「안녕, 우댕... 이거 너무 커. 간단하게 꿀됑, 꼼이 프로필」 → Antigravity(Pro) 시안 C 그대로
+          (원본 briefs: 스크래치 ag-header-*). 큰 인사 대신 날짜·상대 접속 한 줄 + 두 얼굴 + 단추 다섯(노트 새로). */}
+      <header className="relative z-10 pt-12 px-6 pb-4">
+        {/* 위: 날짜(좌) + 상대 접속 상태(우) — presenceTick 으로 매 1분 재계산 */}
+        <div className="flex items-center justify-between gap-2 text-[11px] mb-2">
+          <span className="font-semibold text-[#6E5457]">{dateText}</span>
+          <div className="flex items-center gap-1.5 font-bold text-[#6E5457]">
+            {/* 연결 보완: 시안엔 「지금 보는 중」 초록 점만 있어, 자리 비움일 땐 같은 점을 회색으로 */}
+            <span className={`w-2 h-2 rounded-full ${
+              isTogetherNow(partnerPresence) || isTogetherNow(partnerWatchPresence)
+                ? 'bg-emerald-500 ring-2 ring-emerald-500/20'
+                : 'bg-slate-300 ring-2 ring-slate-300/20'
+            }`} aria-hidden="true" />
+            <span suppressHydrationWarning><span className="text-[#E4685E]">{partner}</span> · {
               !isTogetherNow(partnerPresence) && isTogetherNow(partnerWatchPresence)
                 ? '⌚ 워치로 보는 중'
                 : formatPresenceRelative(partnerPresence)
             }</span>
-            {/* presenceTick 참조로 매분 리렌더 */}
             <span className="hidden">{presenceTick}</span>
-          </p>
+          </div>
         </div>
-        {/* 오른쪽 단추 넷 — 설정 입구는 Antigravity 시안 그대로(briefs/ag-settings-entry*, 11/29 우댕 「사이담처럼 설정 화면」) */}
-        <div className="flex items-center gap-1.5">
-          {/* 꼼톡 · 꼼캘 · 꼼이어리 — 새로고침 단추 자리에 꼼이어리(11/19 「새로고침 버튼 없애고 그자리에 꼼이어리」) */}
-          <button
-            onClick={() => { setChatOpen(true); setChatUnread(false); }}
-            className="relative p-2 bg-white/50 backdrop-blur-md rounded-full text-[#FB7BA8] hover:text-[#e0568f] transition-colors after:content-[''] after:absolute after:-inset-1"
-            aria-label="꼼톡"
-            title="꼼톡"
-          >
-            <MessageCircle size={20} />
-            {chatUnread && <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white" aria-hidden="true" />}
-          </button>
-          <button
-            onClick={() => router.push(calendarHref())}
-            className="relative p-2 bg-white/50 backdrop-blur-md rounded-full text-purple-500 hover:text-purple-600 transition-colors after:content-[''] after:absolute after:-inset-1"
-            aria-label="공유 캘린더"
-          >
-            <CalendarDays size={20} />
-          </button>
-          <button
-            onClick={() => router.push('/diary')}
-            className="relative p-2 bg-white/50 backdrop-blur-md rounded-full text-[#D9822B] hover:text-[#B86A1E] transition-colors after:content-[''] after:absolute after:-inset-1"
-            aria-label="꼼이어리"
-            title="꼼이어리"
-          >
-            <BookHeart size={20} />
-          </button>
-          <button
-            onClick={() => router.push('/settings')}
-            className="relative ml-0.5 w-8 h-8 flex items-center justify-center bg-white/35 backdrop-blur-md rounded-full text-slate-500 hover:text-slate-700 transition-colors after:content-[''] after:absolute after:-inset-1.5"
-            aria-label={hasUnreadNotice ? '설정 · 새 공지 있음' : '설정'}
-            title={hasUnreadNotice ? '설정 · 새 공지 있음' : '설정'}
-          >
-            <Settings size={18} />
-            {hasUnreadNotice && <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-amber-500 rounded-full ring-2 ring-white" aria-hidden="true" />}
-          </button>
+
+        {/* 아래: 큰 두 얼굴(좌) + 원래 크기 단추 5개(우) */}
+        <div className="flex items-center justify-between gap-3">
+          {/* 얼굴 = 오늘 고른 기분(없으면 웃는 얼굴). 꿀됑 먼저, 꼼이 다음 — 두 폰 모두 같은 순서 */}
+          <div className="flex items-center -space-x-2.5 shrink-0">
+            {(['우댕', '꼼이'] as const).map((who) => {
+              const m = moodFromKey(moods[who]?.emoji) ?? moodFromKey('happy');
+              return (
+                <div key={who} className={`w-10 h-10 rounded-full ${who === '우댕' ? 'bg-[#FFE4E8]' : 'bg-[#FDE8D7]'} ring-[2.5px] ring-[#FCFAF7] shadow-sm overflow-hidden`}>
+                  {/* 연결 보완: 꼼이 그림은 얼굴이 아래쪽(높이 약 68%)이라 확대 기준점만 얼굴로 */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={m ? moodImage(m, who) : ''} alt={who === '우댕' ? '꿀됑' : '꼼이'}
+                    className={`w-full h-full object-cover ${who === '우댕' ? 'origin-top' : 'origin-[50%_68%]'} scale-[1.4] text-[8px]`} />
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* 연결 보완: after:-inset-1 은 눈에 안 보이는 손가락 자리 넓히기(예전 단추와 같음) */}
+            <button type="button" onClick={() => { setChatOpen(true); setChatUnread(false); }} aria-label="꼼톡" title="꼼톡"
+              className="relative w-9 h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-[#FB7BA8] shadow-sm after:content-[''] after:absolute after:-inset-1">
+              <MessageCircle className="w-5 h-5" aria-hidden="true" />
+              {chatUnread && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" aria-hidden="true" />}
+            </button>
+
+            <button type="button" onClick={() => router.push(calendarHref())} aria-label="공유 캘린더"
+              className="relative w-9 h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-purple-500 shadow-sm after:content-[''] after:absolute after:-inset-1">
+              <CalendarDays className="w-5 h-5" aria-hidden="true" />
+            </button>
+
+            <button type="button" onClick={() => router.push('/diary')} aria-label="꼼이어리" title="꼼이어리"
+              className="relative w-9 h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-[#D9822B] shadow-sm after:content-[''] after:absolute after:-inset-1">
+              <BookHeart className="w-5 h-5" aria-hidden="true" />
+            </button>
+
+            {/* 나만 보는 노트(12/5 우댕 「노트가 있었으면 좋겠어 … 혼자만 쓰는 기능」) */}
+            <button type="button" onClick={() => router.push('/notes')} aria-label="내 노트" title="내 노트"
+              className="relative w-9 h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-teal-600 shadow-sm after:content-[''] after:absolute after:-inset-1">
+              <StickyNote className="w-5 h-5" aria-hidden="true" />
+            </button>
+
+            <button type="button" onClick={() => router.push('/settings')}
+              aria-label={hasUnreadNotice ? '설정 · 새 공지 있음' : '설정'}
+              title={hasUnreadNotice ? '설정 · 새 공지 있음' : '설정'}
+              className="relative w-8 h-8 rounded-full bg-white/35 flex items-center justify-center text-slate-500 after:content-[''] after:absolute after:-inset-1.5">
+              <Settings className="w-[17px] h-[17px]" aria-hidden="true" />
+              {hasUnreadNotice && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white" aria-hidden="true" />}
+            </button>
+          </div>
         </div>
       </header>
 
