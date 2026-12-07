@@ -11,6 +11,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import AsmrLogo from './AsmrLogo';
 
 export interface SleepSoundOption {
   id: string;
@@ -98,8 +99,8 @@ export function SleepSoundScreen({
           >
             <ArrowLeft size={24} />
           </motion.button>
-          <h1 className="text-xl font-extrabold text-[var(--sd-card-solid)] flex-grow text-center pr-10">
-            AS꼼R
+          <h1 className="flex-grow flex justify-center pr-10">
+            <AsmrLogo height={44} />
           </h1>
         </div>
 

@@ -3,7 +3,8 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Moon, Play, Pause } from 'lucide-react';
+import { Play, Pause } from 'lucide-react';
+import AsmrLogo from './AsmrLogo';
 
 export interface SleepSoundCardProps {
   playing: boolean;
@@ -46,9 +47,8 @@ export function SleepSoundCard({
       }}
     >
       {/* Card name line */}
-      <div className="flex items-center gap-1.5 text-[13.5px] font-bold text-[var(--sd-cardlabel)] mb-2">
-        <Moon size={16} />
-        <span>AS꼼R</span>
+      <div className="flex items-center -ml-1.5 -mt-1">
+        <AsmrLogo height={52} />
       </div>
 
       <div className="flex-grow flex flex-col justify-center items-start">
