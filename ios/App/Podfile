@@ -21,4 +21,12 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  # ⚠️ 엑스코드 27.2(2026-12)부터 최소 iOS 15 아래는 아예 빌드가 안 된다 — 캐패시터 포드는
+  #    13.0 으로 나와서 빌드 84 아카이브가 「deployment target 13.0」 으로 죽었다(사이담 9b3ba41 과 같은 처리).
+  #    포드도 앱과 같은 16.0 으로 맞춘다(위 platform 과 같아야 한다).
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+    end
+  end
 end
