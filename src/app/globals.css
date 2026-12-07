@@ -401,6 +401,19 @@
   .mood-sulk, .mood-fume, .mood-wobble { animation: none; }
 }
 
+/* 상대가 폰으로 보는 중일 때 얼굴 테두리만 2.4초로 은은하게 숨 쉰다. */
+@keyframes header-face-online-glow {
+  0%, 100% { filter: drop-shadow(0 0 1px rgba(16, 185, 129, 0.18)); }
+  50% { filter: drop-shadow(0 0 5px rgba(16, 185, 129, 0.52)); }
+}
+.header-face-online {
+  border: 2.5px solid #10b981;
+  animation: header-face-online-glow 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .header-face-online { animation: none; filter: none; }
+}
+
 /* 화면 높이 — Capacitor(contentInset)에서 100dvh 가 실제 뷰포트보다 큰 문제 보정.
    AppViewportHeight 가 --app-vh 에 documentElement.clientHeight 를 넣는다.
    폴백은 100dvh 라 var 가 없어도(브라우저/최초 렌더) 지금 동작 그대로 — 회귀 안전. */

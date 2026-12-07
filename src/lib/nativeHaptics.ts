@@ -1,5 +1,24 @@
 import type { LetterMood } from './letterMoods';
 import { isDemo } from './demo';
+import { haptic } from './feedback';
+
+// 얼굴처럼 작은 누르기는 iPhone 앱의 light impact를 쓰고, 웹·Android는 짧은 진동으로 맞춘다.
+export async function tapHaptic(): Promise<boolean> {
+  if (isDemo()) return false;
+  try {
+    const { Capacitor, registerPlugin } = await import('@capacitor/core');
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios') {
+      const bridge = registerPlugin('HapticBridge') as { tap(): Promise<void> };
+      await bridge.tap();
+      return true;
+    }
+  } catch {
+    // 옛 앱에는 tap 메서드가 없으므로 실패를 화면에 드러내지 않는다.
+    return false;
+  }
+  haptic(10);
+  return true;
+}
 
 // 네이티브 심장박동 햅틱 — 하트 받으면 폰이 두근두근(Core Haptics). PWA/웹은 no-op(false).
 export async function heartbeatHaptic(): Promise<boolean> {

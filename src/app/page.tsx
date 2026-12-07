@@ -74,6 +74,7 @@ import { subscribeDiaryMonthMeta, diaryPageId, type DiaryMeta } from '@/lib/diar
 import { subscribeHoneyBooks, backfillHoneyVisibility, type HoneyBook } from '@/lib/honeybrary';
 import { enterDemo, isDemo, leaveDemo } from '@/lib/demo';
 import { airFamily, isBadAir } from '@/lib/airGrade';
+import HeaderFaces from '@/components/home/HeaderFaces';
 
 // 등급별 테마 (배경 그라데이션·텍스트·막대 색을 한 색으로 통일)
 // 12/1부터 WHO 8단계 — 색은 네 묶음 그대로(lib/airGrade.ts airFamily)
@@ -248,6 +249,7 @@ export default function KkomMorningHome() {
   const [lastReadLetterId, setLastReadLetterId] = useState<string | null>(null);        // 이 기기(localStorage)
   const [syncedReadLetterId, setSyncedReadLetterId] = useState<string | null>(null);    // 다른 기기 포함(Firestore)
   const [moods, setMoods] = useState<MoodMap>({});
+  const [moodsLoaded, setMoodsLoaded] = useState(false);
   // 홈은 커버 1장 + 개수만 필요 (전체 배열 X — 코드리뷰 #8)
   const [latestMemory, setLatestMemory] = useState<Memory | null>(null);
   const [memoryCount, setMemoryCount] = useState(0);
@@ -337,7 +339,10 @@ export default function KkomMorningHome() {
     });
     // 폰에서 읽어도 데스크톱 점이 꺼지게 — 읽음 기록을 기기 사이에 실시간으로 맞춘다.
     const unsubLetterRead = subscribeLastReadLetterId(me, setSyncedReadLetterId);
-    const unsubMoods = subscribeTodayMoods(setMoods);
+    const unsubMoods = subscribeTodayMoods((nextMoods) => {
+      setMoods(nextMoods);
+      setMoodsLoaded(true);
+    });
     // 최신 1장만 실시간, 개수는 getCountFromServer(문서 다운로드 없음). 새 사진 오면 개수 재조회.
     const unsubMemories = subscribeLatestMemory((m) => {
       setLatestMemory(m);
@@ -1202,20 +1207,15 @@ export default function KkomMorningHome() {
 
         {/* 아래: 큰 두 얼굴(좌) + 원래 크기 단추 5개(우) */}
         <div className="flex items-center justify-between gap-3">
-          {/* 얼굴 = 오늘 고른 기분(없으면 웃는 얼굴). 꿀됑 먼저, 꼼이 다음 — 두 폰 모두 같은 순서 */}
-          <div className="flex items-center -space-x-2.5 shrink-0">
-            {(['우댕', '꼼이'] as const).map((who) => {
-              const m = moodFromKey(moods[who]?.emoji) ?? moodFromKey('happy');
-              return (
-                <div key={who} className={`w-10 h-10 rounded-full ${who === '우댕' ? 'bg-[#FFE4E8]' : 'bg-[#FDE8D7]'} ring-[2.5px] ring-[#FCFAF7] shadow-sm overflow-hidden`}>
-                  {/* 연결 보완: 꼼이 그림은 얼굴이 아래쪽(높이 약 68%)이라 확대 기준점만 얼굴로 */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={m ? moodImage(m, who) : ''} alt={who === '우댕' ? '꿀됑' : '꼼이'}
-                    className={`w-full h-full object-cover ${who === '우댕' ? 'origin-top' : 'origin-[50%_68%]'} scale-[1.4] text-[8px]`} />
-                </div>
-              );
-            })}
-          </div>
+          <HeaderFaces
+            me={userName}
+            moods={moods}
+            moodsLoaded={moodsLoaded}
+            partnerPresence={partnerPresence}
+            partnerWatchPresence={partnerWatchPresence}
+            onChooseMood={() => router.push('/quick/mood')}
+            onOpenChat={() => { setChatOpen(true); setChatUnread(false); }}
+          />
 
           <div className="flex items-center gap-1.5 shrink-0">
             {/* 연결 보완: after:-inset-1 은 눈에 안 보이는 손가락 자리 넓히기(예전 단추와 같음) */}
