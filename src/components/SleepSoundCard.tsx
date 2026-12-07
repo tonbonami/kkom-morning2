@@ -48,7 +48,7 @@ export function SleepSoundCard({
       {/* Card name line */}
       <div className="flex items-center gap-1.5 text-[13.5px] font-bold text-[var(--sd-cardlabel)] mb-2">
         <Moon size={16} />
-        <span>잠 소리</span>
+        <span>AS꼼R</span>
       </div>
 
       <div className="flex-grow flex flex-col justify-center items-start">

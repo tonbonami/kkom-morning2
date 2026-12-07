@@ -102,7 +102,7 @@ const MODULES: ModuleDef[] = [
   { id: 'air',      name: '미세먼지' },
   { id: 'weather',  name: '오늘 밖' },
   { id: 'skin',     name: '꿀닥터' },     // 꼼이 피부 일지 — 둘 다 보임, 안은 PIN 잠금(/skin)
-  { id: 'sleep',    name: '잠 소리' },    // 잘 때 빗소리·백색소음 — 소리는 아이폰 앱이 냄(화면 잠가도 계속), 자세히는 /sleep
+  { id: 'sleep',    name: 'AS꼼R' },     // 「잠 소리」→「AS꼼R」(우댕 12/8) · 잘 때 빗소리·백색소음 — 소리는 아이폰 앱이 냄(화면 잠가도 계속), 자세히는 /sleep
   { id: 'mood',     name: '오늘의 기분' },
   { id: 'dday',     name: '함께한 지' },
   { id: 'calendar', name: '달력' },     // 꼼캘(/calendar) — 2026-11-19 「달력 합치지 말자 … 꼼캘은 원래대로」로 되살림

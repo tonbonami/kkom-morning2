@@ -99,7 +99,7 @@ export function SleepSoundScreen({
             <ArrowLeft size={24} />
           </motion.button>
           <h1 className="text-xl font-extrabold text-[var(--sd-card-solid)] flex-grow text-center pr-10">
-            잠 소리
+            AS꼼R
           </h1>
         </div>
 

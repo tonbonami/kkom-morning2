@@ -285,8 +285,8 @@ final class SleepSoundManager {
     private func updateNowPlaying() {
         let center = MPNowPlayingInfoCenter.default()
         guard playing else { center.nowPlayingInfo = nil; return }
-        var info: [String: Any] = [MPMediaItemPropertyTitle: Self.sounds[soundId] ?? "잠 소리",
-                                   MPMediaItemPropertyArtist: "꼼모닝 잠 소리",
+        var info: [String: Any] = [MPMediaItemPropertyTitle: Self.sounds[soundId] ?? "AS꼼R",
+                                   MPMediaItemPropertyArtist: "꼼모닝 AS꼼R",
                                    MPNowPlayingInfoPropertyIsLiveStream: true,
                                    MPNowPlayingInfoPropertyPlaybackRate: 1.0]
         if let img = UIImage(named: "AppIcon") ?? UIImage(named: "SleepArtwork") {
