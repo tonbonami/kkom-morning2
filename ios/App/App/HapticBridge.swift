@@ -104,9 +104,19 @@ public class HapticBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "HapticBridgePlugin"
     public let jsName = "HapticBridge"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "heartbeat", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "letterMood", returnType: CAPPluginReturnPromise)
     ]
+    @objc func tap(_ call: CAPPluginCall) {
+        // 작은 버튼 누름은 메인 스레드에서 가벼운 한 번만 울린다.
+        DispatchQueue.main.async {
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.prepare()
+            generator.impactOccurred()
+            call.resolve()
+        }
+    }
     @objc func heartbeat(_ call: CAPPluginCall) {
         HeartHaptics.shared.heartbeat()
         call.resolve()
