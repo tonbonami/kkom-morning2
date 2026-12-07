@@ -23,6 +23,7 @@ export type NoteItem = {
   pinned: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;
+  pending: boolean;
 };
 
 export interface NotesScreenProps {
@@ -31,18 +32,29 @@ export interface NotesScreenProps {
   notes: NoteItem[]; // 최근 고친 순으로 이미 정렬됨
   loading: boolean;
   error: string | null;
+  notice: string | null;
   onBack: () => void;
   onRetry: () => void;
-  /** id 없으면 새 노트. 저장이 끝나면 resolve. 실패하면 reject(화면에 「저장을 못 했어요」 짧게) */
-  onSave: (draft: { id?: string; title: string; body: string; pinned: boolean }) => Promise<void>;
+  onCreateId: () => string;
+  onPersistDraft: (draft: NoteDraft) => void;
+  onDiscardDraft: (id: string) => void;
+  /** create=true인 첫 쓰기만 setDoc, 이후 쓰기는 같은 id에 updateDoc한다. */
+  onSave: (draft: NoteDraft, create: boolean) => Promise<void>;
   onTogglePin: (id: string, pinned: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
 
+type NoteDraft = {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+};
+
 type EditorSession = {
   mode: 'new' | 'edit';
   initial: {
-    id?: string;
+    id: string;
     title: string;
     body: string;
     pinned: boolean;
@@ -147,14 +159,22 @@ function getNoteDisplay(note: NoteItem): { title: string; preview: string } {
   return { title: fallbackTitle, preview };
 }
 
+function draftFingerprint(draft: Pick<NoteDraft, 'title' | 'body' | 'pinned'>): string {
+  return JSON.stringify([draft.title.trim(), draft.body.replace(/\s+$/, ''), draft.pinned]);
+}
+
 export default function NotesScreen({
   me,
   partner,
   notes,
   loading,
   error,
+  notice,
   onBack,
   onRetry,
+  onCreateId,
+  onPersistDraft,
+  onDiscardDraft,
   onSave,
   onTogglePin,
   onDelete,
@@ -165,30 +185,46 @@ export default function NotesScreen({
   const [draftBody, setDraftBody] = useState('');
   const [draftPinned, setDraftPinned] = useState(false);
 
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<NoteItem | null>(null);
 
   const [pinningId, setPinningId] = useState<string | null>(null);
   const [listActionError, setListActionError] = useState<string | null>(null);
 
   const bodyInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const autosaveTimerRef = useRef<number | null>(null);
+  const deleteTimerRef = useRef<number | null>(null);
+  const pendingDeleteRef = useRef<NoteItem | null>(null);
+  const pendingDeleteDraftRef = useRef<NoteDraft | null>(null);
+  const pendingDeleteNeedsDraftRef = useRef(false);
+  const createdRef = useRef(false);
+  const lastQueuedRef = useRef('');
+  const lastLocalFingerprintRef = useRef('');
+  const acknowledgedFingerprintRef = useRef<string | null>(null);
+  const saveSequenceRef = useRef(0);
+  const latestDraftRef = useRef<NoteDraft | null>(null);
+  const queueLatestSaveRef = useRef<() => void>(() => undefined);
+  const onDeleteRef = useRef(onDelete);
 
   const now = new Date();
   const trimmedQuery = query.trim();
   const normalizedQuery = trimmedQuery.toLowerCase();
   const isSearching = normalizedQuery.length > 0;
 
+  const visibleNotes = useMemo(
+    () => notes.filter((note) => note.id !== pendingDelete?.id),
+    [notes, pendingDelete],
+  );
+
   const filteredNotes = useMemo(() => {
-    if (!normalizedQuery) return notes;
-    return notes.filter(
+    if (!normalizedQuery) return visibleNotes;
+    return visibleNotes.filter(
       (note) =>
         note.title.toLowerCase().includes(normalizedQuery) ||
         note.body.toLowerCase().includes(normalizedQuery),
     );
-  }, [notes, normalizedQuery]);
+  }, [visibleNotes, normalizedQuery]);
 
   const pinnedNotes = useMemo(
     () => filteredNotes.filter((note) => note.pinned),
@@ -201,15 +237,20 @@ export default function NotesScreen({
 
   const closeEditor = useCallback(() => {
     setEditorSession(null);
-    setSaveError(null);
-    setDeleteError(null);
     setConfirmDeleteOpen(false);
   }, []);
 
   const openNewNote = useCallback(() => {
+    const id = onCreateId();
+    createdRef.current = false;
+    lastQueuedRef.current = draftFingerprint({ title: '', body: '', pinned: false });
+    lastLocalFingerprintRef.current = lastQueuedRef.current;
+    acknowledgedFingerprintRef.current = lastQueuedRef.current;
+    saveSequenceRef.current += 1;
     setEditorSession({
       mode: 'new',
       initial: {
+        id,
         title: '',
         body: '',
         pinned: false,
@@ -220,12 +261,16 @@ export default function NotesScreen({
     setDraftTitle('');
     setDraftBody('');
     setDraftPinned(false);
-    setSaveError(null);
-    setDeleteError(null);
+    setSaveStatus('saved');
     setConfirmDeleteOpen(false);
-  }, []);
+  }, [onCreateId]);
 
   const openEditNote = useCallback((note: NoteItem) => {
+    createdRef.current = true;
+    lastQueuedRef.current = draftFingerprint(note);
+    lastLocalFingerprintRef.current = lastQueuedRef.current;
+    acknowledgedFingerprintRef.current = note.pending ? null : lastQueuedRef.current;
+    saveSequenceRef.current += 1;
     setEditorSession({
       mode: 'edit',
       initial: {
@@ -240,73 +285,117 @@ export default function NotesScreen({
     setDraftTitle(note.title);
     setDraftBody(note.body);
     setDraftPinned(note.pinned);
-    setSaveError(null);
-    setDeleteError(null);
+    setSaveStatus(note.pending ? 'saving' : 'saved');
     setConfirmDeleteOpen(false);
   }, []);
 
-  const handleSaveAndClose = useCallback(async () => {
-    if (!editorSession || saving || deleting) return;
+  const currentDraft = editorSession ? {
+    id: editorSession.initial.id,
+    title: draftTitle,
+    body: draftBody,
+    pinned: draftPinned,
+  } : null;
+  latestDraftRef.current = currentDraft;
+  onDeleteRef.current = onDelete;
 
-    const trimmedTitle = draftTitle.trim();
-    const hasContent = trimmedTitle.length > 0 || draftBody.trim().length > 0;
+  const queueLatestSave = useCallback(() => {
+    const draft = latestDraftRef.current;
+    if (!draft || (!draft.title.trim() && !draft.body.trim())) return;
+    const fingerprint = draftFingerprint(draft);
+    if (fingerprint === lastQueuedRef.current) return;
 
-    if (!hasContent) {
-      closeEditor();
-      return;
-    }
-
-    const hasChanges =
-      editorSession.mode === 'new' ||
-      trimmedTitle !== editorSession.initial.title.trim() ||
-      draftBody !== editorSession.initial.body ||
-      draftPinned !== editorSession.initial.pinned;
-
-    if (!hasChanges) {
-      closeEditor();
-      return;
-    }
-
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await onSave({
-        ...(editorSession.initial.id ? { id: editorSession.initial.id } : {}),
-        title: trimmedTitle,
-        body: draftBody,
-        pinned: draftPinned,
+    lastQueuedRef.current = fingerprint;
+    const create = !createdRef.current;
+    createdRef.current = true;
+    const sequence = ++saveSequenceRef.current;
+    setSaveStatus('saving');
+    void onSave(draft, create)
+      .then(() => {
+        acknowledgedFingerprintRef.current = fingerprint;
+        const latest = latestDraftRef.current;
+        if (
+          sequence === saveSequenceRef.current && latest &&
+          draftFingerprint(latest) === fingerprint
+        ) setSaveStatus('saved');
+      })
+      .catch(() => {
+        if (create) createdRef.current = false;
+        if (lastQueuedRef.current === fingerprint) lastQueuedRef.current = '__failed__';
+        setListActionError('저장을 못 했어요 — 글은 이 폰에 남아 있어요');
       });
-      closeEditor();
-    } catch {
-      setSaveError('저장을 못 했어요');
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    editorSession,
-    saving,
-    deleting,
-    draftTitle,
-    draftBody,
-    draftPinned,
-    onSave,
-    closeEditor,
-  ]);
+  }, [onSave]);
+  queueLatestSaveRef.current = queueLatestSave;
 
-  const handleConfirmDelete = useCallback(async () => {
-    if (!editorSession?.initial.id || deleting || saving) return;
-
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await onDelete(editorSession.initial.id);
+  const handleSaveAndClose = useCallback(() => {
+    const draft = latestDraftRef.current;
+    if (!draft) return;
+    if (!draft.title.trim() && !draft.body.trim()) {
+      onDiscardDraft(draft.id);
       closeEditor();
-    } catch {
-      setDeleteError('노트를 지우지 못했어요');
-    } finally {
-      setDeleting(false);
+      return;
     }
-  }, [editorSession, deleting, saving, onDelete, closeEditor]);
+
+    const fingerprint = draftFingerprint(draft);
+    if (
+      fingerprint === lastQueuedRef.current &&
+      fingerprint === acknowledgedFingerprintRef.current
+    ) {
+      onDiscardDraft(draft.id);
+      closeEditor();
+      return;
+    }
+
+    // 닫기 직전 임시본과 Firestore 쓰기만 걸고 서버 응답은 기다리지 않는다.
+    onPersistDraft(draft);
+    queueLatestSave();
+    closeEditor();
+  }, [closeEditor, onDiscardDraft, onPersistDraft, queueLatestSave]);
+
+  const commitPendingDelete = useCallback(() => {
+    const note = pendingDeleteRef.current;
+    if (!note) return;
+    if (deleteTimerRef.current !== null) window.clearTimeout(deleteTimerRef.current);
+    deleteTimerRef.current = null;
+    pendingDeleteRef.current = null;
+    pendingDeleteDraftRef.current = null;
+    pendingDeleteNeedsDraftRef.current = false;
+    setPendingDelete(null);
+    void onDeleteRef.current(note.id).catch(() => {
+      setListActionError('노트를 지우지 못했어요');
+    });
+  }, []);
+
+  const handleConfirmDelete = useCallback(() => {
+    if (!editorSession?.initial.id) return;
+    if (pendingDeleteRef.current) commitPendingDelete();
+    const note = notes.find((item) => item.id === editorSession.initial.id);
+    if (!note) return;
+
+    const draft = latestDraftRef.current;
+    pendingDeleteDraftRef.current = draft;
+    pendingDeleteNeedsDraftRef.current = Boolean(
+      draft && (draft.title.trim() || draft.body.trim()) &&
+      draftFingerprint(draft) !== acknowledgedFingerprintRef.current,
+    );
+    // 되돌릴 때 최신 편집도 다시 보이도록 삭제 대기 전에 마지막 쓰기를 큐에 넣는다.
+    queueLatestSave();
+    onDiscardDraft(note.id);
+    pendingDeleteRef.current = note;
+    setPendingDelete(note);
+    closeEditor();
+    deleteTimerRef.current = window.setTimeout(commitPendingDelete, 5000);
+  }, [closeEditor, commitPendingDelete, editorSession, notes, onDiscardDraft, queueLatestSave]);
+
+  const undoDelete = useCallback(() => {
+    if (deleteTimerRef.current !== null) window.clearTimeout(deleteTimerRef.current);
+    deleteTimerRef.current = null;
+    pendingDeleteRef.current = null;
+    const draft = pendingDeleteDraftRef.current;
+    if (draft && pendingDeleteNeedsDraftRef.current) onPersistDraft(draft);
+    pendingDeleteDraftRef.current = null;
+    pendingDeleteNeedsDraftRef.current = false;
+    setPendingDelete(null);
+  }, [onPersistDraft]);
 
   const handleListPinToggle = useCallback(
     async (note: NoteItem) => {
@@ -323,6 +412,67 @@ export default function NotesScreen({
     },
     [onTogglePin, pinningId],
   );
+
+  // 바뀐 입력은 즉시 기기에 남기고, 1.5초 동안 입력이 멈췄을 때 서버 쓰기를 건다.
+  useEffect(() => {
+    if (!editorSession) return;
+    const draft: NoteDraft = {
+      id: editorSession.initial.id,
+      title: draftTitle,
+      body: draftBody,
+      pinned: draftPinned,
+    };
+    const fingerprint = draftFingerprint(draft);
+    if (fingerprint === lastLocalFingerprintRef.current) return;
+    lastLocalFingerprintRef.current = fingerprint;
+
+    if (
+      fingerprint === lastQueuedRef.current &&
+      fingerprint === acknowledgedFingerprintRef.current
+    ) {
+      onDiscardDraft(draft.id);
+      setSaveStatus('saved');
+      return;
+    }
+
+    onPersistDraft(draft);
+    setSaveStatus('saving');
+    if (fingerprint === lastQueuedRef.current) return;
+    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = window.setTimeout(() => {
+      autosaveTimerRef.current = null;
+      queueLatestSaveRef.current();
+    }, 1500);
+    return () => {
+      if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    };
+  }, [editorSession, draftTitle, draftBody, draftPinned, onPersistDraft]);
+
+  // iOS가 웹뷰를 숨기기 시작하면 타이머를 기다리지 않고 저장·삭제를 바로 큐에 넣는다.
+  useEffect(() => {
+    const flush = () => {
+      queueLatestSaveRef.current();
+      commitPendingDelete();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, [commitPendingDelete]);
+
+  // 화면 자체가 사라져도 5초 대기 중인 삭제와 열린 글의 마지막 저장을 남기지 않는다.
+  useEffect(() => () => {
+    queueLatestSaveRef.current();
+    const note = pendingDeleteRef.current;
+    if (note) void onDeleteRef.current(note.id).catch(() => undefined);
+    if (deleteTimerRef.current !== null) window.clearTimeout(deleteTimerRef.current);
+  }, []);
 
   // 새 노트 열릴 때 본문에 바로 커서 배치
   useEffect(() => {
@@ -349,14 +499,14 @@ export default function NotesScreen({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (confirmDeleteOpen) {
-        if (!deleting) setConfirmDeleteOpen(false);
+        setConfirmDeleteOpen(false);
         return;
       }
-      void handleSaveAndClose();
+      handleSaveAndClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editorSession, confirmDeleteOpen, deleting, handleSaveAndClose]);
+  }, [editorSession, confirmDeleteOpen, handleSaveAndClose]);
 
   const liveEditingNote = useMemo(() => {
     if (!editorSession?.initial.id) return null;
@@ -389,11 +539,15 @@ export default function NotesScreen({
               <h3 className="text-[16px] font-bold leading-snug text-[color:var(--sd-ink)] truncate">
                 {title}
               </h3>
-              {updatedLabel && (
-                <span className="shrink-0 text-[12px] text-[color:var(--sd-faint)] tabular-nums">
-                  {updatedLabel}
-                </span>
-              )}
+              <div className="shrink-0 flex items-center gap-1.5 text-[12px] text-[color:var(--sd-faint)]">
+                {note.pending && (
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />
+                    저장 중
+                  </span>
+                )}
+                {updatedLabel && <span className="tabular-nums">{updatedLabel}</span>}
+              </div>
             </div>
             {preview && (
               <p className="mt-1 text-[15px] leading-relaxed text-[color:var(--sd-muted)] whitespace-pre-line line-clamp-2 break-words">
@@ -425,9 +579,9 @@ export default function NotesScreen({
     );
   };
 
-  const showInitialLoading = loading && notes.length === 0;
-  const showFullError = Boolean(error) && notes.length === 0 && !loading;
-  const showEmpty = !loading && !error && notes.length === 0;
+  const showInitialLoading = loading && visibleNotes.length === 0;
+  const showFullError = Boolean(error) && visibleNotes.length === 0 && !loading;
+  const showEmpty = !loading && !error && visibleNotes.length === 0;
 
   return (
     <div
@@ -450,7 +604,7 @@ export default function NotesScreen({
             <h1 className="text-[22px] font-bold tracking-tight text-[color:var(--sd-ink)]">
               내 노트
             </h1>
-            {loading && notes.length > 0 && (
+            {loading && visibleNotes.length > 0 && (
               <Loader2 className="w-4 h-4 animate-spin text-teal-500 shrink-0" />
             )}
           </div>
@@ -462,7 +616,7 @@ export default function NotesScreen({
       </header>
 
       {/* 검색칸 */}
-      {notes.length > 0 && (
+      {visibleNotes.length > 0 && (
         <div className="mb-4">
           <div className="flex items-center gap-1 rounded-[20px] bg-[var(--sd-surface-2)] border border-[color:var(--sd-line)] pl-3.5 pr-1 focus-within:border-teal-500/70 transition-colors">
             <Search className="w-4 h-4 shrink-0 text-[color:var(--sd-faint)]" />
@@ -490,7 +644,7 @@ export default function NotesScreen({
       )}
 
       {/* 기존 목록이 있는 상태에서의 오류 안내 */}
-      {error && notes.length > 0 && (
+      {error && visibleNotes.length > 0 && (
         <div
           role="alert"
           className="mb-4 rounded-[22px] bg-[var(--sd-card)] border border-[color:var(--sd-line)] [box-shadow:var(--sd-shadow-card)] px-4 py-3 flex items-center justify-between gap-3"
@@ -506,6 +660,15 @@ export default function NotesScreen({
             <RotateCcw className="w-3.5 h-3.5" />
             <span>다시 시도</span>
           </button>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          role="status"
+          className="mb-3 rounded-[18px] bg-teal-500/10 border border-teal-500/20 px-3.5 py-2.5 text-[14px] text-teal-700 dark:text-teal-300"
+        >
+          {notice}
         </div>
       )}
 
@@ -584,7 +747,7 @@ export default function NotesScreen({
           </div>
         )}
 
-        {!showInitialLoading && !showFullError && notes.length > 0 && (
+        {!showInitialLoading && !showFullError && visibleNotes.length > 0 && (
           <>
             {isSearching ? (
               filteredNotes.length === 0 ? (
@@ -657,10 +820,9 @@ export default function NotesScreen({
               <div className="shrink-0 px-3 pb-2 border-b border-[color:var(--sd-line)] flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => void handleSaveAndClose()}
-                  disabled={saving || deleting}
+                  onClick={handleSaveAndClose}
                   aria-label="뒤로"
-                  className="min-w-[44px] min-h-[44px] px-2 rounded-full flex items-center gap-1 text-[15px] font-medium text-[color:var(--sd-ink)] active:opacity-70 disabled:opacity-50"
+                  className="min-w-[44px] min-h-[44px] px-2 rounded-full flex items-center gap-1 text-[15px] font-medium text-[color:var(--sd-ink)] active:opacity-70"
                 >
                   <ArrowLeft className="w-5 h-5" />
                   <span>닫기</span>
@@ -670,10 +832,9 @@ export default function NotesScreen({
                   <button
                     type="button"
                     onClick={() => setDraftPinned((prev) => !prev)}
-                    disabled={saving || deleting}
                     aria-label={draftPinned ? '고정 해제' : '고정'}
                     aria-pressed={draftPinned}
-                    className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors disabled:opacity-50 ${
+                    className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
                       draftPinned
                         ? 'text-amber-500 bg-amber-500/12'
                         : 'text-[color:var(--sd-muted)]'
@@ -686,12 +847,10 @@ export default function NotesScreen({
                     <button
                       type="button"
                       onClick={() => {
-                        setDeleteError(null);
                         setConfirmDeleteOpen(true);
                       }}
-                      disabled={saving || deleting}
                       aria-label="노트 지우기"
-                      className="w-11 h-11 rounded-full flex items-center justify-center text-[color:var(--sd-muted)] hover:text-red-500 active:opacity-70 disabled:opacity-50"
+                      className="w-11 h-11 rounded-full flex items-center justify-center text-[color:var(--sd-muted)] hover:text-red-500 active:opacity-70"
                     >
                       <Trash2 className="w-5 h-5" />
                     </button>
@@ -699,46 +858,26 @@ export default function NotesScreen({
 
                   <button
                     type="button"
-                    onClick={() => void handleSaveAndClose()}
-                    disabled={saving || deleting}
-                    className="ml-1 min-h-[44px] px-4 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-[15px] font-semibold flex items-center gap-1.5 active:opacity-85 disabled:opacity-60"
+                    onClick={handleSaveAndClose}
+                    className="ml-1 min-h-[44px] px-4 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-[15px] font-semibold flex items-center gap-1.5 active:opacity-85"
                   >
-                    {saving ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Check className="w-4 h-4" />
-                    )}
+                    <Check className="w-4 h-4" />
                     <span>완료</span>
                   </button>
                 </div>
               </div>
 
-              {/* 저장 실패 알림 */}
-              {saveError && (
-                <div
-                  role="alert"
-                  className="mx-4 mt-3 rounded-[16px] bg-red-500/10 border border-red-500/25 px-3.5 py-2 flex items-center justify-between gap-2"
-                >
-                  <span className="text-[14px] font-medium text-red-600 dark:text-red-400">
-                    {saveError}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={closeEditor}
-                    className="min-h-[44px] px-2 text-[13px] font-medium text-[color:var(--sd-muted)] underline underline-offset-2 shrink-0"
-                  >
-                    저장 안 하고 닫기
-                  </button>
-                </div>
-              )}
-
               {/* 입력 영역 */}
               <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 flex flex-col">
-                {editorMetaText && (
-                  <p className="text-[12px] text-[color:var(--sd-faint)] mb-2">
-                    {editorMetaText}
-                  </p>
-                )}
+                <div className="mb-2 flex items-center justify-between gap-3 text-[12px] text-[color:var(--sd-faint)]">
+                  <span>{editorMetaText}</span>
+                  <span className="shrink-0 flex items-center gap-1">
+                    {saveStatus === 'saving' && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />
+                    )}
+                    {saveStatus === 'saving' ? '저장 중…' : '저장됨'}
+                  </span>
+                </div>
 
                 <input
                   type="text"
@@ -791,28 +930,19 @@ export default function NotesScreen({
                       지운 노트는 다시 되돌릴 수 없어요.
                     </p>
 
-                    {deleteError && (
-                      <p role="alert" className="mt-2.5 text-[13px] text-red-600 dark:text-red-400">
-                        {deleteError}
-                      </p>
-                    )}
-
                     <div className="mt-5 grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteOpen(false)}
-                        disabled={deleting}
-                        className="min-h-[44px] rounded-[16px] bg-[var(--sd-surface-2)] text-[15px] font-semibold text-[color:var(--sd-ink)] active:opacity-80 disabled:opacity-50"
+                        className="min-h-[44px] rounded-[16px] bg-[var(--sd-surface-2)] text-[15px] font-semibold text-[color:var(--sd-ink)] active:opacity-80"
                       >
                         취소
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleConfirmDelete()}
-                        disabled={deleting}
-                        className="min-h-[44px] rounded-[16px] bg-red-600 hover:bg-red-700 text-white text-[15px] font-semibold flex items-center justify-center gap-1.5 active:opacity-85 disabled:opacity-60"
+                        onClick={handleConfirmDelete}
+                        className="min-h-[44px] rounded-[16px] bg-red-600 hover:bg-red-700 text-white text-[15px] font-semibold flex items-center justify-center gap-1.5 active:opacity-85"
                       >
-                        {deleting && <Loader2 className="w-4 h-4 animate-spin" />}
                         <span>지우기</span>
                       </button>
                     </div>
@@ -820,6 +950,30 @@ export default function NotesScreen({
                 </motion.div>
               )}
             </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {pendingDelete && (
+          <motion.div
+            initial={{ y: 18, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 12, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            role="status"
+            className="fixed z-[80] inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+20px)] pointer-events-none"
+          >
+            <div className="pointer-events-auto max-w-sm mx-auto min-h-[48px] rounded-[18px] bg-[var(--sd-ink)] text-[color:var(--sd-card-solid)] shadow-lg px-4 flex items-center justify-between gap-3">
+              <span className="text-[14px] font-medium">노트를 지웠어요 ·</span>
+              <button
+                type="button"
+                onClick={undoDelete}
+                className="min-h-[44px] px-1 text-[14px] font-bold text-teal-300 active:opacity-75"
+              >
+                되돌리기
+              </button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
