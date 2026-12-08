@@ -50,15 +50,15 @@ export interface PraiseSticker {
 // 옛 doc의 .png 경로는 normalizeStickerImage가 .webp로 자동 매핑.
 export const PRAISE_STICKERS: PraiseSticker[] = [
   // 클래식 — 작은/단순 = line, 메달/왕관 = stamp
-  { emoji: '⭐', label: '반짝별',   color: 'bg-amber-100 text-amber-700',     sheet: 'classic', category: 'line',  image: '/praise/classic/1.webp' },
-  { emoji: '💚', label: '초록하트', color: 'bg-emerald-100 text-emerald-700', sheet: 'classic', category: 'line',  image: '/praise/classic/2.webp' },
-  { emoji: '🌷', label: '꽃송이',   color: 'bg-rose-100 text-rose-700',       sheet: 'classic', category: 'line',  image: '/praise/classic/3.webp' },
-  { emoji: '🍀', label: '행운잎',   color: 'bg-lime-100 text-lime-700',       sheet: 'classic', category: 'line',  image: '/praise/classic/4.webp' },
-  { emoji: '🫧', label: '몽글버블', color: 'bg-cyan-100 text-cyan-700',       sheet: 'classic', category: 'line',  image: '/praise/classic/5.webp' },
-  { emoji: '🍯', label: '달콤꿀',   color: 'bg-yellow-100 text-yellow-700',   sheet: 'classic', category: 'line',  image: '/praise/classic/6.webp' },
-  { emoji: '🎀', label: '리본하트', color: 'bg-pink-100 text-pink-700',       sheet: 'classic', category: 'line',  image: '/praise/classic/7.webp' },
-  { emoji: '🏅', label: '잘했장',   color: 'bg-orange-100 text-orange-700',   sheet: 'classic', category: 'stamp', image: '/praise/classic/8.webp' },
-  { emoji: '👑', label: '왕칭찬',   color: 'bg-yellow-100 text-yellow-700',   sheet: 'classic', category: 'stamp', image: '/praise/classic/9.webp' },
+  { emoji: '⭐', label: '반짝별',   color: 'bg-amber-100 text-amber-700',     sheet: 'classic', category: 'line',  image: '/praise/classic/1.webp?v=2' },
+  { emoji: '💚', label: '초록하트', color: 'bg-emerald-100 text-emerald-700', sheet: 'classic', category: 'line',  image: '/praise/classic/2.webp?v=2' },
+  { emoji: '🌷', label: '꽃송이',   color: 'bg-rose-100 text-rose-700',       sheet: 'classic', category: 'line',  image: '/praise/classic/3.webp?v=2' },
+  { emoji: '🍀', label: '행운잎',   color: 'bg-lime-100 text-lime-700',       sheet: 'classic', category: 'line',  image: '/praise/classic/4.webp?v=2' },
+  { emoji: '🫧', label: '몽글버블', color: 'bg-cyan-100 text-cyan-700',       sheet: 'classic', category: 'line',  image: '/praise/classic/5.webp?v=2' },
+  { emoji: '🍯', label: '달콤꿀',   color: 'bg-yellow-100 text-yellow-700',   sheet: 'classic', category: 'line',  image: '/praise/classic/6.webp?v=2' },
+  { emoji: '🎀', label: '리본하트', color: 'bg-pink-100 text-pink-700',       sheet: 'classic', category: 'line',  image: '/praise/classic/7.webp?v=2' },
+  { emoji: '🏅', label: '잘했장',   color: 'bg-orange-100 text-orange-700',   sheet: 'classic', category: 'stamp', image: '/praise/classic/8.webp?v=2' },
+  { emoji: '👑', label: '왕칭찬',   color: 'bg-yellow-100 text-yellow-700',   sheet: 'classic', category: 'stamp', image: '/praise/classic/9.webp?v=2' },
   // 꿀됑·꼼이 — 포차코 9장과 같은 동작으로 바꿔 그림(우댕 「칭찬 포차코 9장도 바꿔줘」→「다 OK」 2026-11-28, 원본 kkom-upgrade/art/praise9).
   //   고르는 칸엔 이것만 나오고 포차코는 안 나온다. 옛 칭찬에 붙은 포차코는 저장된 주소 그대로 보인다.
   { emoji: '⭐', label: '별 번쩍 꼼이',   color: 'bg-amber-100 text-amber-700',     sheet: 'chars', category: 'stamp', image: '/praise/chars/1.webp' },
@@ -129,16 +129,23 @@ function normalizeStickerImage(image?: string, imageIndex?: number): string | un
   if (!image) return undefined;
   // v2 스프라이트 시트 경로 보정
   if (image === '/praise%201.png' || image === '/praise 1.png' || image === '/praise-classic.png') {
-    return `/praise/classic/${(imageIndex ?? 0) + 1}.webp`;
+    return withClassicVersion(`/praise/classic/${(imageIndex ?? 0) + 1}.webp`);
   }
   if (image === '/prase%202.png' || image === '/prase 2.png' || image === '/praise-pochacco.png') {
     return `/praise/pochacco/${(imageIndex ?? 0) + 1}.webp`;
   }
   // v2 개별 .png → .webp
   if (image.endsWith('.png') && (image.startsWith('/praise/classic/') || image.startsWith('/praise/pochacco/'))) {
-    return image.replace(/\.png$/, '.webp');
+    return withClassicVersion(image.replace(/\.png$/, '.webp'));
   }
-  return image;
+  return withClassicVersion(image);
+}
+
+// 2026-12-08 클래식 9종 다시 땀(구워진 바둑판·흰 조각 제거). 파일 이름이 같아 폰·CDN 캐시가 옛 그림을 내므로
+// 옛 doc 에 저장된 '/praise/classic/N.webp' 에도 판 번호를 붙여 새 그림을 받게 한다.
+const CLASSIC_VERSION = 'v=2';
+function withClassicVersion(image: string): string {
+  return /^\/praise\/classic\/\d\.webp$/.test(image) ? `${image}?${CLASSIC_VERSION}` : image;
 }
 
 function toView(id: string, d: PraiseDoc): PraiseItemView {
