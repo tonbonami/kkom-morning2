@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 꼼모닝 자동 배포 — 빌드번호 +1 → 아카이브 → TestFlight 업로드 (한 방)
-# 사용법: scripts/deploy.sh
+# 사용법: scripts/deploy.sh ["이 빌드에서 달라진 것" 또는 글 파일]  → TestFlight 「테스트할 항목」에도 넣음
 # 준비물(한 번만): scripts/.deploy-env (ASC_KEY_ID, ASC_ISSUER_ID)
 #                 ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8
 set -euo pipefail
@@ -65,3 +65,16 @@ xcrun altool --upload-app --type ios -f "$EXPORT/App.ipa" --apiKey "$ASC_KEY_ID"
 echo ""
 echo "✅ build ${NEXT} 업로드 완료 → App Store Connect 처리(몇 분) 후 TestFlight에 뜸"
 echo "   (빌드번호 커밋 잊지 말기: git commit)"
+
+# ── TestFlight 「테스트할 항목」 — 이 빌드에서 달라진 것(우댕 12/8 「업뎃해도 뭐가 바뀌는지 모르는데」) ──
+# 사용: scripts/deploy.sh "홈 얼굴을 누르면 가벼운 진동이 와요"  (첫 인자가 파일이면 그 내용)
+NOTES="${1:-}"
+if [[ -n "$NOTES" ]]; then
+  NOTES_FILE="$(mktemp)"
+  if [[ -f "$NOTES" ]]; then cp "$NOTES" "$NOTES_FILE"; else printf '%s\n' "$NOTES" > "$NOTES_FILE"; fi
+  echo "▶ 테스트할 항목 넣기(빌드가 처리돼 나타날 때까지 기다림, 최대 25분)"
+  node scripts/tf-notes.mjs "$NEXT" "$NOTES_FILE" --wait || echo "⚠️ 테스트할 항목을 못 넣음 — 나중에: node scripts/tf-notes.mjs ${NEXT} 파일"
+  rm -f "$NOTES_FILE"
+else
+  echo "ℹ️ 테스트할 항목 없음 — 넣으려면: node scripts/tf-notes.mjs ${NEXT} 파일"
+fi
