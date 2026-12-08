@@ -70,6 +70,15 @@ export const PRAISE_STICKERS: PraiseSticker[] = [
   { emoji: '✨', label: '폴짝 꼼이',      color: 'bg-lime-100 text-lime-700',       sheet: 'chars', category: 'line',  image: '/praise/chars/7.webp' },
   { emoji: '👑', label: '왕 꿀됑',        color: 'bg-yellow-100 text-yellow-700',   sheet: 'chars', category: 'stamp', image: '/praise/chars/8.webp' },
   { emoji: '🤗', label: '꼬옥 꼼이',      color: 'bg-amber-100 text-amber-700',     sheet: 'chars', category: 'stamp', image: '/praise/chars/9.webp' },
+  // 칭찬 앨범(V2)용 새 그림 7장 — 빈 종이 카드를 든 꿀됑 4·꼼이 3(원본 art/praise-v2-12, 우댕 「넣어」 2026-12-08).
+  //   테이프 카드 꼼이(m2)는 「표정 무서워」로 뺌. 다시 그리면 17번으로.
+  { emoji: '🙌', label: '팻말 번쩍 꿀됑', color: 'bg-yellow-100 text-yellow-700',   sheet: 'chars', category: 'stamp', image: '/praise/chars/10.webp' },
+  { emoji: '⭐', label: '별 콕 꿀됑',     color: 'bg-amber-100 text-amber-700',     sheet: 'chars', category: 'stamp', image: '/praise/chars/11.webp' },
+  { emoji: '👀', label: '빼꼼 꿀됑',      color: 'bg-yellow-100 text-yellow-700',   sheet: 'chars', category: 'stamp', image: '/praise/chars/12.webp' },
+  { emoji: '👑', label: '왕관 꿀됑',      color: 'bg-yellow-100 text-yellow-700',   sheet: 'chars', category: 'stamp', image: '/praise/chars/13.webp' },
+  { emoji: '💕', label: '카드 꼬옥 꼼이', color: 'bg-pink-100 text-pink-700',       sheet: 'chars', category: 'stamp', image: '/praise/chars/14.webp' },
+  { emoji: '💐', label: '꽃 한 아름 꼼이', color: 'bg-rose-100 text-rose-700',      sheet: 'chars', category: 'stamp', image: '/praise/chars/15.webp' },
+  { emoji: '✨', label: '꼬리 콕 꼼이',   color: 'bg-pink-100 text-pink-700',       sheet: 'chars', category: 'stamp', image: '/praise/chars/16.webp' },
   // 포차코 — 옛 기록 호환용으로만 남김(고르는 칸에선 뺌, 2026-11-28)
   { emoji: '⭐', label: '별안은 포차코', color: 'bg-amber-100 text-amber-700',     sheet: 'pochacco', category: 'stamp', image: '/praise/pochacco/1.webp' },
   { emoji: '💚', label: '하트 포차코',   color: 'bg-emerald-100 text-emerald-700', sheet: 'pochacco', category: 'stamp', image: '/praise/pochacco/2.webp' },
