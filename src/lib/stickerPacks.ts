@@ -218,6 +218,21 @@ export const URI_STICKERS: { word: string; image: string }[] = [
   { word: '장미',       image: '/emo/uri/32-rose.webp' },     // 꿀됑이 꼼이에게 장미 한 송이
 ];
 
+// 바구니 비행 큰 장면(하늘 배경 꽉 찬 그림, 22-fly 와 같은 FULL_STICKERS) — 꼼이가 제일 좋아하는 「꿀됑이 바구니 태워 날기」.
+//   젠스파크 J줄 19장 중 우댕이 고른 8장(2026-12-09 고르기 페이지). 원본 art/genspark/J/.
+//   ⚠️ 한꺼번에 풀지 않고 openOn(KST 아침 6시)에 하나씩 열린다 — lib/stickerRelease, 우댕 「꼼이 매일매일 기쁘게」.
+//   꼼톡 서랍 「우리」 탭·검색에만 나온다(편지·다꾸 답장 목록인 URI_STICKERS 에는 안 넣음).
+export const FLY_SCENES: { word: string; image: string; openOn: string }[] = [
+  { word: '눈길 출근',     image: '/emo/uri/33-fly-snow.webp',    openOn: '2026-12-10' },  // 목도리·보온병, 눈 쌓인 기찻길
+  { word: '미세먼지 탈출', image: '/emo/uri/34-fly-dust.webp',    openOn: '2026-12-11' },  // 공기청정기 싣고 맑은 하늘로
+  { word: '빗소리 자장가', image: '/emo/uri/35-fly-rain.webp',    openOn: '2026-12-12' },  // 비 오는 밤, 차양 달린 바구니
+  { word: '붕어빵 퇴근',   image: '/emo/uri/36-fly-bungeo.webp',  openOn: '2026-12-13' },  // 붕어빵 봉지, 저녁 동네
+  { word: '1200일',        image: '/emo/uri/37-fly-1200.webp',    openOn: '2027-01-09' },  // 케이크·꽃 바구니 — 사귄 지 1200일(시작일=1일)
+  { word: '설날 비행',     image: '/emo/uri/38-fly-seol.webp',    openOn: '2027-02-06' },  // 한복·복주머니·떡국 구름 — 설 연휴 첫날
+  { word: '벚꽃 출근',     image: '/emo/uri/39-fly-cherry.webp',  openOn: '2027-03-29' },  // 벚꽃길·기찻길
+  { word: '봄소풍',        image: '/emo/uri/40-fly-picnic.webp',  openOn: '2027-04-24' },  // 딸기·샌드위치, 꽃밭
+];
+
 // 겨울 탭 — 크리스마스 8 + 겨울 일상 8 + 연말 인사 4 + 새해 4(꿀됑·꼼이). 우댕 「크리스마스 그림 다 OK」「겨울·연말도 다 OK, 꼼톡에 넣어줘」 2026-11-29.
 //   원본 kkom-upgrade/art/{xmas8,winter8,ye8}, 만드는 스크립트 art/winter-pack.py. ⚠️ 파일 이름 = 편지 이모티콘 id 라 바꾸지 말 것.
 export const WINTER_STICKERS: { word: string; image: string }[] = [

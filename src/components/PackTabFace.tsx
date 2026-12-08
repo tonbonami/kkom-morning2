@@ -9,6 +9,7 @@ export default function PackTabFace({
   on,
   dragging,
   label,
+  fresh,
 }: {
   src?: string;
   fallback: string;
@@ -16,8 +17,13 @@ export default function PackTabFace({
   badge?: 'play' | 'sparkle';
   on: boolean;
   dragging: boolean;
+  /** 오늘 새 그림이 열렸는데 아직 안 열어 봄 → 얼굴 오른쪽 위 분홍 점(2026-12-09 하루씩 여는 스티커) */
+  fresh?: boolean;
 }) {
   const hasFace = Boolean(src);
+  const freshEl = fresh && (
+    <span aria-hidden="true" className="pointer-events-none absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#FF5C8A] ring-2 ring-white" />
+  );
 
   const badgeEl = badge && (
         <span
@@ -51,6 +57,7 @@ export default function PackTabFace({
           <img src={src || fallback} alt="" draggable={false}
             className={`pointer-events-none object-contain ${hasFace ? 'h-8 w-8' : 'h-6 w-6'}`} />
           {badgeEl}
+          {freshEl}
         </span>
         <span className="pointer-events-none max-w-[46px] truncate text-[9.5px] font-bold leading-none" style={{ color: 'var(--ct-label)' }}>
           {label}
@@ -73,6 +80,7 @@ export default function PackTabFace({
         className={`pointer-events-none object-contain ${hasFace ? 'h-9 w-9' : 'h-7 w-7'}`}
       />
       {badgeEl}
+      {freshEl}
       {on && (
         <span
           aria-hidden="true"
