@@ -26,19 +26,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NSLog("APNs 등록 실패: \(error.localizedDescription)")
     }
 
-    func applicationWillResignActive(_ application: UIApplication) {
-        AppLock.shared.showCover()   // 앱 스위처 프라이버시 커버
-    }
+    // 앱 활성·백그라운드(잠금 커버)와 링크 열기는 SceneDelegate 로 옮김 — 장면 방식에선 여기 콜백이 안 불린다.
 
-    func applicationDidEnterBackground(_ application: UIApplication) {
-        AppLock.shared.markBackground()
-    }
-
-    func applicationWillEnterForeground(_ application: UIApplication) {}
-
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        AppLock.shared.authenticateIfNeeded()
-    }
+    // 장면 방식(UIScene) — Xcode 27(iOS 27 SDK)부터 안 쓰면 앱이 켜지자마자 꺼진다(빌드 86·87, 2026-12-08).
+    // 설정은 Info.plist 의 UIApplicationSceneManifest(SceneDelegate + 스토리보드 Main).
 
     // 낙서는 잠금화면 알림이 이미 있어, 조용한 푸시로 사진 위젯만 바로 다시 읽는다.
     func application(_ application: UIApplication,
@@ -56,22 +47,60 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationWillTerminate(_ application: UIApplication) {}
 
-    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+    // 링크로 열기 — 장면 방식에선 SceneDelegate 가 받아 여기로 넘긴다.
+    static func openURL(_ url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) {
         // 잠금화면 낙서 칸·위젯 낙서를 누르면 kkommorning://canvas → 낙서장을 바로 연다(받고 바로 그림으로 답하기, 11/29 GPT 검토).
         if url.scheme == "kkommorning", url.host == "canvas" {
             DoodleDeepLink.openCanvas()
-            return true
+            return
         }
         // 위젯 사진을 누르면 kkommorning://widget-photo → 「우리 사진」 모아 보기(/photos). 옛 빌드는 앱만 열렸다.
         if url.scheme == "kkommorning", url.host == "widget-photo" {
             DeepLink.openAlbum()
-            return true
+            return
         }
-        return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: url, options: options)
+    }
+}
+
+// ── 장면(창) 하나 — 스토리보드 Main 이 창과 MainViewController 를 만든다 ──
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        AppLock.shared.showCover()   // 콘텐츠 보이기 전 커버(창이 이제 생겼으니 여기서)
+        // 꺼진 상태에서 위젯·잠금화면 낙서 칸·링크로 켜진 경우
+        for ctx in connectionOptions.urlContexts { open(ctx) }
+        if let activity = connectionOptions.userActivities.first {
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: activity, restorationHandler: { _ in })
+        }
     }
 
-    func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
-        return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for ctx in URLContexts { open(ctx) }
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    }
+
+    private func open(_ ctx: UIOpenURLContext) {
+        var options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+        if let source = ctx.options.sourceApplication { options[.sourceApplication] = source }
+        AppDelegate.openURL(ctx.url, options: options)
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        AppLock.shared.showCover()   // 앱 스위처 프라이버시 커버
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        AppLock.shared.markBackground()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        AppLock.shared.authenticateIfNeeded()
     }
 }
 
