@@ -7,6 +7,7 @@ import ObjectiveC
 import SwiftUI
 import Photos
 import WatchConnectivity
+import LocalAuthentication
 
 // Capacitor 브릿지 로드 시 커스텀 플러그인을 명시적으로 등록.
 class MainViewController: CAPBridgeViewController {
@@ -22,6 +23,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(DiaryInkPlugin())     // 다이어리 필기 — 그린 부분을 투명 그림으로 돌려준다(11/18)
         bridge?.registerPluginInstance(MediaSavePlugin())    // 사진·동영상 사진첩에 바로 저장(11/25, 카톡처럼)
         bridge?.registerPluginInstance(AppLockPlugin())      // 설정 › 앱 잠금 켜고 끄기(11/29, 사이담과 같은 방식)
+        bridge?.registerPluginInstance(NoteLockPlugin())     // 노트별 Face ID 잠금(빌드 86, 사이담 05221d3 과 같은 일)
     }
 
     // ⚠️ capacitorDidLoad 는 loadView 안(첫 화면 loadWebView 보다 먼저)이라 거기서 주소를 열면 첫 화면이 덮어쓴다.
@@ -140,7 +142,7 @@ public class AuthBridgePlugin: CAPPlugin, CAPBridgedPlugin {
 // "/" 는 넣지 않는다 — 꼼톡·범프 알림마다 웹뷰를 홈으로 새로 띄우면 보던 화면(꼼톡 등)이 날아간다.
 enum DeepLink {
     private static let webBase = URL(string: "https://kkommorning-v2.vercel.app")!
-    private static let allowed: Set<String> = ["/calendar", "/diary", "/letters"]
+    private static let allowed: Set<String> = ["/calendar", "/diary", "/letters", "/notes"]
     private static weak var webView: WKWebView?
     private static var pendingPath: String?
 
@@ -178,6 +180,7 @@ enum DeepLink {
         var date: String?
         var event: String?
         var who: String?
+        var open: String?
         for item in parts.queryItems ?? [] {
             switch item.name {
             case "date":
@@ -193,6 +196,11 @@ enum DeepLink {
             case "who":   // 꼼이어리 ♥·한마디 — 누구 장인지(상대 장에 단 답글 알림이면 상대 장을 열어야 한다)
                 guard who == nil, let value = item.value, value == "udaeng" || value == "kkomi" else { return nil }
                 who = value
+            case "open":  // 나만 보는 노트 D-7 알림 — 열 노트 id(Firestore 자동 id, 영문·숫자 20자). 빌드 86부터
+                guard page == "/notes", open == nil, let value = item.value,
+                      !value.isEmpty, value.count <= 64,
+                      value.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }) else { return nil }
+                open = value
             default:
                 continue
             }
@@ -201,6 +209,7 @@ enum DeepLink {
         if let date = date { safe.append("date=\(date)") }
         if let event = event { safe.append("event=\(event)") }
         if let who = who { safe.append("who=\(who)") }
+        if let open = open { safe.append("open=\(open)") }
         return safe.isEmpty ? page : "\(page)?\(safe.joined(separator: "&"))"
     }
 
@@ -252,6 +261,56 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func setLock(_ call: CAPPluginCall) {
         AppLock.isEnabled = call.getBool("on") ?? true
         call.resolve(["on": AppLock.isEnabled])
+    }
+}
+
+// 노트별 잠금(빌드 86) — 앱 잠금(AppLock)과 따로다. 앱 잠금은 앱을 열 때 한 번, 이건 잠근 노트를 열 때마다.
+// 웹이 isPluginAvailable('NoteLock') 으로 「이 빌드에 있나」를 먼저 본다(85 이하엔 없다 → 잠그기 단추를 숨긴다).
+// ⚠️ .deviceOwnerAuthentication 이라 Face ID 가 실패하면 기기 암호로 넘어간다. 폰 암호가 아예 없으면 available=false.
+// Face ID 창은 앱을 백그라운드로 보내지 않는다 — willResignActive 로 AppLock 커버가 잠깐 씌워졌다가
+// didBecomeActive 에서 isUnlocked·backgroundedAt==nil 이라 바로 걷힌다(사이담에서 확인된 흐름).
+@objc(NoteLockPlugin)
+public class NoteLockPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "NoteLockPlugin"
+    public let jsName = "NoteLock"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "authenticate", returnType: CAPPluginReturnPromise),
+    ]
+
+    @objc func info(_ call: CAPPluginCall) {
+        let ctx = LAContext()
+        var err: NSError?
+        let ok = ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err)
+        var kind = "none"
+        if ok {
+            // biometryType 은 생체 정책을 한 번 물어봐야 채워진다.
+            _ = ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+            switch ctx.biometryType {
+            case .faceID: kind = "faceID"
+            case .touchID: kind = "touchID"
+            default: kind = "passcode"
+            }
+        }
+        call.resolve(["available": ok, "kind": kind])
+    }
+
+    @objc func authenticate(_ call: CAPPluginCall) {
+        let reason = call.getString("reason") ?? "잠긴 노트 열기"
+        let ctx = LAContext()
+        var err: NSError?
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else {
+            call.resolve(["ok": false, "why": "unavailable"]); return
+        }
+        ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, error in
+            DispatchQueue.main.async {
+                var why = ""
+                if !ok, let code = (error as? LAError)?.code {
+                    why = (code == .userCancel || code == .systemCancel || code == .appCancel) ? "cancel" : "failed"
+                } else if !ok { why = "failed" }
+                call.resolve(["ok": ok, "why": why])
+            }
+        }
     }
 }
 

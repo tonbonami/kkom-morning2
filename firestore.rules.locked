@@ -15,10 +15,39 @@ service cloud.firestore {
     match /notes/{owner}/items/{noteId} {
       allow read, delete: if request.auth != null && request.auth.uid == owner;
       allow create, update: if request.auth != null && request.auth.uid == owner
-        && request.resource.data.keys().hasOnly(['title', 'body', 'pinned', 'createdAt', 'updatedAt', 'schemaVersion'])
+        && request.resource.data.keys().hasOnly([
+             'title', 'body', 'pinned', 'createdAt', 'updatedAt', 'schemaVersion',
+             'personUid', 'occasion', 'remindAt', 'remindedAt', 'locked'
+           ])
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.body is string && request.resource.data.body.size() <= 50000
-        && request.resource.data.pinned is bool;
+        && request.resource.data.pinned is bool
+        // 12/8 사이담에서 가져온 칸 — 붙인 사람(상대 한 명)·붙인 날(+ D-7 알림 시각)·노트별 잠금(빌드 86)
+        && (!request.resource.data.keys().hasAny(['personUid'])
+            || request.resource.data.personUid in ['udaeng', 'kkomi'])
+        && (!request.resource.data.keys().hasAny(['occasion'])
+            || (request.resource.data.occasion is map
+                && request.resource.data.occasion.keys().hasAll(['label', 'ymd', 'source'])
+                && request.resource.data.occasion.keys().hasOnly(['label', 'ymd', 'source', 'key'])
+                && request.resource.data.occasion.label is string
+                && request.resource.data.occasion.label.size() > 0
+                && request.resource.data.occasion.label.size() <= 72
+                && request.resource.data.occasion.ymd is string
+                && request.resource.data.occasion.ymd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+                && request.resource.data.occasion.source in ['dday', 'anniv', 'custom']
+                && (!request.resource.data.occasion.keys().hasAny(['key'])
+                    || (request.resource.data.occasion.key is string
+                        && request.resource.data.occasion.key.size() <= 200))))
+        && (!request.resource.data.keys().hasAny(['remindAt'])
+            || request.resource.data.remindAt == null
+            || request.resource.data.remindAt is timestamp)
+        && (!request.resource.data.keys().hasAny(['remindedAt'])
+            || request.resource.data.remindedAt == null
+            || request.resource.data.remindedAt is timestamp)
+        && (!request.resource.data.keys().hasAny(['remindAt', 'remindedAt'])
+            || request.resource.data.keys().hasAny(['occasion']))
+        && (!request.resource.data.keys().hasAny(['locked'])
+            || request.resource.data.locked is bool);
     }
 
     // 피부 기록은 기존처럼 클라이언트 전면 차단. /api/skin/* Admin만 접근한다.

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { takeNoteForLetter } from '@/lib/notes';
 import { sendLetter, uploadVoice, nameFromCode, partnerOf, type Doodle } from '@/lib/letters';
 import { feedback } from '@/lib/feedback';
 import { emoticonSetsFor, getEmoticonsByIds } from '@/lib/emoticons';
@@ -74,6 +75,15 @@ export default function NewLetterPage() {
     if (!userStr) { router.push('/login'); return; }
     setMe(nameFromCode(JSON.parse(userStr).로그인코드));
   }, [router]);
+
+  // 노트에서 「편지로 쓰기」로 넘어왔으면 그 글로 시작한다(12/8 사이담에서 가져옴). 주소 말고 한 번 쓰고 지우는 칸이라
+  // 두 번 읽히지 않는다. 쓰던 글이 있으면 덮지 않고 앞에 붙인다(이 화면은 임시본이 없어 보통 빈 칸).
+  useEffect(() => {
+    const fromNote = takeNoteForLetter();
+    if (!fromNote) return;
+    const clean = fromNote.trim();
+    setBody((cur) => (cur.trim() ? `${clean}\n\n${cur}` : clean));
+  }, []);
 
   // 정리
   useEffect(() => {

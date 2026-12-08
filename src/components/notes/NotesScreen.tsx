@@ -1,30 +1,45 @@
 'use client';
+// 나만 보는 노트 화면 — Antigravity 시안(2f2d8ef) + 자동 저장(1acea99).
+// 12/8 사이담에서 거꾸로 가져온 것(사이담 NotesScreen 65da720·7975039·4c58f4a·05221d3, 겉모습 그대로):
+//   검색 형광·개수, 편집 화면 「나만 봐요」 한 줄, 사람·날짜 붙이기(+D-7 알림), 골라 보내기(편지·꼼톡), 노트별 Face ID 잠금.
+//   꼼모닝은 둘뿐이라 「누구」는 상대 한 명만 고른다.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
+  CalendarDays,
   Check,
+  Link2,
   Loader2,
   Lock,
+  Mail,
+  MessageCircle,
   Pin,
   Plus,
   RotateCcw,
   Search,
+  Send,
   StickyNote,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  linkKey,
+  occasionKey,
+  type NoteDraft,
+  type NoteItem,
+  type NoteOccasion,
+  type NoteOwner,
+} from '@/lib/notes';
+import { addYmd, kstDaysBetween, kstYmd } from '@/lib/noteReminder';
+import { lockWord, type NoteLockSupport, type NoteUnlockResult } from '@/lib/noteLock';
+import { feedback } from '@/lib/feedback';
 
-export type NoteItem = {
-  id: string;
-  title: string;
-  body: string;
-  pinned: boolean;
-  createdAt: Date | null;
-  updatedAt: Date | null;
-  pending: boolean;
-};
+export type { NoteItem } from '@/lib/notes';
+
+/** 꼼톡 글자 상한 — lib/chat.ts sendMessage 가 2000자에서 자른다. 자르지 말고 보내기 전에 알려 준다. */
+const CHAT_TEXT_MAX = 2000;
 
 export interface NotesScreenProps {
   me: '우댕' | '꼼이';
@@ -42,14 +57,21 @@ export interface NotesScreenProps {
   onSave: (draft: NoteDraft, create: boolean) => Promise<void>;
   onTogglePin: (id: string, pinned: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  /** 상대(붙일 수 있는 사람) — 꼼모닝은 한 명 */
+  partnerKey: NoteOwner;
+  /** 앞으로 1년 안 기념일·만난 날 기념(가까운 순, 8개까지) */
+  occasions: NoteOccasion[];
+  /** 알림에서 /notes?open=… 으로 들어왔을 때 열 노트 */
+  initialOpenId?: string | null;
+  /** 편지는 이 탭의 한 번 쓰는 칸에 담고 이동한다. 실패하면 false. */
+  onWriteLetter: (text: string) => boolean;
+  /** 못 보내는 상태면 null — 시트에서 꼼톡 항목을 숨긴다. */
+  onSendChat: ((text: string) => Promise<void>) | null;
+  /** 노트별 잠금(빌드 86). null 이면 이 기기엔 없다(웹·옛 앱) — 잠그기 단추를 숨긴다. */
+  lockSupport: NoteLockSupport;
+  onUnlock: () => Promise<NoteUnlockResult>;
+  onToggleLock: (id: string, locked: boolean) => Promise<void>;
 }
-
-type NoteDraft = {
-  id: string;
-  title: string;
-  body: string;
-  pinned: boolean;
-};
 
 type EditorSession = {
   mode: 'new' | 'edit';
@@ -58,6 +80,8 @@ type EditorSession = {
     title: string;
     body: string;
     pinned: boolean;
+    personUid?: NoteOwner;
+    occasion?: NoteOccasion;
     createdAt: Date | null;
     updatedAt: Date | null;
   };
@@ -159,8 +183,290 @@ function getNoteDisplay(note: NoteItem): { title: string; preview: string } {
   return { title: fallbackTitle, preview };
 }
 
-function draftFingerprint(draft: Pick<NoteDraft, 'title' | 'body' | 'pinned'>): string {
-  return JSON.stringify([draft.title.trim(), draft.body.replace(/\s+$/, ''), draft.pinned]);
+function draftFingerprint(draft: Pick<NoteDraft, 'title' | 'body' | 'pinned' | 'personUid' | 'occasion'>): string {
+  return JSON.stringify([draft.title.trim(), draft.body.replace(/\s+$/, ''), draft.pinned, draft.personUid ?? null, draft.occasion ?? null]);
+}
+
+const PERSON_NAME: Record<NoteOwner, string> = { udaeng: '우댕', kkomi: '꼼이' };
+
+const occasionDate = (ymd: string) => new Date(`${ymd}T12:00:00+09:00`);
+function ddayLabel(ymd: string, now: Date): { text: string; past: boolean } {
+  const days = kstDaysBetween(now, occasionDate(ymd));
+  if (days > 0) return { text: `D-${days}`, past: false };
+  if (days === 0) return { text: '오늘', past: false };
+  return { text: '지남', past: true };
+}
+
+function linkLabel(
+  personUid: NoteOwner | undefined, occasion: NoteOccasion | undefined, now: Date,
+): { text: string; past: boolean } | null {
+  const person = personUid ? PERSON_NAME[personUid] : '';
+  if (!occasion) return person ? { text: person, past: false } : null;
+  const d = ddayLabel(occasion.ymd, now);
+  return { text: [person, occasion.label, d.text].filter(Boolean).join(' · '), past: d.past };
+}
+
+// 검색한 글자와 그 둘레만 보여 준다 — 본문 아래쪽에서 찾은 결과도 바로 알 수 있게(사이담 65da720).
+function searchSnippet(text: string, q: string): string {
+  const at = text.toLocaleLowerCase('ko').indexOf(q);
+  if (at < 0) return '';
+  const start = Math.max(0, at - 20);
+  const end = Math.min(text.length, at + q.length + 20);
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`;
+}
+
+function marked(text: string, q: string): ReactNode {
+  if (!q) return text;
+  const lower = text.toLocaleLowerCase('ko');
+  const pieces: ReactNode[] = [];
+  let from = 0;
+  let at = lower.indexOf(q, from);
+  while (at >= 0) {
+    if (at > from) pieces.push(text.slice(from, at));
+    pieces.push(
+      <mark key={`${at}-${pieces.length}`} className="rounded-sm bg-yellow-300 px-0.5 text-slate-950 dark:bg-yellow-400 dark:text-slate-950">
+        {text.slice(at, at + q.length)}
+      </mark>,
+    );
+    from = at + q.length;
+    at = lower.indexOf(q, from);
+  }
+  if (from < text.length) pieces.push(text.slice(from));
+  return pieces;
+}
+
+/** 시트가 열린 동안 뒤 스크롤을 막고 Esc 로 닫는다 */
+function useSheetChrome(onClose: () => void) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      closeRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+}
+
+function NoteLinkSheet({
+  partnerKey, occasions, personUid, occasion, onClose, onApply,
+}: {
+  partnerKey: NoteOwner;
+  occasions: NoteOccasion[];
+  personUid?: NoteOwner;
+  occasion?: NoteOccasion;
+  onClose: () => void;
+  onApply: (personUid: NoteOwner | undefined, occasion: NoteOccasion | undefined) => void;
+}) {
+  const [who, setWho] = useState(personUid);
+  const [when, setWhen] = useState<NoteOccasion | undefined>(occasion);
+  const [custom, setCustom] = useState(occasion?.source === 'custom');
+  const [customYmd, setCustomYmd] = useState(occasion?.source === 'custom' ? occasion.ymd : '');
+  const [customLabel, setCustomLabel] = useState(occasion?.source === 'custom' ? occasion.label : '');
+  const now = new Date();
+  const today = kstYmd(now);
+  const max = addYmd(today, 365);
+  useSheetChrome(onClose);
+
+  const chosen = custom
+    ? (customYmd >= today && customYmd <= max && customLabel.trim() ? {
+        label: customLabel.trim().slice(0, 20), ymd: customYmd, source: 'custom' as const,
+      } : undefined)
+    : when;
+  const people: NoteOwner[] = [partnerKey];
+
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[80] bg-black/45 flex items-end justify-center"
+                onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  role="dialog" aria-modal="true" aria-labelledby="note-link-title"
+                  className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-[28px] bg-[var(--sd-card-solid)] px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+20px)]">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 id="note-link-title" className="text-[18px] font-bold text-[color:var(--sd-ink)]">사람·날짜 붙이기</h2>
+            <p className="mt-1 text-[13px] text-[color:var(--sd-muted)]">하나만 골라도 괜찮아요 · 날짜를 붙이면 7일 전 아침 9시에 나한테만 알려 줘요</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="닫기"
+                  className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[color:var(--sd-muted)]">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <section className="mt-5" aria-labelledby="note-link-who">
+          <h3 id="note-link-who" className="text-[13px] font-semibold text-[color:var(--sd-muted)]">누구</h3>
+          <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+            {people.map((k) => {
+              const on = who === k;
+              return (
+                <button key={k} type="button" aria-pressed={on}
+                        onClick={() => setWho(on ? undefined : k)}
+                        className={`min-w-[78px] min-h-[48px] px-4 rounded-[18px] border flex items-center justify-center gap-1.5 ${on ? 'border-teal-500 bg-teal-500/10' : 'border-[color:var(--sd-line)] bg-[var(--sd-surface-2)]'}`}>
+                  {on && <Check className="w-4 h-4 text-teal-600" />}
+                  <span className="text-[14px] font-semibold text-[color:var(--sd-ink)]">{PERSON_NAME[k]}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="mt-5" aria-labelledby="note-link-when">
+          <h3 id="note-link-when" className="text-[13px] font-semibold text-[color:var(--sd-muted)]">언제</h3>
+          {occasions.length > 0 && (
+            <div className="mt-2 space-y-2">
+              {occasions.map((o) => {
+                const on = !custom && when?.source === o.source && when?.key === o.key && when?.ymd === o.ymd;
+                const d = ddayLabel(o.ymd, now);
+                return (
+                  <button key={`${o.source}-${o.key ?? o.label}-${o.ymd}`} type="button" aria-pressed={on}
+                          onClick={() => { setCustom(false); setWhen(on ? undefined : o); }}
+                          className={`w-full min-h-[48px] px-3.5 rounded-[16px] border flex items-center justify-between gap-3 text-left ${on ? 'border-teal-500 bg-teal-500/10' : 'border-[color:var(--sd-line)] bg-[var(--sd-surface-2)]'}`}>
+                    <span className="min-w-0 truncate text-[14px] font-semibold text-[color:var(--sd-ink)]">{o.label}</span>
+                    <span className="shrink-0 text-[12px] tabular-nums text-[color:var(--sd-muted)]">{d.text}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <button type="button" onClick={() => setCustom((v) => !v)} aria-expanded={custom}
+                  className={`mt-2 w-full min-h-[48px] px-3.5 rounded-[16px] border flex items-center gap-2 text-[14px] font-semibold ${custom ? 'border-teal-500 bg-teal-500/10 text-teal-700' : 'border-[color:var(--sd-line)] text-[color:var(--sd-ink)]'}`}>
+            <CalendarDays className="w-4 h-4" /><span>날짜 직접 고르기</span>
+          </button>
+          {custom && (
+            <div className="mt-2 grid grid-cols-1 gap-2 rounded-[18px] bg-[var(--sd-surface-2)] p-3">
+              <input type="date" value={customYmd} min={today} max={max} onChange={(e) => setCustomYmd(e.target.value)}
+                     aria-label="붙일 날짜"
+                     className="min-h-[44px] rounded-[14px] border border-[color:var(--sd-line)] bg-[var(--sd-card-solid)] px-3 text-[16px] text-[color:var(--sd-ink)]" />
+              <input type="text" value={customLabel} maxLength={20} onChange={(e) => setCustomLabel(e.target.value)}
+                     placeholder="날 이름 (20자까지)" aria-label="날 이름"
+                     className="min-h-[44px] rounded-[14px] border border-[color:var(--sd-line)] bg-[var(--sd-card-solid)] px-3 text-[16px] text-[color:var(--sd-ink)] placeholder:text-[color:var(--sd-faint)]" />
+            </div>
+          )}
+        </section>
+
+        <div className="mt-6 grid grid-cols-2 gap-2.5">
+          <button type="button" onClick={onClose}
+                  className="min-h-[48px] rounded-[17px] bg-[var(--sd-surface-2)] text-[15px] font-semibold text-[color:var(--sd-ink)]">취소</button>
+          <button type="button" disabled={!who && !chosen} onClick={() => { onApply(who, chosen); onClose(); }}
+                  className="min-h-[48px] rounded-[17px] bg-teal-600 text-white text-[15px] font-semibold disabled:opacity-40">붙이기</button>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function NoteSendSheet({
+  text, selected, partner, onClose, onWriteLetter, onSendChat,
+}: {
+  text: string;
+  selected: boolean;
+  partner: string;
+  onClose: () => void;
+  onWriteLetter: (text: string) => boolean;
+  onSendChat: ((text: string) => Promise<void>) | null;
+}) {
+  const [confirmChat, setConfirmChat] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const tooLong = text.length > CHAT_TEXT_MAX;
+  useSheetChrome(() => {
+    if (sending) return;
+    if (confirmChat) { setConfirmChat(false); setError(''); return; }
+    onClose();
+  });
+
+  const sendChat = async () => {
+    if (!onSendChat || tooLong || sending) return;
+    setSending(true);
+    setError('');
+    try {
+      await onSendChat(text);
+      feedback('꼼톡으로 보냈어요', 'success');
+      onClose();
+    } catch (e) {
+      console.error('[notes] 꼼톡 보내기', e);
+      setError('꼼톡으로 보내지 못했어요. 다시 눌러 주세요.');
+      setSending(false);
+    }
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[80] bg-black/45 flex items-end justify-center"
+                onMouseDown={(e) => { if (e.target === e.currentTarget && !sending) onClose(); }}>
+      <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  role="dialog" aria-modal="true" aria-labelledby="note-send-title"
+                  className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-[28px] bg-[var(--sd-card-solid)] px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+20px)]">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 id="note-send-title" className="text-[18px] font-bold text-[color:var(--sd-ink)]">
+              {confirmChat ? '꼼톡으로 보낼까요?' : '이 글을 어디로 보낼까요?'}
+            </h2>
+            <p className="mt-1 text-[13px] text-[color:var(--sd-muted)]">
+              {selected ? '골라 둔 부분만 보내요' : '노트 전체를 보내요'} · 노트는 그대로 남아요
+            </p>
+          </div>
+          <button type="button" onClick={onClose} disabled={sending} aria-label="닫기"
+                  className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[color:var(--sd-muted)] disabled:opacity-40">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="mt-4 max-h-[32dvh] overflow-y-auto rounded-[18px] border border-[color:var(--sd-line)] bg-[var(--sd-surface-2)] px-4 py-3">
+          <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-[color:var(--sd-ink)]">{text}</p>
+        </div>
+
+        {confirmChat ? (
+          <>
+            {error && <p role="alert" className="mt-3 text-[13px] text-red-600">{error}</p>}
+            <p className="mt-3 text-[12px] text-[color:var(--sd-faint)]">보낸 글은 {partner}도 봐요</p>
+            <div className="mt-5 grid grid-cols-2 gap-2.5">
+              <button type="button" onClick={() => { setConfirmChat(false); setError(''); }} disabled={sending}
+                      className="min-h-[48px] rounded-[17px] bg-[var(--sd-surface-2)] text-[15px] font-semibold text-[color:var(--sd-ink)] disabled:opacity-40">취소</button>
+              <button type="button" onClick={() => { void sendChat(); }} disabled={sending}
+                      className="min-h-[48px] rounded-[17px] bg-teal-600 text-white text-[15px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-55">
+                {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                <span>보내기</span>
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mt-4 space-y-2.5">
+              <button type="button" onClick={() => {
+                        if (!onWriteLetter(text)) setError('편지로 옮기지 못했어요. 다시 눌러 주세요.');
+                      }}
+                      className="w-full min-h-[52px] rounded-[18px] border border-[color:var(--sd-line)] bg-[var(--sd-card)] px-4 flex items-center gap-3 text-left">
+                <Mail className="w-5 h-5 shrink-0 text-teal-600" />
+                <span className="text-[15px] font-semibold text-[color:var(--sd-ink)]">편지로 쓰기</span>
+              </button>
+              {onSendChat && (
+                <>
+                  <button type="button" disabled={tooLong} onClick={() => { setConfirmChat(true); setError(''); }}
+                          className="w-full min-h-[52px] rounded-[18px] border border-[color:var(--sd-line)] bg-[var(--sd-card)] px-4 flex items-center gap-3 text-left disabled:opacity-45">
+                    <MessageCircle className="w-5 h-5 shrink-0 text-teal-600" />
+                    <span className="text-[15px] font-semibold text-[color:var(--sd-ink)]">꼼톡으로 보내기</span>
+                  </button>
+                  {tooLong && <p role="alert" className="px-1 text-[13px] text-red-600">너무 길어요 — 편지로 보내 보세요</p>}
+                </>
+              )}
+            </div>
+            {error && <p role="alert" className="mt-3 text-[13px] text-red-600">{error}</p>}
+            <p className="mt-4 text-[12px] text-[color:var(--sd-faint)]">보낸 글은 {partner}도 봐요</p>
+          </>
+        )}
+      </motion.div>
+    </motion.div>
+  );
 }
 
 export default function NotesScreen({
@@ -178,12 +484,30 @@ export default function NotesScreen({
   onSave,
   onTogglePin,
   onDelete,
+  partnerKey,
+  occasions,
+  initialOpenId,
+  onWriteLetter,
+  onSendChat,
+  lockSupport,
+  onUnlock,
+  onToggleLock,
 }: NotesScreenProps) {
   const [query, setQuery] = useState('');
   const [editorSession, setEditorSession] = useState<EditorSession | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftBody, setDraftBody] = useState('');
   const [draftPinned, setDraftPinned] = useState(false);
+  const [draftPerson, setDraftPerson] = useState<NoteOwner | undefined>();
+  const [draftOccasion, setDraftOccasion] = useState<NoteOccasion | undefined>();
+  const [linkSheet, setLinkSheet] = useState(false);
+  const [sendSheet, setSendSheet] = useState<{ text: string; selected: boolean } | null>(null);
+  // 이번에 Face ID 로 연 잠긴 노트들 — 노트 화면을 떠나거나 앱이 내려가면 다시 잠긴다.
+  const [unlocked, setUnlocked] = useState<ReadonlySet<string>>(() => new Set());
+  const [lockMsg, setLockMsg] = useState<string | null>(null);
+  // 마지막으로 서버에 건 사람·날짜 — 바뀐 때만 그 칸을 쓰고, 날짜가 바뀐 때만 알림을 다시 잡는다.
+  const savedLinkRef = useRef('');
+  const savedOccasionRef = useRef('');
 
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -209,7 +533,7 @@ export default function NotesScreen({
 
   const now = new Date();
   const trimmedQuery = query.trim();
-  const normalizedQuery = trimmedQuery.toLowerCase();
+  const normalizedQuery = trimmedQuery.toLocaleLowerCase('ko');
   const isSearching = normalizedQuery.length > 0;
 
   const visibleNotes = useMemo(
@@ -217,14 +541,20 @@ export default function NotesScreen({
     [notes, pendingDelete],
   );
 
+  // 잠긴 채인 노트는 제목·본문을 화면에 내지 않는다 — 검색에 걸려도 내용이 드러나니 검색에서도 뺀다.
+  const sealed = useCallback((n: NoteItem) => n.locked && !unlocked.has(n.id), [unlocked]);
+
   const filteredNotes = useMemo(() => {
     if (!normalizedQuery) return visibleNotes;
     return visibleNotes.filter(
       (note) =>
-        note.title.toLowerCase().includes(normalizedQuery) ||
-        note.body.toLowerCase().includes(normalizedQuery),
+        !sealed(note) && (
+          note.title.toLocaleLowerCase('ko').includes(normalizedQuery) ||
+          note.body.toLocaleLowerCase('ko').includes(normalizedQuery)
+        ),
     );
-  }, [visibleNotes, normalizedQuery]);
+  }, [visibleNotes, normalizedQuery, sealed]);
+  const sealedCount = isSearching ? visibleNotes.filter(sealed).length : 0;
 
   const pinnedNotes = useMemo(
     () => filteredNotes.filter((note) => note.pinned),
@@ -238,11 +568,15 @@ export default function NotesScreen({
   const closeEditor = useCallback(() => {
     setEditorSession(null);
     setConfirmDeleteOpen(false);
+    setLinkSheet(false);
+    setSendSheet(null);
   }, []);
 
   const openNewNote = useCallback(() => {
     const id = onCreateId();
     createdRef.current = false;
+    savedLinkRef.current = linkKey({});
+    savedOccasionRef.current = occasionKey({});
     lastQueuedRef.current = draftFingerprint({ title: '', body: '', pinned: false });
     lastLocalFingerprintRef.current = lastQueuedRef.current;
     acknowledgedFingerprintRef.current = lastQueuedRef.current;
@@ -261,12 +595,18 @@ export default function NotesScreen({
     setDraftTitle('');
     setDraftBody('');
     setDraftPinned(false);
+    setDraftPerson(undefined);
+    setDraftOccasion(undefined);
     setSaveStatus('saved');
     setConfirmDeleteOpen(false);
+    setLinkSheet(false);
+    setSendSheet(null);
   }, [onCreateId]);
 
   const openEditNote = useCallback((note: NoteItem) => {
     createdRef.current = true;
+    savedLinkRef.current = linkKey(note);
+    savedOccasionRef.current = occasionKey(note);
     lastQueuedRef.current = draftFingerprint(note);
     lastLocalFingerprintRef.current = lastQueuedRef.current;
     acknowledgedFingerprintRef.current = note.pending ? null : lastQueuedRef.current;
@@ -278,6 +618,8 @@ export default function NotesScreen({
         title: note.title,
         body: note.body,
         pinned: note.pinned,
+        personUid: note.personUid,
+        occasion: note.occasion,
         createdAt: note.createdAt,
         updatedAt: note.updatedAt,
       },
@@ -285,15 +627,21 @@ export default function NotesScreen({
     setDraftTitle(note.title);
     setDraftBody(note.body);
     setDraftPinned(note.pinned);
+    setDraftPerson(note.personUid);
+    setDraftOccasion(note.occasion);
     setSaveStatus(note.pending ? 'saving' : 'saved');
     setConfirmDeleteOpen(false);
+    setLinkSheet(false);
+    setSendSheet(null);
   }, []);
 
-  const currentDraft = editorSession ? {
+  const currentDraft: NoteDraft | null = editorSession ? {
     id: editorSession.initial.id,
     title: draftTitle,
     body: draftBody,
     pinned: draftPinned,
+    ...(draftPerson ? { personUid: draftPerson } : {}),
+    ...(draftOccasion ? { occasion: draftOccasion } : {}),
   } : null;
   latestDraftRef.current = currentDraft;
   onDeleteRef.current = onDelete;
@@ -308,8 +656,15 @@ export default function NotesScreen({
     const create = !createdRef.current;
     createdRef.current = true;
     const sequence = ++saveSequenceRef.current;
+    // 사람·날짜는 마지막으로 건 것과 달라졌을 때만 쓴다(본문 자동 저장이 보낸 알림을 되살리지 않게).
+    const prevLink = savedLinkRef.current;
+    const prevOccasion = savedOccasionRef.current;
+    const nextLink = linkKey(draft);
+    const nextOccasion = occasionKey(draft);
+    savedLinkRef.current = nextLink;
+    savedOccasionRef.current = nextOccasion;
     setSaveStatus('saving');
-    void onSave(draft, create)
+    void onSave({ ...draft, linkChanged: nextLink !== prevLink, occasionChanged: nextOccasion !== prevOccasion }, create)
       .then(() => {
         acknowledgedFingerprintRef.current = fingerprint;
         const latest = latestDraftRef.current;
@@ -320,6 +675,9 @@ export default function NotesScreen({
       })
       .catch(() => {
         if (create) createdRef.current = false;
+        // 못 썼으면 다음 저장이 사람·날짜를 다시 쓰도록 되돌린다.
+        if (savedLinkRef.current === nextLink) savedLinkRef.current = prevLink;
+        if (savedOccasionRef.current === nextOccasion) savedOccasionRef.current = prevOccasion;
         if (lastQueuedRef.current === fingerprint) lastQueuedRef.current = '__failed__';
         setListActionError('저장을 못 했어요 — 글은 이 폰에 남아 있어요');
       });
@@ -421,6 +779,8 @@ export default function NotesScreen({
       title: draftTitle,
       body: draftBody,
       pinned: draftPinned,
+      ...(draftPerson ? { personUid: draftPerson } : {}),
+      ...(draftOccasion ? { occasion: draftOccasion } : {}),
     };
     const fingerprint = draftFingerprint(draft);
     if (fingerprint === lastLocalFingerprintRef.current) return;
@@ -447,7 +807,7 @@ export default function NotesScreen({
       if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
       autosaveTimerRef.current = null;
     };
-  }, [editorSession, draftTitle, draftBody, draftPinned, onPersistDraft]);
+  }, [editorSession, draftTitle, draftBody, draftPinned, draftPerson, draftOccasion, onPersistDraft]);
 
   // iOS가 웹뷰를 숨기기 시작하면 타이머를 기다리지 않고 저장·삭제를 바로 큐에 넣는다.
   useEffect(() => {
@@ -498,6 +858,7 @@ export default function NotesScreen({
     if (!editorSession) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (linkSheet || sendSheet) return; // 시트가 먼저 닫힌다(useSheetChrome)
       if (confirmDeleteOpen) {
         setConfirmDeleteOpen(false);
         return;
@@ -506,7 +867,7 @@ export default function NotesScreen({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editorSession, confirmDeleteOpen, handleSaveAndClose]);
+  }, [editorSession, confirmDeleteOpen, handleSaveAndClose, linkSheet, sendSheet]);
 
   const liveEditingNote = useMemo(() => {
     if (!editorSession?.initial.id) return null;
@@ -522,22 +883,116 @@ export default function NotesScreen({
       )
     : '';
 
+  const attached = linkLabel(draftPerson, draftOccasion, now);
+
+  /** 잠긴 노트면 Face ID 를 묻는다. 열어도 되면 true. */
+  const gate = useCallback(async (n: NoteItem): Promise<boolean> => {
+    if (!n.locked || unlocked.has(n.id)) return true;
+    if (!lockSupport) { setLockMsg('잠긴 노트는 아이폰 꼼모닝 앱(빌드 86부터)에서 열 수 있어요'); return false; }
+    if (!lockSupport.available) { setLockMsg('이 폰에 암호가 없어 잠긴 노트를 열 수 없어요 · 설정 › Face ID 및 암호'); return false; }
+    const r = await onUnlock();
+    if (r === 'ok') { setUnlocked((s) => new Set(s).add(n.id)); return true; }
+    if (r === 'failed') setLockMsg('열지 못했어요. 다시 눌러 주세요');
+    if (r === 'unavailable') setLockMsg('이 폰에서는 잠긴 노트를 열 수 없어요');
+    return false;
+  }, [unlocked, lockSupport, onUnlock]);
+  const tryOpen = useCallback(async (n: NoteItem) => {
+    if (await gate(n)) openEditNote(n);
+  }, [gate, openEditNote]);
+  useEffect(() => {
+    if (!lockMsg) return;
+    const t = window.setTimeout(() => setLockMsg(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [lockMsg]);
+
+  // 알림 딥링크(/notes?open=...) — 목록이 도착한 뒤 한 번만 연다.
+  const openedInitialRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialOpenId || openedInitialRef.current === initialOpenId) return;
+    const n = notes.find((x) => x.id === initialOpenId);
+    if (!n) return;
+    openedInitialRef.current = initialOpenId;
+    if (editorSession?.initial.id === n.id) return;
+    if (editorSession) handleSaveAndClose();
+    void tryOpen(n);
+  }, [notes, initialOpenId, editorSession, handleSaveAndClose, tryOpen]);
+
+  // 앱이 내려가면 연 잠긴 노트를 다시 잠근다 — 돌아왔을 때 열려 있으면 잠금이 아니다.
+  const editorIdRef = useRef<string | null>(null);
+  editorIdRef.current = editorSession?.initial.id ?? null;
+  const saveAndCloseRef = useRef(handleSaveAndClose);
+  saveAndCloseRef.current = handleSaveAndClose;
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden') return;
+      const id = editorIdRef.current;
+      if (id && notes.find((n) => n.id === id)?.locked) saveAndCloseRef.current();
+      setUnlocked((u) => (u.size ? new Set() : u));
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [notes]);
+
+  const openSendSheet = () => {
+    const el = bodyInputRef.current;
+    const picked = el && el.selectionStart !== el.selectionEnd
+      ? draftBody.slice(el.selectionStart, el.selectionEnd).trim()
+      : '';
+    const whole = [draftTitle.trim(), draftBody.replace(/\s+$/, '')].filter(Boolean).join('\n').trim();
+    const text = picked || whole;
+    if (!text) return;
+    queueLatestSave();
+    setSendSheet({ text, selected: Boolean(picked) });
+  };
+
   const renderNoteRow = (note: NoteItem) => {
+    if (sealed(note)) {
+      const whenL = formatListDate(note.updatedAt ?? note.createdAt, now);
+      return (
+        <li key={note.id}>
+          <div className="flex items-start gap-1 rounded-[22px] bg-[var(--sd-card)] border border-[color:var(--sd-line)] [box-shadow:var(--sd-shadow-card)] p-1.5">
+            <button type="button" onClick={() => { void tryOpen(note); }}
+                    aria-label={lockSupport ? `잠긴 노트 · ${lockWord(lockSupport.kind)}로 열기` : '잠긴 노트 · 아이폰 앱에서 열 수 있어요'}
+                    className="flex-1 min-w-0 text-left px-3 py-2.5 min-h-[44px] rounded-[18px] active:opacity-75 transition-opacity">
+              <div className="flex items-baseline justify-between gap-2 min-w-0">
+                <h3 className="text-[16px] font-bold leading-snug text-[color:var(--sd-ink)] truncate flex items-center gap-1.5">
+                  <Lock className="w-4 h-4 shrink-0 text-teal-600" aria-hidden="true" /><span>잠긴 노트</span>
+                </h3>
+                {whenL && <span className="shrink-0 text-[12px] text-[color:var(--sd-faint)] tabular-nums">{whenL}</span>}
+              </div>
+              <p className="mt-1 text-[13px] text-[color:var(--sd-muted)]">
+                {lockSupport ? `${lockWord(lockSupport.kind)}로 열어요` : '아이폰 앱에서 열 수 있어요'}
+              </p>
+            </button>
+            <button type="button" onClick={() => void handleListPinToggle(note)} disabled={pinningId === note.id}
+                    aria-label={note.pinned ? '고정 해제' : '상단에 고정'} aria-pressed={note.pinned}
+                    className={`shrink-0 w-11 h-11 rounded-[16px] flex items-center justify-center transition-colors disabled:opacity-50 ${
+                      note.pinned ? 'text-amber-500 bg-amber-500/10' : 'text-[color:var(--sd-faint)] hover:text-[color:var(--sd-muted)]'}`}>
+              {pinningId === note.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Pin className={`w-4 h-4 ${note.pinned ? 'fill-current' : ''}`} />}
+            </button>
+          </div>
+        </li>
+      );
+    }
     const { title, preview } = getNoteDisplay(note);
     const updatedLabel = formatListDate(note.updatedAt ?? note.createdAt, now);
     const isToggling = pinningId === note.id;
+    const titleMatches = isSearching && note.title.toLocaleLowerCase('ko').includes(normalizedQuery);
+    const bodySnippet = isSearching ? searchSnippet(note.body, normalizedQuery) : '';
+    const shownPreview = bodySnippet || preview;
+    const tag = linkLabel(note.personUid, note.occasion, now);
 
     return (
       <li key={note.id}>
         <div className="flex items-start gap-1 rounded-[22px] bg-[var(--sd-card)] border border-[color:var(--sd-line)] [box-shadow:var(--sd-shadow-card)] p-1.5 transition-colors">
           <button
             type="button"
-            onClick={() => openEditNote(note)}
+            onClick={() => { void tryOpen(note); }}
             className="flex-1 min-w-0 text-left px-3 py-2.5 min-h-[44px] rounded-[18px] active:opacity-75 transition-opacity"
           >
             <div className="flex items-baseline justify-between gap-2 min-w-0">
               <h3 className="text-[16px] font-bold leading-snug text-[color:var(--sd-ink)] truncate">
-                {title}
+                {titleMatches ? marked(title, normalizedQuery) : title}
               </h3>
               <div className="shrink-0 flex items-center gap-1.5 text-[12px] text-[color:var(--sd-faint)]">
                 {note.pending && (
@@ -549,9 +1004,14 @@ export default function NotesScreen({
                 {updatedLabel && <span className="tabular-nums">{updatedLabel}</span>}
               </div>
             </div>
-            {preview && (
+            {tag && (
+              <p className={`mt-1 text-[12px] font-medium truncate ${tag.past ? 'text-[color:var(--sd-faint)]' : 'text-teal-700 dark:text-teal-300'}`}>
+                {tag.text}
+              </p>
+            )}
+            {shownPreview && (
               <p className="mt-1 text-[15px] leading-relaxed text-[color:var(--sd-muted)] whitespace-pre-line line-clamp-2 break-words">
-                {preview}
+                {bodySnippet ? marked(bodySnippet, normalizedQuery) : shownPreview}
               </p>
             )}
           </button>
@@ -663,6 +1123,13 @@ export default function NotesScreen({
         </div>
       )}
 
+      {lockMsg && (
+        <div role="status" className="mb-3 rounded-[18px] bg-teal-500/10 border border-teal-500/25 px-3.5 py-2.5 flex items-center gap-2">
+          <Lock className="w-4 h-4 shrink-0 text-teal-600" aria-hidden="true" />
+          <span className="text-[14px] text-[color:var(--sd-ink)] min-w-0 break-keep">{lockMsg}</span>
+        </div>
+      )}
+
       {notice && (
         <div
           role="status"
@@ -694,6 +1161,11 @@ export default function NotesScreen({
 
       {/* 본문 영역 */}
       <main className="flex-1 flex flex-col">
+        {isSearching && !showInitialLoading && visibleNotes.length > 0 && (
+          <p className="px-1 pb-2 text-[13px] font-semibold text-[color:var(--sd-muted)]">
+            노트 {filteredNotes.length}개{sealedCount > 0 ? ` · 잠긴 노트 ${sealedCount}개는 검색에서 빠져요` : ''}
+          </p>
+        )}
         {showInitialLoading && (
           <div
             aria-busy="true"
@@ -829,6 +1301,28 @@ export default function NotesScreen({
                 </button>
 
                 <div className="flex items-center gap-1">
+                  {(draftTitle.trim() || draftBody.trim()) && (
+                    <button type="button" onClick={openSendSheet}
+                            className="min-h-[44px] px-2.5 rounded-full flex items-center gap-1 text-[14px] font-semibold text-teal-700 dark:text-teal-300 active:opacity-70">
+                      <Send className="w-4 h-4" /><span>보내기</span>
+                    </button>
+                  )}
+                  {liveEditingNote && lockSupport?.available && (
+                    <button type="button"
+                            onClick={() => {
+                              const next = !liveEditingNote.locked;
+                              // 잠가도 지금 연 화면은 그대로 — 이번에 연 것으로 친다.
+                              if (next) setUnlocked((u) => new Set(u).add(liveEditingNote.id));
+                              void onToggleLock(liveEditingNote.id, next).catch(() => {
+                                setListActionError(next ? '잠그지 못했어요' : '잠금을 풀지 못했어요');
+                              });
+                            }}
+                            aria-label={liveEditingNote.locked ? '노트 잠금 풀기' : `노트 잠그기 · 열 때 ${lockWord(lockSupport.kind)}`}
+                            aria-pressed={liveEditingNote.locked}
+                            className={`w-11 h-11 rounded-full flex items-center justify-center ${liveEditingNote.locked ? 'text-teal-600 bg-teal-500/10' : 'text-[color:var(--sd-muted)]'}`}>
+                      <Lock className="w-5 h-5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setDraftPinned((prev) => !prev)}
@@ -879,6 +1373,29 @@ export default function NotesScreen({
                   </span>
                 </div>
 
+                <p className="mb-2 flex items-start gap-1.5 text-[12px] leading-snug text-[color:var(--sd-muted)] break-keep">
+                  <Lock className="w-3.5 h-3.5 mt-[1px] shrink-0 text-teal-600 dark:text-teal-400" />
+                  <span>나만 봐요 · {partner} 계정으로는 열 수 없어요{liveEditingNote?.locked ? ` · 열 때 ${lockWord(lockSupport?.kind)}` : ''}</span>
+                </p>
+                {attached ? (
+                  <div className={`mb-2 min-h-[40px] rounded-[15px] px-3 flex items-center gap-2 border ${attached.past ? 'border-[color:var(--sd-line)] bg-[var(--sd-surface-2)] text-[color:var(--sd-faint)]' : 'border-teal-500/25 bg-teal-500/10 text-teal-700 dark:text-teal-300'}`}>
+                    <button type="button" onClick={() => setLinkSheet(true)}
+                            className="min-w-0 flex-1 py-2 text-left text-[13px] font-semibold truncate">
+                      {attached.text}
+                    </button>
+                    <button type="button" onClick={() => { setDraftPerson(undefined); setDraftOccasion(undefined); }}
+                            aria-label="사람과 날짜 떼기"
+                            className="shrink-0 w-9 h-9 -mr-2 rounded-full flex items-center justify-center">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setLinkSheet(true)}
+                          className="mb-2 self-start min-h-[40px] px-3 rounded-full border border-[color:var(--sd-line)] bg-[var(--sd-surface-2)] text-[13px] font-semibold text-[color:var(--sd-muted)] flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5" /><span>사람·날짜 붙이기</span>
+                  </button>
+                )}
+
                 <input
                   type="text"
                   value={draftTitle}
@@ -900,10 +1417,29 @@ export default function NotesScreen({
               </div>
             </div>
 
-            {/* 화면 안 지우기 확인 상자 */}
+            {/* 화면 안 지우기 확인 상자 · 사람·날짜 붙이기 · 보내기 */}
             <AnimatePresence>
+              {linkSheet && (
+                <NoteLinkSheet
+                  key="link-sheet"
+                  partnerKey={partnerKey} occasions={occasions}
+                  personUid={draftPerson} occasion={draftOccasion}
+                  onClose={() => setLinkSheet(false)}
+                  onApply={(who, day) => { setDraftPerson(who); setDraftOccasion(day); }}
+                />
+              )}
+              {sendSheet && (
+                <NoteSendSheet
+                  key="send-sheet"
+                  text={sendSheet.text} selected={sendSheet.selected} partner={partner}
+                  onClose={() => setSendSheet(null)}
+                  onWriteLetter={onWriteLetter}
+                  onSendChat={onSendChat}
+                />
+              )}
               {confirmDeleteOpen && (
                 <motion.div
+                  key="delete-confirm"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}

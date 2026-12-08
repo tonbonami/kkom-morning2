@@ -182,6 +182,13 @@ export async function seedDemo(db: Firestore): Promise<number> {
     add(['notes', owner, 'items', id], { title, body, pinned, createdAt: at(made, hour), updatedAt: at(edited, hour + 1), schemaVersion: 1 });
   note('udaeng', 'demo-note-1', '주말 장보기', '우유, 계란, 사과 몇 개\n꽃집 들러서 작은 화병', true, -3, 0, 9);
   note('udaeng', 'demo-note-2', '', '바다 갈 때 챙길 것 — 돗자리, 보조배터리, 얇은 겉옷', false, -2, -1, 20);
+  // 사람·날짜를 붙인 예시(12/8) — 위 「우리 처음 만난 날」 시연 기념일(18일 뒤)과 같은 날
+  add(['notes', 'udaeng', 'items', 'demo-note-6'], {
+    title: '기념일 선물 아이디어', body: '같이 찍은 사진으로 작은 달력\n목도리', pinned: false,
+    createdAt: at(-1, 21), updatedAt: at(-1, 22), schemaVersion: 2,
+    personUid: 'kkomi', occasion: { label: '우리 처음 만난 날', ymd: ymd(18), source: 'anniv', key: 'demo-first-day' },
+    remindAt: at(11, 9), remindedAt: null,
+  });
   note('udaeng', 'demo-note-3', '읽고 싶은 책', '겨울에 읽기 좋은 소설 두 권 찾아보기', false, -9, -6, 22);
   note('kkomi', 'demo-note-4', '이번 주 할 일', '화분 물 주기\n택배 반품 접수', true, -2, 0, 8);
   note('kkomi', 'demo-note-5', '', '파스타 소스는 토마토 두 숟가락 더', false, -5, -4, 19);

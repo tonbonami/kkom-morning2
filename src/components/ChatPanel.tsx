@@ -10,7 +10,7 @@ import PackTabFace from '@/components/PackTabFace';
 import { isDemo } from '@/lib/demo';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { X, Send, ImagePlus, Smile, CornerDownRight, Copy, Trash2, Pencil, Mic, Play, Pause, Bookmark, BookmarkCheck, Hourglass, Download, Loader2, Palette, Check, Sparkles, Plus, Keyboard, Search, ChevronLeft, ChevronRight, History, ChevronDown, ChevronUp, Tags } from 'lucide-react';
+import { X, Send, ImagePlus, Smile, CornerDownRight, Copy, Trash2, Pencil, Mic, Play, Pause, Bookmark, BookmarkCheck, Hourglass, Download, Loader2, Palette, Check, Sparkles, Plus, Keyboard, Search, ChevronLeft, ChevronRight, History, ChevronDown, ChevronUp, Tags, StickyNote } from 'lucide-react';
 import ChatHistorySheet from './ChatHistorySheet';
 import ChatSearchSheet from './ChatSearchSheet';
 import { linkKindOf, linkSubline, normalizePreview } from '@/lib/linkPreview';
@@ -1199,6 +1199,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const [capsuleOpen, setCapsuleOpen] = useState(false);
   const [capsuleDate, setCapsuleDate] = useState('');
   const [toast, setToast] = useState('');
+  const [noteToast, setNoteToast] = useState<string | null>(null);   // 방금 노트에 담은 id — 「열기」로 바로 간다
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -2069,6 +2070,27 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const doReact = (emoji: string) => { if (actionMsg) toggleReaction(actionMsg.id, meKey, emoji); setActionMsg(null); };
   const doReply = () => { if (actionMsg) setReplyTo({ id: actionMsg.id, from: actionMsg.from, text: preview(actionMsg) }); setActionMsg(null); taRef.current?.focus(); };
   const doCopy = () => { if (actionMsg?.text) navigator.clipboard?.writeText(actionMsg.text).catch(() => {}); setActionMsg(null); };
+  // 노트에 담기(12/8 사이담에서 가져옴) — 내 것·상대 것 글자 말풍선 모두. 「나만 보는 노트」에 새 노트로만 쓰고
+  //   상대 알림·읽음·반응은 건드리지 않는다. 미니 이모티콘 토큰은 노트에서 글자로 보이니 뺀다.
+  const doNote = () => {
+    const m = actionMsg;
+    setActionMsg(null);
+    if (!m?.text?.trim()) return;
+    if (isPractice()) { practiceBlocked('노트에 담기'); return; }
+    const message = m.text.replace(/\[\[e:[a-z0-9_-]+\]\]/gi, '').trim();
+    if (!message) return;
+    const at = m.createdAt ?? new Date();
+    const kst = new Date(at.getTime() + 9 * 3_600_000);
+    const body = `${message}\n\n— ${m.from}, ${kst.getUTCMonth() + 1}/${kst.getUTCDate()} 꼼톡에서`;
+    import('@/lib/notes')
+      .then(({ putTextInNote }) => putTextInNote(body))
+      .then((id) => {
+        if (!id) { flashToast('노트에 담지 못했어요. 앱을 껐다 켜고 다시 눌러 주세요'); return; }
+        setNoteToast(id);
+        window.setTimeout(() => setNoteToast((cur) => (cur === id ? null : cur)), 5000);
+      })
+      .catch((e) => { console.error('[chat] 노트에 담기', e); flashToast('노트에 담지 못했어요. 다시 눌러 주세요'); });
+  };
   const doDelete = () => {
     if (actionMsg?.id.startsWith('practice-')) {   // 연습 모드 묶음 — 내 화면에서만 걷는다
       const id = actionMsg.id;
@@ -2437,6 +2459,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                                 icon={actionMsg.starred ? <BookmarkCheck size={17} className="text-[#FB7BA8]" /> : <Bookmark size={17} />} />
                               {m.text && !m.sticker && !m.imageUrl && (
                                 <MenuAction onClick={doCopy} label="복사" icon={<Copy size={16} />} />
+                              )}
+                              {!!m.text?.trim() && !m.capsule && (
+                                <MenuAction onClick={doNote} label="노트" icon={<StickyNote size={16} />} />
                               )}
                               {/* 수정 — 내 텍스트 메시지만(상대 글 고치면 안 한 말이 남으니까) */}
                               {m.from === me && m.text && !m.sticker && !m.imageUrl && !m.videoUrl && !m.audioUrl && (
@@ -2973,9 +2998,21 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
 
           {/* 토스트 */}
           <AnimatePresence>
+            {noteToast && !toast && (
+              <motion.div key="note-toast" role="status" aria-live="polite"
+                className="absolute inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] bottom-28 z-[75] pl-4 pr-1.5 py-1.5 rounded-full bg-slate-800 text-white shadow-lg flex items-center gap-2"
+                initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}>
+                <span className="text-[13px] font-semibold">노트에 담았어요</span>
+                <button type="button"
+                  onClick={() => { const id = noteToast; setNoteToast(null); router.push(`/notes?open=${encodeURIComponent(id)}`); }}
+                  className="min-h-9 px-3 rounded-full bg-white/15 text-[13px] font-extrabold active:opacity-75">
+                  열기
+                </button>
+              </motion.div>
+            )}
             {toast && (
               // 가운데 정렬은 inset-x-0+mx-auto(w-fit) — translate 클래스는 motion의 y 변형에 덮여 한쪽으로 쏠린다. 긴 안내는 줄바꿈.
-              <motion.div className="absolute inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] bottom-28 z-[75] px-4 py-2.5 rounded-2xl bg-slate-800 text-center text-white text-[13px] font-semibold leading-snug shadow-lg"
+              <motion.div key="toast" className="absolute inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] bottom-28 z-[75] px-4 py-2.5 rounded-2xl bg-slate-800 text-center text-white text-[13px] font-semibold leading-snug shadow-lg"
                 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}>
                 {toast}
               </motion.div>

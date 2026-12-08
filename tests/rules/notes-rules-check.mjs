@@ -52,6 +52,25 @@ no(await write('notes/udaeng', 'udaeng', { a: { booleanValue: true } }), 'notes/
 no(await write('notes/udaeng/items/bad1', 'udaeng', noteFields({ by: { stringValue: '꼼이' } })), '모르는 칸 거절');
 no(await write('notes/udaeng/items/bad2', 'udaeng', noteFields({ body: { stringValue: 'a'.repeat(50_001) } })), '본문 5만 자 넘으면 거절');
 ok(await write('notes/udaeng/items/n1', 'udaeng', noteFields({ pinned: { booleanValue: true } })), '우댕이 고정 켜기');
+
+// 12/8 사람·날짜·잠금 칸
+const occasion = (extra = {}) => ({ mapValue: { fields: {
+  label: { stringValue: '꼼이 생일' }, ymd: { stringValue: '2027-09-28' }, source: { stringValue: 'anniv' }, ...extra,
+} } });
+const linked = (extra = {}) => noteFields({
+  personUid: { stringValue: 'kkomi' }, occasion: occasion(),
+  remindAt: { timestampValue: new Date(Date.now() + 86_400_000).toISOString() }, remindedAt: { nullValue: null },
+  schemaVersion: { integerValue: '2' }, ...extra,
+});
+ok(await write('notes/udaeng/items/l1', 'udaeng', linked()), '사람·날짜 붙인 노트 쓰기');
+ok(await write('notes/udaeng/items/l1', 'udaeng', linked({ locked: { booleanValue: true } })), '노트 잠그기');
+no(await write('notes/udaeng/items/l2', 'udaeng', linked({ personUid: { stringValue: 'someone' } })), '모르는 사람 거절');
+no(await write('notes/udaeng/items/l3', 'udaeng', linked({ occasion: occasion({ ymd: { stringValue: '9월 28일' } }) })), '날짜 모양 틀리면 거절');
+no(await write('notes/udaeng/items/l4', 'udaeng', linked({ occasion: occasion({ spaceId: { stringValue: 'x' } }) })), '붙인 날 안에 모르는 칸 거절');
+no(await write('notes/udaeng/items/l5', 'udaeng', noteFields({ remindAt: { timestampValue: new Date().toISOString() } })), '날짜 없이 알림 시각만 거절');
+no(await write('notes/udaeng/items/l6', 'udaeng', linked({ locked: { stringValue: 'yes' } })), '잠금이 참거짓 아니면 거절');
+no(await read('notes/udaeng/items/l1', 'kkomi'), '꼼이가 우댕의 붙인 노트 읽기 거절');
+ok(await remove('notes/udaeng/items/l1', 'udaeng'), '붙인 노트 지우기');
 ok(await remove('notes/udaeng/items/n1', 'udaeng'), '우댕이 우댕 노트 지우기');
 
 // 다른 컬렉션은 이번에 안 바뀐다 — 운영은 열린 채, 2단계는 멤버만.

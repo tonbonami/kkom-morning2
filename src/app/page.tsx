@@ -11,7 +11,7 @@ import { motion, AnimatePresence, useAnimation, Reorder, useDragControls } from 
 import {
   Wind, Heart, PenLine, BookOpen, ChefHat, BookText,
   BookHeart, ChevronRight, Shirt, Smile, Camera, Sparkles, Home, Building2, CheckCircle2, Award, CalendarDays,
-  Library, ExternalLink, Link2, MapPin, CloudSun, Mail, LayoutGrid, GripVertical, Check, LoaderCircle, Stethoscope, Settings, StickyNote,
+  Library, ExternalLink, Link2, MapPin, CloudSun, Mail, LayoutGrid, GripVertical, Check, LoaderCircle, Stethoscope, Settings, StickyNote, Lock,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -1236,9 +1236,13 @@ export default function KkomMorningHome() {
             </button>
 
             {/* 나만 보는 노트(12/5 우댕 「노트가 있었으면 좋겠어 … 혼자만 쓰는 기능」) */}
-            <button type="button" onClick={() => router.push('/notes')} aria-label="내 노트" title="내 노트"
+            {/* 자물쇠 배지(12/8 사이담 65da720) — 꼼이어리·캘린더처럼 둘이 보는 곳이 아니라 나만 보는 곳이라는 표시 */}
+            <button type="button" onClick={() => router.push('/notes')} aria-label="나만 보는 노트" title="나만 보는 노트"
               className="relative w-9 h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-teal-600 shadow-sm after:content-[''] after:absolute after:-inset-1">
               <StickyNote className="w-5 h-5" aria-hidden="true" />
+              <span aria-hidden="true" className="absolute right-[3px] bottom-[3px] w-3.5 h-3.5 rounded-full grid place-items-center bg-white text-teal-700 shadow-sm">
+                <Lock className="w-[9px] h-[9px]" strokeWidth={2.8} />
+              </span>
             </button>
 
             <button type="button" onClick={() => router.push('/settings')}
