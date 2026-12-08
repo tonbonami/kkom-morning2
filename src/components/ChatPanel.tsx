@@ -37,19 +37,20 @@ import { isDrawerHidden, isMovedToUri, MOVE_TO_URI, sortByPop } from '@/lib/emoD
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
-import ChatEffectLayer, { type ChatEffect } from '@/components/ChatEffectLayer';
+import ChatEffectLayer, { type ChatEffect, type ChatEffectKind, EFFECT_MS } from '@/components/ChatEffectLayer';
 import { SAIDAMI_STICKERS, MINI_BY_WORD, TEXT_STICKER_BY_SENDER, senderSticker } from '@/lib/miniEmoticons';
 import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, URI_STICKERS, SAI_STICKERS, WINTER_STICKERS } from '@/lib/stickerPacks';
 import ZoomableImage from '@/components/ZoomableImage';
 
-// 메시지 효과 키워드 → 이모지
-function effectFor(text: string): string[] | null {
+// 메시지 효과 키워드 → 효과 종류(그림은 ChatEffectLayer). 2026-12-09 이모지 → 꽃잎·꿀됑꼼이·색종이·눈송이·하트.
+function effectFor(text: string): ChatEffectKind | null {
   if (!text) return null;
-  if (/사랑해|사랑행|러브|❤️|💕|💗|💖|하트/.test(text)) return ['❤️', '💕', '💗', '💖', '😍'];
-  if (/축하|생일|🎉|🎊|축하해|생축/.test(text)) return ['🎉', '🎊', '✨', '🥳', '🎈'];
-  if (/ㅋㅋㅋ|ㅎㅎㅎ|😂|🤣/.test(text)) return ['😂', '🤣', '😆', '😹'];
-  if (/눈 ?와|❄️|눈온다|첫눈|겨울|눈내|화이트/.test(text)) return ['❄️', '🌨️', '⛄', '✨'];
-  if (/뽀뽀|💋|😘|쪽/.test(text)) return ['💋', '😘', '💕', '🥰'];
+  if (/사랑해|사랑행|러브|❤️|💕|💗|💖|하트/.test(text)) return 'love';
+  if (/축하|생일|🎉|🎊|축하해|생축/.test(text)) return 'party';
+  if (/ㅋㅋㅋ|ㅎㅎㅎ|😂|🤣/.test(text)) return 'laugh';
+  if (/눈 ?와|❄️|눈온다|첫눈|겨울|눈내|화이트/.test(text)) return 'snow';
+  // 「쪽」은 따로 쓴 것만(쪽·쪽쪽·쪽!) — 「이쪽·저쪽·쪽지」에 뽀뽀 그림이 뜨지 않게
+  if (/뽀뽀|💋|😘|(^|\s)쪽+(?=$|[\s!~♡♥.,]|ㅎ)/.test(text)) return 'kiss';
   return null;
 }
 
@@ -1990,7 +1991,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     setUploading(false); setUploadKind(null);
   };
 
-  // 메시지 효과 — 새 메시지에 키워드 있으면 이모지 폭죽 (첫 로드/더보기는 스킵)
+  // 메시지 효과 — 새 메시지에 키워드 있으면 화면 장식(꽃잎·꿀됑꼼이 등) (첫 로드/더보기는 스킵)
   useEffect(() => {
     if (!messages.length) return;
     const last = messages[messages.length - 1];
@@ -1998,11 +1999,11 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     if (last.id !== seenLastId.current) {
       seenLastId.current = last.id;
       const recent = last.createdAt == null || Date.now() - last.createdAt.getTime() < 15000;
-      const emojis = effectFor(last.text);
-      if (open && recent && emojis) {
-        setEffect({ id: last.id, emojis });
+      const kind = effectFor(last.text);
+      if (open && recent && kind) {
+        setEffect({ id: last.id, kind });
         if (effectTimer.current) clearTimeout(effectTimer.current);
-        effectTimer.current = setTimeout(() => setEffect(null), 2600);
+        effectTimer.current = setTimeout(() => setEffect(null), EFFECT_MS[kind]);
       }
     }
   }, [messages, open]);
