@@ -41,6 +41,16 @@ export interface Notice {
 /** 최신이 위. 새 글은 **맨 위에** 더한다. */
 export const NOTICES: Notice[] = [
   {
+    // 12/9 젠스파크 다꾸 스티커 70장(lib/dakuStickers.ts 새 팩 6) — 우댕 「다꾸 스티커는 한꺼번에 다 열어」.
+    id: 'daku-genspark-70-2026-12',
+    type: 'update',
+    title: '꼼이어리에 스티커 70장이 새로 왔어요',
+    body: '봄 소풍·집콕 요리·손그림 낙서·마스킹테이프·기념일, 그리고 꿀됑과 꼼이의 「둘이 하루」 장면이 서랍에 들어왔어요.',
+    date: '2026-12-09',
+    homeUntil: '2026-12-13T00:00:00+09:00',
+    action: { kind: 'link', label: '꼼이어리 열기', href: '/diary' },
+  },
+  {
     // 우댕 12/8 「사이담에서 노트 업뎃한 기능 우리도 가져왔니?」 → 사이담 노트 12/8 업데이트 넷을 꼼모닝으로(65da720·7975039·4c58f4a·05221d3).
     //   ⚠️ 잠금은 「가리개」라 「암호화」「아무도 못 봐요」를 쓰지 않는다(lib/noteLock.ts).
     id: 'notes-link-send-lock-2026-12',
