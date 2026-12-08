@@ -64,7 +64,12 @@ if (!notesFile) {
   process.exit(0);
 }
 
-const whatsNew = readFileSync(notesFile, 'utf8').trim().slice(0, 4000);
+// 애플이 이모지를 받지 않는다(409 「whatsNew contains invalid characters:'[💚]'」, 빌드 88) → 그림 글자는 빼고 넣는다.
+const whatsNew = readFileSync(notesFile, 'utf8')
+  .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '')
+  .replace(/[ \t]{2,}/g, ' ')
+  .trim()
+  .slice(0, 4000);
 for (const locale of ['ko', 'en-US']) {
   const have = locs.find((l) => l.attributes.locale === locale);
   if (have) {
