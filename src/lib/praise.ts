@@ -97,6 +97,8 @@ export interface PraiseDoc {
   // latestReply는 헤더 미리보기용 (인라인 한 줄). reactions.ts에 별도 update가 필요 (현재는 캐시 안 함).
   commentCount?: number;
   latestReply?: string;
+  latestReplyBy?: PraiseUser;   // V2(12/8~): 카드 아래 답장 쪽지에 누가 썼는지. 옛 doc 엔 없음.
+  answeredAt?: Timestamp | null; // V2: 조르기(request)에 상대가 「칭찬하기」로 답한 때. 있으면 기다리는 쪽지에서 빠짐.
 }
 
 export interface PraiseItemView {
@@ -113,6 +115,8 @@ export interface PraiseItemView {
   createdAt: Date;
   commentCount?: number;
   latestReply?: string;
+  latestReplyBy?: PraiseUser;
+  answered?: boolean;
 }
 
 export interface PraiseMonthSummary {
@@ -163,6 +167,8 @@ function toView(id: string, d: PraiseDoc): PraiseItemView {
     createdAt: d.createdAt?.toDate?.() ?? new Date(),
     commentCount: d.commentCount,
     latestReply: d.latestReply,
+    latestReplyBy: d.latestReplyBy,
+    answered: !!d.answeredAt,
   };
 }
 
@@ -296,6 +302,12 @@ export async function requestPraise(input: {
   return ref.id;
 }
 
+// V2: 받은 조르기에 「칭찬하기」로 칭찬을 보낸 뒤 그 조르기를 답한 것으로 표시(기다리는 쪽지에서 빠짐).
+export async function markRequestAnswered(requestId: string): Promise<void> {
+  if (!requestId) return;
+  await settleDemoWrite(updateDoc(doc(db, 'praiseStickers', requestId), { answeredAt: serverTimestamp() }));
+}
+
 export function totalPraiseCount(items: PraiseItemView[], to?: PraiseUser): number {
   return items
     .filter((item) => item.kind === 'praise' && (!to || item.to === to))
@@ -312,6 +324,7 @@ export async function addPraiseReply(praiseId: string, by: PraiseUser, text: str
   try {
     await settleDemoWrite(updateDoc(doc(db, 'praiseStickers', praiseId), {
       latestReply: t.length > 60 ? t.slice(0, 60) + '…' : t,
+      latestReplyBy: by,
     }));
   } catch (e) {
     console.warn('latestReply 캐시 실패:', e);
