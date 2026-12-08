@@ -150,7 +150,7 @@ const TEXT_STICKERS: Record<string, string> = {
 };
 // 2026-11-29(KST)부터 보낸 메시지의 (단어) 큰 그림은 꿀됑·꼼이로 — 우댕 「(사랑해)… 바꾸기 하자. 오늘부터만 바꾸자」.
 //   예전 메시지는 포차코 그대로(보낸 시각으로 가른다). (사랑해)·(보고파)·(하트)는 원래 꼼이미니가 먼저라 안 바뀐다.
-//   (하트)·(장미) 영상은 편지 움짤(Kling, 「보내」 대기)이 생기면 같이 바꾼다.
+//   (하트)·(장미) 영상은 12/9 젠스파크 그림으로 바꿈(아래 V3). 편지의 움직이는 포차코 칸은 아직 그대로.
 const TEXT_STICKERS_V2_FROM = Date.UTC(2026, 10, 28, 15, 0, 0);   // = 2026-11-29 00:00 KST
 const TEXT_STICKERS_V2: Record<string, string> = {
   ...TEXT_STICKERS,
@@ -161,9 +161,18 @@ const TEXT_STICKERS_V2: Record<string, string> = {
   '헹가래': '/emo/uri/18-cheer.webp',
   '날아가자': '/emo/uri/22-fly.webp',
 };
-/** (단어) 큰 그림 — 보낸 시각(at)이 오늘(11/29) 뒤거나 아직 안 보낸 것(null)이면 새 그림. */
-const textStickerSrc = (w: string, at?: Date | null) =>
-  (at == null || at.getTime() >= TEXT_STICKERS_V2_FROM ? TEXT_STICKERS_V2 : TEXT_STICKERS)[w];
+// 2026-12-09(KST)부터 보낸 (하트)·(장미)는 포차코 영상 대신 꿀됑·꼼이 그림(젠스파크, 우댕 「넣어」). 그 전 메시지는 영상 그대로.
+const TEXT_STICKERS_V3_FROM = Date.UTC(2026, 11, 8, 15, 0, 0);   // = 2026-12-09 00:00 KST
+const TEXT_STICKERS_V3: Record<string, string> = {
+  ...TEXT_STICKERS_V2,
+  '하트': '/emo/uri/31-heart.webp',
+  '장미': '/emo/uri/32-rose.webp',
+};
+/** (단어) 큰 그림 — 보낸 시각(at)으로 판을 고른다. 아직 안 보낸 것(null)은 최신 판. */
+const textStickerSrc = (w: string, at?: Date | null) => {
+  const t = at == null ? Infinity : at.getTime();
+  return (t >= TEXT_STICKERS_V3_FROM ? TEXT_STICKERS_V3 : t >= TEXT_STICKERS_V2_FROM ? TEXT_STICKERS_V2 : TEXT_STICKERS)[w];
+};
 // 배경 있는 풀씬 스티커 — 채팅에서 꽉 차게 크게 렌더한다.
 const FULL_STICKERS = new Set(['/pochacco_couple/heli.webp', '/emo/uri/22-fly.webp']);
 // 스티커 소스가 동영상(mp4/webm/mov)인지 → <video>로 진짜 재생. 아니면 정지 이미지.
@@ -254,7 +263,7 @@ const SUGGEST_RULES: { re: RegExp; get: () => (Suggestion | undefined)[] }[] = [
   { re: /신나|들떠|룰루|기대돼|설렌|개신남/,                    get: () => [sugMini('신나'), sugCouple('야호')] },
   { re: /평온|편안|힐링|여유|느긋/,                            get: () => [sugMini('평온')] },
   { re: /반짝|빛나|예뻐|이뻐|반짝반짝|영롱/,                    get: () => [sugMini('반짝')] },
-  { re: /하트|❤️|💛|💙|💜|하투/,                              get: () => [sugMini('하트'), sugCouple('하트')] },
+  { re: /하트|❤️|💛|💙|💜|하투/,                              get: () => [sugMini('하트'), sugUri('하트 꼬옥')] },
   { re: /야호|이야|우와|와아|신난다/,                          get: () => [sugKkul('야호!'), sugCouple('야호'), sugMini('신나')] },
 
   // ── 부정 감정 ──
@@ -272,7 +281,7 @@ const SUGGEST_RULES: { re: RegExp; get: () => (Suggestion | undefined)[] }[] = [
   { re: /짝짝|박수|굿잡|짝짝짝/,                               get: () => [sugMini('짝짝짝')] },
   { re: /힘내|화이팅|파이팅|아자|응원|힘들|지치/,               get: () => [sugKkul('힘내'), sugAnim('힘내!'), sugMini('힘내'), sugUri('헹가래')] },
   { re: /헹가래|헹\s?가래/,                                    get: () => [sugCouple('헹가래')] },
-  { re: /꽃다발|꽃\s?줄|플라워|장미|꽃선물/,                    get: () => [sugMini('꽃다발'), sugCouple('장미'), sugKkulAnim('꽃 줄게')] },
+  { re: /꽃다발|꽃\s?줄|플라워|장미|꽃선물/,                    get: () => [sugMini('꽃다발'), sugUri('장미'), sugKkulAnim('꽃 줄게')] },
   { re: /최고|짱(?![가-힣])|짱이|굿(?![가-힣])|좋았|대박|멋져|쩐다|리스펙|👍/, get: () => [sugAnim('좋아!'), sugMini('최고야')] },
 
   // ── 놀람·리액션·웃음 ──
@@ -389,10 +398,10 @@ const INTENTS: Intent[] = [
   { id: 'sad',      aliases: ['속상해', '속상', '슬퍼', '슬프다', '우울해', '서러워', '눈물나', '울고싶어', '마음아파', '훌쩍', 'ㅠㅠ', 'ㅜㅜ'], get: () => [sugMini('속상해'), sugCouple('토닥토닥')] },
   { id: 'angry',    aliases: ['화났어', '화나', '화남', '짜증나', '짜증', '빡쳐', '열받아', '킹받아', '개빡침', '성질나'], get: () => [sugMini('화났어')] },
   { id: 'sparkle',  aliases: ['반짝', '반짝반짝', '빛나', '영롱해', '눈부셔', '예뻐', '이뻐', '샤방샤방', '✨'], get: () => [sugMini('반짝')] },
-  { id: 'heart',    aliases: ['하트', '하투', '내마음', '마음', '심장'], get: () => [sugMini('하트'), sugCouple('하트')] },
+  { id: 'heart',    aliases: ['하트', '하투', '내마음', '마음', '심장'], get: () => [sugMini('하트'), sugUri('하트 꼬옥')] },
   { id: 'clap',     aliases: ['짝짝짝', '짝짝', '박수', '박수쳐', '굿잡', '브라보', '👏'], get: () => [sugMini('짝짝짝')] },
   { id: 'welldone', aliases: ['잘했어', '잘했다', '대견해', '기특해', '수고했어', '장하다', 'ㅈㅎㅇ'], get: () => [sugUri('수고했어'), sugMini('잘했어'), sugMini('짝짝짝')] },
-  { id: 'flower',   aliases: ['꽃다발', '꽃', '꽃선물', '플라워', '꽃줄게', '꽃 줄게', '장미', '프로포즈', '🌹', '💐'], get: () => [sugKkulAnim('꽃 줄게'), sugMini('꽃다발'), sugCouple('장미')] },
+  { id: 'flower',   aliases: ['꽃다발', '꽃', '꽃선물', '플라워', '꽃줄게', '꽃 줄게', '장미', '프로포즈', '🌹', '💐'], get: () => [sugKkulAnim('꽃 줄게'), sugMini('꽃다발'), sugUri('장미')] },
   { id: 'praiseme', aliases: ['칭찬해줘', '칭찬', '잘했지', '나잘했지', '인정해줘', '쓰담해줘'], get: () => [sugMini('칭찬해줘'), sugMini('잘했어')] },
   { id: 'best',     aliases: ['최고야', '최고', '짱', '짱이야', '멋져', '완벽해', '쩐다', '리스펙', '👍'], get: () => [sugSai('최고야'), sugMini('최고야'), sugAnim('좋아!')] },
   { id: 'brush',    aliases: ['치카치카', '치카', '양치', '이닦아', '이닦는중', '칫솔', '양치하고올게'], get: () => [sugDang('치카치카'), sugKkom('치카치카')] },

@@ -213,6 +213,9 @@ export const URI_STICKERS: { word: string; image: string }[] = [
   { word: '백허그',     image: '/emo/uri/28-backhug.webp' },
   { word: '우산 같이',  image: '/emo/uri/29-umbrella.webp' },
   { word: '짠!',        image: '/emo/uri/30-cheers.webp' },
+  // 포차코 (하트)·(장미) 영상 대신 — 젠스파크 그림(초록 바탕 → art/genspark/key_green.py 로 투명), 우댕 「넣어」 2026-12-09. 원본 art/genspark/A1
+  { word: '하트 꼬옥',  image: '/emo/uri/31-heart.webp' },    // 큰 분홍 하트를 둘이 같이 안기
+  { word: '장미',       image: '/emo/uri/32-rose.webp' },     // 꿀됑이 꼼이에게 장미 한 송이
 ];
 
 // 겨울 탭 — 크리스마스 8 + 겨울 일상 8 + 연말 인사 4 + 새해 4(꿀됑·꼼이). 우댕 「크리스마스 그림 다 OK」「겨울·연말도 다 OK, 꼼톡에 넣어줘」 2026-11-29.
