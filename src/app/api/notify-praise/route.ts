@@ -57,7 +57,8 @@ export async function POST(req: NextRequest) {
   }
 
   const stickerEmoji = body.stickerEmoji || '⭐';
-  const stickerCount = Math.max(1, Math.min(10, Math.floor(body.stickerCount || 1)));
+  // 칭찬은 최대 20장(addPraise·V2 「가득」)이라 알림도 20까지 그대로. 예전엔 10으로 잘려 20장이 「10개」로 갔다(12/8 고침).
+  const stickerCount = Math.max(1, Math.min(20, Math.floor(body.stickerCount || 1)));
   const isRequest = kind === 'request';
   const payload = JSON.stringify({
     title: isRequest
