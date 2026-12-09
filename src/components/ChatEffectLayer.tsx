@@ -145,9 +145,9 @@ function SplatArt({ seed }: { seed: string }) {
           <stop offset="100%" stopColor="#E6EDF6" />
         </radialGradient>
       </defs>
-      <path d={art.outer} fill={`url(#${gid})`} stroke="rgba(132,160,196,0.5)" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d={art.outer} fill={`url(#${gid})`} stroke="rgba(118,148,188,0.62)" strokeWidth="1.2" strokeLinejoin="round" />
       {art.crumbs.map((c, i) => (
-        <circle key={`c${i}`} cx={c.x} cy={c.y} r={c.r} fill="#FBFCFE" stroke="rgba(132,160,196,0.32)" strokeWidth="0.8" />
+        <circle key={`c${i}`} cx={c.x} cy={c.y} r={c.r} fill="#FBFCFE" stroke="rgba(118,148,188,0.42)" strokeWidth="0.8" />
       ))}
       {/* 부스러기 테두리 안쪽을 다시 덮어 겹친 선을 숨긴다 */}
       <path d={art.outer} fill={`url(#${gid})`} transform="translate(110 100) scale(0.9) translate(-110 -100)" />
@@ -176,7 +176,7 @@ function SnowballHit({ effect }: { effect: ChatEffect }) {
     const hitY = (r() - 0.5) * 90;
     const chunks = Array.from({ length: 10 }, (_, i) => {
       const a = (i / 10) * Math.PI * 2 + r() * 0.5;
-      const dist = 70 + r() * 70;
+      const dist = 100 + r() * 80;
       return { key: `${effect.id}-c${i}`, dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.8, fall: H * 0.25 + r() * 120, size: 7 + r() * 11, dur: 1 + r() * 0.5 };
     });
     return { fromX, fromY: -H * 0.42, hitX, hitY, spin: (r() - 0.5) * 120, chunks };
@@ -198,7 +198,7 @@ function SnowballHit({ effect }: { effect: ChatEffect }) {
         animate={{
           x: [cfg.fromX, (cfg.fromX + cfg.hitX) / 2, cfg.hitX],
           y: [cfg.fromY, cfg.fromY * 0.55 - 30, cfg.hitY],
-          scale: [0.08, 0.35, 1.3],
+          scale: [0.08, 0.4, 1.6],
           rotate: cfg.spin,
           opacity: [0, 1, 1, 0],
         }}
@@ -210,7 +210,7 @@ function SnowballHit({ effect }: { effect: ChatEffect }) {
       {/* 맞은 자리 번쩍 — 둥글게 퍼지는 테 */}
       <motion.div
         className="absolute rounded-full"
-        style={{ left: cfg.hitX - 90, top: cfg.hitY - 90, width: 180, height: 180, border: '3px solid rgba(255,255,255,0.9)', boxShadow: '0 0 18px rgba(170,195,225,0.6)' }}
+        style={{ left: cfg.hitX - 120, top: cfg.hitY - 120, width: 240, height: 240, border: '3px solid rgba(255,255,255,0.95)', boxShadow: '0 0 18px rgba(150,180,220,0.7)' }}
         initial={{ scale: 0.3, opacity: 0 }}
         // ⚠️ 첫 값은 꼭 0 — 기다리는 동안(delay) 첫 값이 먼저 칠해져 맞을 자리에 과녁처럼 미리 보였다.
         animate={{ scale: [0.3, 0.32, 1.35], opacity: [0, 0.9, 0] }}
@@ -220,7 +220,7 @@ function SnowballHit({ effect }: { effect: ChatEffect }) {
       {/* 유리에 붙은 자국 — 퍽 눌렸다가, 잠깐 붙어 있다가, 무거워져 미끄러지며 떨어진다 */}
       <motion.div
         className="absolute"
-        style={{ left: cfg.hitX - 110, top: cfg.hitY - 100, width: 220, height: 200, transformOrigin: '50% 30%', willChange: 'transform', filter: 'drop-shadow(0 3px 6px rgba(70,95,130,0.18))' }}
+        style={{ left: cfg.hitX - 160, top: cfg.hitY - 145, width: 320, height: 290, transformOrigin: '50% 30%', willChange: 'transform', filter: 'drop-shadow(0 4px 10px rgba(60,85,120,0.3))' }}
         initial={{ opacity: 0, scaleX: 0.5, scaleY: 0.5, y: 0 }}
         animate={{
           opacity: [0, 1, 1, 1, 0],
