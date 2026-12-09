@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { effectFor, laughLevel } from './chatEffect';
+import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, XMAS_VARIANTS, xmasVariant } from './chatEffect';
+
+describe('판 고르기', () => {
+  it('같은 메시지는 늘 같은 판(두 폰이 같게)', () => {
+    expect(pickVariant(LAUGH_VARIANTS, 'abc')).toBe(pickVariant(LAUGH_VARIANTS, 'abc'));
+  });
+  it('바로 앞 판과는 다르게', () => {
+    for (const id of ['a', 'b', 'c', 'msg-1', 'msg-2', 'x9']) {
+      const first = pickVariant(XMAS_VARIANTS, id);
+      expect(pickVariant(XMAS_VARIANTS, id, first)).not.toBe(first);
+    }
+  });
+  it('여러 메시지면 판이 고루 나온다', () => {
+    const seen = new Set(Array.from({ length: 40 }, (_, i) => pickVariant(XMAS_VARIANTS, `m${i}`)));
+    expect(seen.size).toBe(4);
+  });
+  it('12월 25일 첫 번째는 눈사람 놀이', () => {
+    const xmas = new Date('2026-12-25T10:00:00+09:00');
+    expect(xmasVariant('any', null, xmas)).toBe('snowman');
+    // 24일 밤 11시(한국)는 아직 아님
+    const eve = new Date('2026-12-24T23:00:00+09:00');
+    const ids = Array.from({ length: 20 }, (_, i) => `e${i}`);
+    expect(ids.some((id) => xmasVariant(id, null, eve) !== 'snowman')).toBe(true);
+  });
+});
 
 describe('웃음 세기', () => {
   it('한 글자는 1, 2~3개는 2, 4개부터 3', () => {
@@ -63,6 +87,19 @@ describe('꼼톡 말 효과', () => {
   it('이쪽·저쪽·쪽지는 뽀뽀 아님', () => {
     expect(effectFor('이쪽으로 와')).toBeNull();
     expect(effectFor('쪽지 남겼어')).toBeNull();
+  });
+  it('크리스마스', () => {
+    for (const t of ['크리스마스', '메리 크리스마스', '메리크리스마스!', '화이트 크리스마스', '크리스마스에 눈 왔으면', '성탄절', '산타 왔다', '산타할아버지', '루돌프', '🎄', '🎅', '🤶', '크리스마스ㅋㅋ']) {
+      expect(effectFor(t), t).toBe('xmas');
+    }
+  });
+  it('메리·선물·산타페는 크리스마스 아님', () => {
+    expect(effectFor('메리 잘 지내?')).toBeNull();
+    expect(effectFor('선물 고마워')).toBeNull();
+    expect(effectFor('산타페 타고 가')).toBeNull();
+  });
+  it('사랑해·축하가 먼저', () => {
+    expect(effectFor('메리 크리스마스 사랑해')).toBe('love');
   });
   it('빈 말', () => {
     expect(effectFor('')).toBeNull();

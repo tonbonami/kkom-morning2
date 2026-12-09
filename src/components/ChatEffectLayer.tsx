@@ -17,10 +17,12 @@ export interface ChatEffect {
   level?: LaughLevel;
   /** 보낸 사람 — 웃음 세기 1 일 때 그 사람 캐릭터만 나온다(우댕 = 꿀됑 왼쪽, 꼼이 = 꼼이 오른쪽). */
   who?: '우댕' | '꼼이';
+  /** 판 — 웃음 peek·bounce, 크리스마스 santa·rudolph·snowman·tree(lib/chatEffect pickVariant·xmasVariant). */
+  variant?: string;
 }
 
 /** 효과가 끝나기까지(이 뒤에 ChatPanel 이 effect 를 null 로). */
-export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 4400, kiss: 3300 };
+export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 4400, kiss: 3300, xmas: 3400 };
 export const effectMs = (e: ChatEffect) => (e.kind === 'laugh' && e.level === 1 ? 2000 : EFFECT_MS[e.kind]);
 
 // 같은 메시지면 늘 같은 모양(다시 그려도 튀지 않게) — id 로 씨앗을 만든 의사 난수.
@@ -272,6 +274,121 @@ function LaughPeek({ effect }: { effect: ChatEffect }) {
   );
 }
 
+const FX_SHADOW = 'drop-shadow(0 4px 10px rgba(120,80,60,0.18))';
+
+/** ㅋㅋ 새 판 「아래에서 통통」 — 꿀됑(왼쪽 아래)·꼼이(오른쪽 아래)가 앞발 번쩍 들고 튀어 올라 웃고, 작게 한 번 더 뛰고 쏙.
+ *  그림 젠스파크 K1(12/9 우댕 OK). 세기 1 = 보낸 사람 하나만 작게 · 3 = 더 크게 더 높이. */
+function LaughBounce({ effect }: { effect: ChatEffect }) {
+  const level = effect.level ?? 2;
+  const all = [
+    { side: 'left' as const, src: '/emo/fx/laugh-bounce-kkul.webp', ratio: 1.384, tilt: 10, delay: 0, who: '우댕' },
+    { side: 'right' as const, src: '/emo/fx/laugh-bounce-kkomi.webp', ratio: 1.018, tilt: -10, delay: 0.12, who: '꼼이' },
+  ];
+  const solo = level === 1 ? (all.find((c) => c.who === effect.who) ?? all[effect.id.charCodeAt(effect.id.length - 1) % 2]) : null;
+  const chars = solo ? [{ ...solo, delay: 0 }] : all;
+  const w = level === 1 ? 112 : level === 3 ? 158 : 138;
+  const jump = level === 3 ? 46 : level === 1 ? 22 : 34;
+  const dur = level === 1 ? 1.7 : 2.5;
+  return (
+    <>
+      {chars.map((c) => {
+        const h = Math.round(w * c.ratio);
+        const out = h + 12;
+        return (
+          <motion.img
+            key={`${effect.id}-${c.side}`}
+            src={c.src}
+            alt=""
+            draggable={false}
+            className="absolute select-none"
+            style={{ [c.side]: 8, bottom: 0, width: w, height: h, transformOrigin: '50% 100%', filter: FX_SHADOW } as React.CSSProperties}
+            initial={{ y: out, rotate: 0 }}
+            animate={{ y: [out, -jump, 0, -jump * 0.45, 0, 0, out], rotate: [0, c.tilt, c.tilt, c.tilt * 0.6, c.tilt, c.tilt, 0] }}
+            transition={{ duration: dur, delay: c.delay, times: [0, 0.24, 0.38, 0.52, 0.66, 0.78, 1], ease: 'easeInOut' }}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** 크리스마스 — 네 판 중 하나가 툭(우댕 12/9 「루돌프나 산타나 트리나 눈사람이나 뭐가 툭 튀어나오게」, GPT 회의, 그림 젠스파크 K3·K4).
+ *  santa 산타 꿀됑 + 선물 자루 · rudolph 루돌프 꼼이 옆에서 빼꼼 · snowman 눈사람 뒤에서 둘이 양쪽으로 · tree 트리 + 금별 다섯. */
+function XmasPop({ effect }: { effect: ChatEffect }) {
+  const v = effect.variant ?? 'tree';
+  const img = (src: string, style: React.CSSProperties) => ({ src, alt: '', draggable: false, className: 'absolute select-none', style: { filter: FX_SHADOW, ...style } });
+  if (v === 'santa') {
+    const kw = 150, kh = 200, sw = 100, sh = 103;
+    return (
+      <>
+        <motion.img {...img('/emo/fx/xmas-sack.webp', { left: 138, bottom: 0, width: sw, height: sh })}
+          initial={{ y: sh + 12 }} animate={{ y: [sh + 12, -14, 0, 0, sh + 12] }}
+          transition={{ duration: 2.6, delay: 0.1, times: [0, 0.22, 0.32, 0.74, 1], ease: 'easeInOut' }} />
+        <motion.img {...img('/emo/fx/xmas-santa-kkul.webp', { left: 6, bottom: 0, width: kw, height: kh, transformOrigin: '50% 100%' })}
+          initial={{ y: kh + 12, rotate: 0 }}
+          animate={{ y: [kh + 12, -22, 0, 0, 0, 0, kh + 12], rotate: [0, 0, 0, -9, 7, 0, 0] }}
+          transition={{ duration: 2.6, times: [0, 0.2, 0.3, 0.44, 0.58, 0.72, 1], ease: 'easeInOut' }} />
+      </>
+    );
+  }
+  if (v === 'rudolph') {
+    const w = 140, h = 215;
+    return (
+      <motion.img {...img('/emo/fx/xmas-rudolph-kkomi.webp', { left: 0, top: '26%', width: w, height: h, transformOrigin: '0% 50%' })}
+        initial={{ x: -w, rotate: 0 }}
+        animate={{ x: [-w, -w * 0.48, -w * 0.48, 0, 0, 0, 0, 0, -w], rotate: [0, 0, 0, 0, 8, -5, 8, 0, 0] }}
+        transition={{ duration: 2.7, times: [0, 0.18, 0.26, 0.38, 0.5, 0.62, 0.72, 0.82, 1], ease: 'easeInOut' }} />
+    );
+  }
+  if (v === 'snowman') {
+    const sw = 150, sh = 206;
+    const halves = [
+      { src: '/emo/fx/xmas-half-kkul.webp', w: 116, h: 123, d: -1 },
+      { src: '/emo/fx/xmas-half-kkomi.webp', w: 116, h: 135, d: 1 },
+    ];
+    return (
+      <>
+        {halves.map((c) => (
+          <motion.img key={c.src} {...img(c.src, { left: '50%', marginLeft: -c.w / 2, bottom: 0, width: c.w, height: c.h, zIndex: 1 })}
+            initial={{ x: 0, y: c.h + 12, rotate: 0 }}
+            animate={{
+              x: [0, 0, c.d * 84, c.d * 76, c.d * 84, c.d * 84, 0, 0],
+              y: [c.h + 12, 0, 0, 0, 0, 0, 0, c.h + 12],
+              rotate: [0, 0, c.d * 6, -c.d * 3, c.d * 6, 0, 0, 0],
+            }}
+            transition={{ duration: 3, delay: 0.2, times: [0, 0.24, 0.36, 0.5, 0.64, 0.74, 0.84, 1], ease: 'easeInOut' }} />
+        ))}
+        <motion.img {...img('/emo/fx/xmas-snowman.webp', { left: '50%', marginLeft: -sw / 2, bottom: 0, width: sw, height: sh, zIndex: 2 })}
+          initial={{ y: sh + 12 }} animate={{ y: [sh + 12, -16, 0, 0, sh + 12] }}
+          transition={{ duration: 3.2, times: [0, 0.18, 0.28, 0.84, 1], ease: 'easeInOut' }} />
+      </>
+    );
+  }
+  // tree
+  const tw = 176, th = 250;
+  const stars = [[-120, -90], [-70, -150], [10, -175], [85, -140], [125, -80]];
+  return (
+    <>
+      <motion.img {...img('/emo/fx/xmas-tree.webp', { left: '50%', marginLeft: -tw / 2, bottom: 0, width: tw, height: th, transformOrigin: '50% 100%', zIndex: 1 })}
+        initial={{ y: th + 12, scale: 1 }}
+        animate={{ y: [th + 12, -24, 0, 0, th + 12], scale: [1, 1.06, 1, 1, 1] }}
+        transition={{ duration: 2.6, times: [0, 0.22, 0.34, 0.8, 1], ease: 'easeInOut' }} />
+      {stars.map(([dx, dy], i) => (
+        <motion.img key={i} {...img('/emo/fx/xmas-star.webp', { left: '50%', marginLeft: -18, bottom: th - 24, width: 36, height: 34, zIndex: 2 })}
+          initial={{ x: 0, y: 0, scale: 0.3, opacity: 0, rotate: 0 }}
+          animate={{
+            x: [0, dx * 0.5, dx, dx * 1.1],
+            y: [0, dy * 0.5, dy, dy * 1.1 + 30],
+            scale: [0.3, 1, 0.8, 0.6],
+            opacity: [0, 1, 1, 0],
+            rotate: [0, dx > 0 ? 40 : -40, dx > 0 ? 90 : -90, dx > 0 ? 120 : -120],
+          }}
+          transition={{ duration: 1.5, delay: 0.5 + i * 0.07, times: [0, 0.35, 0.7, 1], ease: 'easeOut' }} />
+      ))}
+    </>
+  );
+}
+
 /** bottomRef = 입력줄. 효과 층 아래끝을 그 윗선에 맞춘다 — 키보드가 올라와도 웃음판이 입력칸·키보드 뒤로 잘리지 않게
  *  (우댕 12/9 실기기 「여기 약간 잘려 보이네」: 층이 패널 전체라 꿀됑 bottom 30% 가 키보드 밑이었다). */
 export default function ChatEffectLayer({ effect, bottomRef }: { effect: ChatEffect | null; bottomRef?: React.RefObject<HTMLElement | null> }) {
@@ -300,7 +417,8 @@ export default function ChatEffectLayer({ effect, bottomRef }: { effect: ChatEff
           <motion.div key={effect.id} className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
             {(effect.kind === 'love' || effect.kind === 'party' || effect.kind === 'snow') && <FallingLayer effect={effect} kind={effect.kind} />}
             {effect.kind === 'kiss' && <KissPop effect={effect} />}
-            {effect.kind === 'laugh' && <LaughPeek effect={effect} />}
+            {effect.kind === 'laugh' && (effect.variant === 'bounce' ? <LaughBounce effect={effect} /> : <LaughPeek effect={effect} />)}
+            {effect.kind === 'xmas' && <XmasPop effect={effect} />}
           </motion.div>
         )}
       </AnimatePresence>

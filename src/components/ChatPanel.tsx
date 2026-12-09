@@ -38,7 +38,7 @@ import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
 import ChatEffectLayer, { type ChatEffect, effectMs } from '@/components/ChatEffectLayer';
-import { effectFor, laughLevel, type ChatEffectKind } from '@/lib/chatEffect';
+import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind } from '@/lib/chatEffect';
 import { SAIDAMI_STICKERS, MINI_BY_WORD, TEXT_STICKER_BY_SENDER, senderSticker } from '@/lib/miniEmoticons';
 import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, URI_STICKERS, SAI_STICKERS, WINTER_STICKERS, FLY_SCENES } from '@/lib/stickerPacks';
 import { isFresh, isReleased, releaseKey } from '@/lib/stickerRelease';
@@ -1242,6 +1242,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const effectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 입력줄 — 말 효과 층 아래끝을 여기 윗선에 맞춘다(키보드 떠도 안 잘리게). */
   const composerRef = useRef<HTMLDivElement>(null);
+  /** 효과 종류마다 바로 앞에 나온 판 — 다음엔 다른 판이 나오게. */
+  const lastVariant = useRef<Partial<Record<ChatEffectKind, string>>>({});
   const effectKindNow = useRef<ChatEffectKind | null>(null);
 
   const meKey = keyOf(me);
@@ -2024,9 +2026,14 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       // 같은 효과가 아직 도는 중이면(ㅋ 를 연달아 보낼 때) 처음부터 다시 틀지 않고 끝까지 그대로 둔다.
       if (open && recent && kind && effectKindNow.current !== kind) {
         effectKindNow.current = kind;
+        // 판은 메시지 id 로(두 폰이 같은 판) + 바로 앞 판과 다르게.
         const fx: ChatEffect = kind === 'laugh'
-          ? { id: last.id, kind, level: laughLevel(last.text), who: last.from === '우댕' || last.from === '꼼이' ? last.from : undefined }
-          : { id: last.id, kind };
+          ? { id: last.id, kind, level: laughLevel(last.text), who: last.from === '우댕' || last.from === '꼼이' ? last.from : undefined,
+              variant: pickVariant(LAUGH_VARIANTS, last.id, lastVariant.current.laugh) }
+          : kind === 'xmas'
+            ? { id: last.id, kind, variant: xmasVariant(last.id, lastVariant.current.xmas, new Date()) }
+            : { id: last.id, kind };
+        if (fx.variant) lastVariant.current[kind] = fx.variant;
         setEffect(fx);
         if (effectTimer.current) clearTimeout(effectTimer.current);
         effectTimer.current = setTimeout(() => { effectKindNow.current = null; setEffect(null); }, effectMs(fx));

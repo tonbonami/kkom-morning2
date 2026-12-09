@@ -3,13 +3,16 @@
 //   → 규칙을 이 파일 하나로 떼어 시험(chatEffect.test.ts)을 붙이고, 사이담 사이챗에도 같은 규칙으로 넘긴다.
 // ⚠️ 사이담 src/lib/chatEffect.ts(점검 scripts/check-chat-effect.ts)와 한 글자도 다르지 않게 둔다 — 고치면 사이담 방에 알려 같이 고친다.
 // ⭐ 한 말에 여럿이 섞이면 위에서부터 먼저 맞는 하나만. 웃음(ㅋ)은 너무 흔해서 맨 끝 — 「눈 와ㅋㅋ」는 눈, 「쪽ㅋㅋ」는 뽀뽀.
-export type ChatEffectKind = 'love' | 'laugh' | 'party' | 'snow' | 'kiss';
+export type ChatEffectKind = 'love' | 'laugh' | 'party' | 'snow' | 'kiss' | 'xmas';
 
 const RULES: [ChatEffectKind, RegExp][] = [
   ['love', /사랑해|사랑행|러브|하트|❤️|💕|💗|💖/],
   ['party', /축하|생일|생축|🎉|🎊/],
+  // 크리스마스(우댕 12/9 「크리스마스 입력만 하면 루돌프나 산타나 트리나 눈사람이나 뭐가 툭」, GPT 회의) — 1년 내내.
+  //   「메리」 하나·「선물」·「눈」은 안 잡는다(사람 이름·메리트·평소 말). 「산타페」(차)도 뺀다. 「화이트 크리스마스」도 여기.
+  ['xmas', /크리스마스|성탄절|산타(?!페)|루돌프|🎄|🎅|🤶/],
   // 눈 와·눈와·눈 왔어·눈 온다·눈 오네·눈 내려 — 「오」 하나로는 안 잡는다(「눈 오른쪽」「눈 오늘 부었어」에 눈이 내리면 안 되니까).
-  ['snow', /눈 ?(와|왔|온다|오네|오는|오나|오려|내린|내려|내리)|첫눈|겨울|❄️|☃️|화이트 ?크리스마스/],
+  ['snow', /눈 ?(와|왔|온다|오네|오는|오나|오려|내린|내려|내리)|첫눈|겨울|❄️|☃️/],
   // 「쪽」은 따로 쓴 것만(쪽·쪽쪽·쪽!·쪽ㅎㅎ) — 「이쪽·저쪽·쪽지」엔 안 뜬다.
   ['kiss', /뽀뽀|💋|😘|(^|\s)쪽+(?=$|[\s!~♡♥.,]|ㅎ|ㅋ)/],
   // ㅋ·ㅎ 하나부터(우댕 12/9 「ㅎ 하나도 나오게 해줘」).
@@ -30,4 +33,32 @@ export function laughLevel(text: string | null | undefined): LaughLevel {
   const n = runs.reduce((a, r) => Math.max(a, r.length), 0);
   if (n === 0) return 2;
   return n === 1 ? 1 : n <= 3 ? 2 : 3;
+}
+
+/** 판 고르기 — 메시지 id 로 정해서 두 폰이 같은 판을 본다. 바로 앞에 나온 판과 같으면 다음 판(GPT 회의 「직전과 다른 판」). */
+function idHash(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+export function pickVariant<T extends string>(list: readonly T[], id: string, prev?: string | null): T {
+  const i = idHash(id) % list.length;
+  return list[i] === prev && list.length > 1 ? list[(i + 1) % list.length] : list[i];
+}
+
+/** 웃음판 — peek 양옆 빼꼼(처음 판) · bounce 아래에서 통통. 「위에서 거꾸로」(upside)는 꼼이 그림을 다시 받으면 더한다. */
+export const LAUGH_VARIANTS = ['peek', 'bounce'] as const;
+export type LaughVariant = (typeof LAUGH_VARIANTS)[number] | 'upside';
+
+/** 크리스마스 판 — 산타 꿀됑 · 루돌프 꼼이 · 눈사람 놀이(둘이 같이) · 트리.
+ *  12월 25일(한국 시각)엔 그날 첫 번째(prev 없음)는 눈사람 놀이, 그 뒤엔 반쯤 눈사람 놀이. */
+export const XMAS_VARIANTS = ['santa', 'rudolph', 'snowman', 'tree'] as const;
+export type XmasVariant = (typeof XMAS_VARIANTS)[number];
+export function xmasVariant(id: string, prev: string | null | undefined, now: Date): XmasVariant {
+  const kst = new Date(now.getTime() + 9 * 3600_000);
+  if (kst.getUTCMonth() === 11 && kst.getUTCDate() === 25) {
+    if (!prev) return 'snowman';
+    if (idHash(id + '#25') % 2 === 0) return 'snowman';
+  }
+  return pickVariant(XMAS_VARIANTS, id, prev);
 }
