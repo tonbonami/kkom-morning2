@@ -1225,6 +1225,15 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  // ⚠️ 입력칸은 React 가 값을 쓰지 않는다(value 없음). 우댕 12/9 맥 앱 「한 단어 치다가 자꾸 커서가 앞으로 가」 —
+  //   value={draft} 면 React 가 글자마다 textarea 값·기본값(defaultValue)을 다시 쓰는데, 맥 웹뷰(WebKit)는 한글 조합 중에
+  //   그걸 받으면 커서를 잃고 앞으로 보낸다. 이제 치는 동안엔 DOM 이 주인이고(onChange 로 draft 만 따라감),
+  //   코드가 바꿀 때(보내고 비우기·괄호 넣기·고치기·되돌리기)만 아래에서 같지 않을 때 한 번 써 넣는다.
+  const draftRef = useRef('');
+  const setTaRef = useCallback((el: HTMLTextAreaElement | null) => {
+    taRef.current = el;
+    if (el && el.value !== draftRef.current) el.value = draftRef.current;   // 다시 붙었을 때(서랍·답장 줄 바뀜) 글 되살림
+  }, []);
   // 자동 높이는 JS로 안 잰다 — 입력칸 아래 같은 글씨의 '그림자 글'(grid 겹치기)이 높이를 정한다(textarea 근처 주석).
   //   ⚠️ 예전엔 글자마다 height='auto'→scrollHeight 를 두 번(onInput 120·layoutEffect 132) 했다. 'auto' 순간 칸이 한 줄로
   //   접히며 속스크롤이 생겼다 풀리는데, 아이폰은 캐럿을 그 스크롤 위치에 남겨 '글 한 줄 위에 커서'가 떴다(우댕 사진, 추천 기능 무렵부터).
@@ -1506,6 +1515,12 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     if (el.scrollTop < 600) loadOlder();
   };
 
+  // 코드가 draft 를 바꾼 때만 입력칸에 써 넣는다(치는 중엔 이미 같아서 안 씀) — 위 setTaRef 설명.
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+    const ta = taRef.current;
+    if (ta && ta.value !== draft) ta.value = draft;
+  }, [draft]);
   const stopTyping = () => { setTyping(meKey, false); if (typingTimer.current) clearTimeout(typingTimer.current); };
   const onInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setDraft(e.target.value);
@@ -2766,7 +2781,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                     JS가 높이를 건드리지 않아 칸이 접혔다 펴지는 일이 없다 → 아이폰 캐럿이 엉뚱한 줄에 남지 않는다. 최대 132px 넘으면 속스크롤. */}
                 <div className="grid min-w-0 flex-1">
                 <div aria-hidden className="invisible col-start-1 row-start-1 max-h-[132px] overflow-hidden whitespace-pre-wrap break-words px-1.5 py-2.5 text-[15px] leading-snug">{draft + ' '}</div>
-                <textarea ref={taRef} value={draft} onChange={onInput} onBlur={stopTyping} onPaste={onPaste}
+                <textarea ref={setTaRef} onChange={onInput} onBlur={stopTyping} onPaste={onPaste}
                   onFocus={() => { if (stickerOpen) { setHoldPanel(true); setStickerOpen(false); } }}
                   onKeyDown={(e) => {
                     const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
