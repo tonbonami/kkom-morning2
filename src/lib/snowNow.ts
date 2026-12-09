@@ -1,0 +1,63 @@
+'use client';
+// 지금 눈 오나 — 꼼톡 들어가면 화면 전체에 눈이 내리게(우댕 12/10 「꼼모닝에 눈 오게 해줘」「전체적으로 다 내리게, 꼼톡 들어가면」).
+// 호평동(우댕 집)·서울 중구(꼼이 일터) 둘 중 한 곳이라도 지금 또는 한 시간 안에 눈이면 true.
+// 기상청 강수형태(PTY): 2 비/눈 · 3 눈 · 6 빗방울눈날림 · 7 눈날림. 미리보기는 주소 끝에 ?snow=1.
+
+import { useEffect, useState } from 'react';
+import { isDemo } from './demo';
+
+const PLACES = [
+  { nx: 64, ny: 128 },   // 호평동
+  { nx: 60, ny: 127 },   // 서울 중구
+];
+const SNOW_PTY = new Set(['2', '3', '6', '7']);
+const TTL_MS = 10 * 60 * 1000;
+
+type Hourly = { time?: string; pty?: string | null };
+type Weather = { current?: { pty?: string | null } | null; hourly?: Hourly[] | null };
+
+export function isSnowWeather(w: Weather | null | undefined, now = Date.now()): boolean {
+  if (!w) return false;
+  if (w.current?.pty && SNOW_PTY.has(w.current.pty)) return true;
+  return (w.hourly ?? []).some((h) => {
+    const t = h.time ? Date.parse(h.time) : NaN;
+    return Number.isFinite(t) && t >= now - 60 * 60 * 1000 && t <= now + 60 * 60 * 1000 && !!h.pty && SNOW_PTY.has(h.pty);
+  });
+}
+
+let cache: { at: number; snow: boolean } | null = null;
+let inflight: Promise<boolean> | null = null;
+
+async function loadSnow(): Promise<boolean> {
+  if (cache && Date.now() - cache.at < TTL_MS) return cache.snow;
+  if (!inflight) {
+    inflight = Promise.all(PLACES.map((p) =>
+      fetch(`/api/weather?nx=${p.nx}&ny=${p.ny}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ))
+      .then((ws) => {
+        const snow = ws.some((w) => isSnowWeather(w));
+        cache = { at: Date.now(), snow };
+        return snow;
+      })
+      .finally(() => { inflight = null; });
+  }
+  return inflight;
+}
+
+function previewOn(): boolean {
+  try { return new URLSearchParams(window.location.search).get('snow') === '1'; } catch { return false; }
+}
+
+/** 꼼톡이 열려 있을 때만 날씨를 본다(10분 기억). */
+export function useSnowNow(active: boolean): boolean {
+  const [snow, setSnow] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    if (previewOn()) { setSnow(true); return; }
+    if (isDemo()) return;
+    let alive = true;
+    loadSnow().then((s) => { if (alive) setSnow(s); });
+    return () => { alive = false; };
+  }, [active]);
+  return active && snow;
+}

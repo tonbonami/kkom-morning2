@@ -68,13 +68,16 @@ describe('꼼톡 말 효과', () => {
     expect(effectFor('🎉')).toBe('party');
   });
   it('눈 오는 말', () => {
-    for (const t of ['눈와', '눈 와', '눈 와!!', '눈 왔어', '눈 온다', '눈온다', '눈 오네', '밖에 눈 내려', '첫눈이다', '겨울이야', '❄️', '눈 와ㅋㅋ']) {
+    for (const t of ['눈와', '눈 와', '눈 와!!', '눈 왔어', '눈 온다', '눈온다', '눈 오네', '밖에 눈 내려', '첫눈이다', '겨울이야', '❄️', '눈 와ㅋㅋ',
+      '눈이다', '와 눈이다!!', '눈이야', '눈이네', '눈사람 만들자', '눈싸움 하자', '눈덩이 던질 거야']) {
       expect(effectFor(t), t).toBe('snow');
     }
   });
   it('눈(얼굴)·오른쪽은 눈 아님', () => {
     expect(effectFor('눈 오른쪽이 아파')).toBeNull();
     expect(effectFor('눈 오늘 부었어')).toBeNull();
+    expect(effectFor('눈이 다 부었어')).toBeNull();
+    expect(effectFor('눈이 아파')).toBeNull();
     expect(effectFor('화이트 와인')).toBeNull();
   });
   it('뽀뽀·쪽', () => {
