@@ -37,23 +37,14 @@ import { isDrawerHidden, isMovedToUri, MOVE_TO_URI, sortByPop } from '@/lib/emoD
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
-import ChatEffectLayer, { type ChatEffect, type ChatEffectKind, EFFECT_MS } from '@/components/ChatEffectLayer';
+import ChatEffectLayer, { type ChatEffect, EFFECT_MS } from '@/components/ChatEffectLayer';
+import { effectFor, type ChatEffectKind } from '@/lib/chatEffect';
 import { SAIDAMI_STICKERS, MINI_BY_WORD, TEXT_STICKER_BY_SENDER, senderSticker } from '@/lib/miniEmoticons';
 import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, URI_STICKERS, SAI_STICKERS, WINTER_STICKERS, FLY_SCENES } from '@/lib/stickerPacks';
 import { isFresh, isReleased, releaseKey } from '@/lib/stickerRelease';
 import ZoomableImage from '@/components/ZoomableImage';
 
-// 메시지 효과 키워드 → 효과 종류(그림은 ChatEffectLayer). 2026-12-09 이모지 → 꽃잎·꿀됑꼼이·색종이·눈송이·하트.
-function effectFor(text: string): ChatEffectKind | null {
-  if (!text) return null;
-  if (/사랑해|사랑행|러브|❤️|💕|💗|💖|하트/.test(text)) return 'love';
-  if (/축하|생일|🎉|🎊|축하해|생축/.test(text)) return 'party';
-  if (/ㅋㅋㅋ|ㅎㅎㅎ|😂|🤣/.test(text)) return 'laugh';
-  if (/눈 ?와|❄️|눈온다|첫눈|겨울|눈내|화이트/.test(text)) return 'snow';
-  // 「쪽」은 따로 쓴 것만(쪽·쪽쪽·쪽!) — 「이쪽·저쪽·쪽지」에 뽀뽀 그림이 뜨지 않게
-  if (/뽀뽀|💋|😘|(^|\s)쪽+(?=$|[\s!~♡♥.,]|ㅎ)/.test(text)) return 'kiss';
-  return null;
-}
+// 메시지 효과 키워드 → 효과 종류는 lib/chatEffect.ts(시험 붙음, 사이담과 같은 규칙). 그림은 ChatEffectLayer.
 
 function fmtDur(s: number): string {
   const m = Math.floor(s / 60);
@@ -1249,6 +1240,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const sendAfterStop = useRef(false);
   const seenLastId = useRef<string | null>(null);
   const effectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const effectKindNow = useRef<ChatEffectKind | null>(null);
 
   const meKey = keyOf(me);
   const partnerKey = keyOf(partner);
@@ -2027,10 +2019,12 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       seenLastId.current = last.id;
       const recent = last.createdAt == null || Date.now() - last.createdAt.getTime() < 15000;
       const kind = effectFor(last.text);
-      if (open && recent && kind) {
+      // 같은 효과가 아직 도는 중이면(ㅋ 를 연달아 보낼 때) 처음부터 다시 틀지 않고 끝까지 그대로 둔다.
+      if (open && recent && kind && effectKindNow.current !== kind) {
+        effectKindNow.current = kind;
         setEffect({ id: last.id, kind });
         if (effectTimer.current) clearTimeout(effectTimer.current);
-        effectTimer.current = setTimeout(() => setEffect(null), EFFECT_MS[kind]);
+        effectTimer.current = setTimeout(() => { effectKindNow.current = null; setEffect(null); }, EFFECT_MS[kind]);
       }
     }
   }, [messages, open]);

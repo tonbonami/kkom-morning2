@@ -2,12 +2,14 @@
 
 import React, { useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import type { ChatEffectKind } from '@/lib/chatEffect';
 
 // 메시지 효과 — 특정 말이 오면 화면에 잠깐 장식이 지나간다.
 //   2026-12-09 우댕 「가루 막 올라가는 거 좀 더 예쁜 걸로. 사랑해 하면 꽃가루, ㅋㅋ 하면 꼼이랑 꿀됑이 좌우에서 튀어나와 웃었다가 사라지게」
 //   → 이모지 대신 그림: love 꽃잎 흩날림 · laugh 꿀됑(왼쪽)·꼼이(오른쪽) 깔깔 · party 색종이 · snow 눈송이 · kiss 둘 뽀뽀 그림 + 하트.
 //   ⚠️ 버벅이면 안 된다 — 조각 수는 30개 안팎, transform·opacity 만 움직인다.
-export type ChatEffectKind = 'love' | 'laugh' | 'party' | 'snow' | 'kiss';
+//   어떤 말에 어떤 효과인지는 lib/chatEffect.ts(effectFor) 한 곳.
+export type { ChatEffectKind };
 export interface ChatEffect { id: string; kind: ChatEffectKind }
 
 /** 효과가 끝나기까지(이 뒤에 ChatPanel 이 effect 를 null 로). */
