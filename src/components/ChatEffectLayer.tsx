@@ -87,104 +87,118 @@ function SnowballArt() {
   );
 }
 
-/** 유리에 붙은 눈 자국 — 퍽 뭉개진 눈. 가운데 꾹 눌린 덩어리 + 사방으로 튄 갈래 + 눈 알갱이 결 + 둘레에 튄 조각.
- *  (얼굴처럼 읽히는 동그라미 두 개 금지 — 12/10 첫 판이 유령 얼굴 같았다.) 필터 없이 점 많은 길로만 울퉁불퉁하게 — 아이폰에서 가볍게. */
+/** 유리에 붙은 눈 자국 — 단단히 뭉친 가운데 + 사방으로 뾰족하게 튄 자국 + 끝에 맺힌 방울.
+ *  우댕 12/10 「무슨 눈이 아니라 구름 같아」: 둥글게 부푼 테두리(뭉게뭉게)는 구름으로 읽힌다 → 튄 자국은 뾰족하게, 가운데는 납작 눌린 덩어리로.
+ *  (얼굴처럼 읽히는 큰 점 두 개 · 웃는 입 같은 그늘 선 금지.) 필터 없이 길로만 — 아이폰에서 가볍게. */
 function SplatArt({ seed }: { seed: string }) {
   const art = useMemo(() => {
-    const r = rng(seed + 'splat');
-    const CX = 110, CY = 100;
-    const blob = (n: number, radius: (a: number) => number, sx = 1, sy = 1) => {
-      const pts = Array.from({ length: n }, (_, i) => {
-        const a = (i / n) * Math.PI * 2;
-        const rad = radius(a);
-        return [CX + Math.cos(a) * rad * sx, CY + Math.sin(a) * rad * sy];
-      });
-      const mid = (p: number[], q: number[]) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-      let d = `M${mid(pts[n - 1], pts[0]).map((v) => v.toFixed(1)).join(' ')}`;
-      pts.forEach((p, i) => { const m = mid(p, pts[(i + 1) % n]); d += ` Q${p[0].toFixed(1)} ${p[1].toFixed(1)} ${m[0].toFixed(1)} ${m[1].toFixed(1)}`; });
-      return d + ' Z';
-    };
-    // 뭉툭하게 퍼진 갈래 8~10개 — 각도·길이 제각각(가늘고 길면 별 모양이 된다)
-    const lobes = Array.from({ length: 8 + Math.floor(r() * 3) }, () => ({ a: r() * Math.PI * 2, len: 8 + r() * 20, w: 0.17 + r() * 0.2 }));
-    const lobeAt = (a: number) => lobes.reduce((sum, l) => {
-      let da = Math.abs(a - l.a); if (da > Math.PI) da = Math.PI * 2 - da;
-      return sum + l.len * Math.exp(-((da / l.w) ** 2));
-    }, 0);
-    const outer = blob(56, (a) => (48 + lobeAt(a)) * (0.9 + r() * 0.18), 1.08, 0.94);
-    const core = blob(30, () => 31 + r() * 7, 1.04, 0.96);
-    // 가장자리 부스러기 — 둘레를 따라 작은 눈 뭉치를 겹쳐 매끈한 테두리를 깨뜨린다(물웅덩이·젤리처럼 안 보이게)
-    const crumbs = Array.from({ length: 30 }, () => {
-      const a = r() * Math.PI * 2; const d = (48 + lobeAt(a)) * (0.86 + r() * 0.14);
-      return { x: CX + Math.cos(a) * d * 1.08, y: CY + Math.sin(a) * d * 0.94, r: 3.5 + r() * 6 };
-    });
-    // 눈 알갱이 결 — 덩어리 안쪽 작은 점
-    const grains = Array.from({ length: 46 }, () => {
-      const a = r() * Math.PI * 2; const d = Math.sqrt(r()) * 44;
-      return { x: CX + Math.cos(a) * d * 1.06, y: CY + Math.sin(a) * d * 0.94, r: 0.5 + r() * 1.1, light: r() > 0.5 };
-    });
-    // 갈래 끝 너머로 튄 조각 — 바깥쪽으로 길쭉하게
-    const drops = lobes.flatMap((l) => Array.from({ length: 1 + Math.floor(r() * 2) }, () => {
-      const a = l.a + (r() - 0.5) * 0.5; const d = 48 + l.len + 8 + r() * 20;
-      return { x: CX + Math.cos(a) * d * 1.08, y: CY + Math.sin(a) * d * 0.94, rx: 2.5 + r() * 4, ry: 1.8 + r() * 2.4, rot: (a * 180) / Math.PI };
-    }));
-    return { outer, core, crumbs, grains, drops };
+    const r = rng(seed + 'splat2');
+    const CX = 160, CY = 145;
+    const p1 = r() * 6.28, p2 = r() * 6.28, p3 = r() * 6.28;
+    const coreR = (a: number) => 60 * (1 + 0.1 * Math.sin(2 * a + p1) + 0.07 * Math.sin(3 * a + p2) + 0.05 * Math.sin(5 * a + p3));
+    const pt = (a: number, d: number) => [CX + Math.cos(a) * d * 1.05, CY + Math.sin(a) * d];
+    const f = (v: number[]) => `${v[0].toFixed(1)} ${v[1].toFixed(1)}`;
+    // 가운데 덩어리 — 매끈한 곡선(울퉁불퉁 뭉게 X)
+    const n = 60;
+    const cp = Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return pt(a, coreR(a) * (0.97 + r() * 0.06)); });
+    const mid = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    let core = `M${f(mid(cp[n - 1], cp[0]))}`;
+    cp.forEach((p, i) => { core += ` Q${f(p)} ${f(mid(p, cp[(i + 1) % n]))}`; });
+    core += ' Z';
+    // 튄 자국 — 짧고 뭉툭하게, 끝은 둥근 방울(가늘고 길면 성게·별로 읽힌다 · 12/10 둘째 판)
+    const spikeCount = 18 + Math.floor(r() * 7);
+    const spikes: string[] = [];
+    const tips: { x: number; y: number; r: number }[] = [];
+    const drops: { x: number; y: number; rx: number; ry: number; rot: number }[] = [];
+    let a = r() * Math.PI * 2;
+    for (let i = 0; i < spikeCount; i++) {
+      a += ((Math.PI * 2) / spikeCount) * (0.55 + r() * 0.9);   // 간격도 들쭉날쭉
+      const base = coreR(a) * 0.84;
+      const len = 8 + Math.pow(r(), 1.9) * 40;
+      const w = 7 + r() * 8;                       // 뿌리 반폭(px)
+      const tw = Math.max(2.4, w * (0.3 + r() * 0.2));   // 끝 반폭 — 둥근 방울
+      const tip = base + len;
+      const bl = pt(a - w / base, base), br = pt(a + w / base, base);
+      const ml = pt(a - (w * 0.55) / (base + len * 0.5), base + len * 0.5), mr = pt(a + (w * 0.55) / (base + len * 0.5), base + len * 0.5);
+      const tl = pt(a - tw / tip, tip), tr = pt(a + tw / tip, tip);
+      spikes.push(`M${f(bl)} Q${f(ml)} ${f(tl)} L${f(tr)} Q${f(mr)} ${f(br)} Z`);
+      const tp = pt(a, tip);
+      tips.push({ x: tp[0], y: tp[1], r: tw * 1.15 });
+      if (r() < 0.45) {
+        const dd = tip + tw + 5 + r() * 12; const dp = pt(a + (r() - 0.5) * 0.08, dd);
+        drops.push({ x: dp[0], y: dp[1], rx: 2.2 + r() * 3, ry: 1.8 + r() * 1.8, rot: (a * 180) / Math.PI });
+      }
+    }
+    // 둘레에 흩뿌린 작은 조각
+    for (let i = 0; i < 20; i++) {
+      const aa = r() * Math.PI * 2; const d = 78 + r() * 80; const p = pt(aa, d);
+      drops.push({ x: p[0], y: p[1], rx: 1.2 + r() * 2.6, ry: 1 + r() * 1.8, rot: (aa * 180) / Math.PI });
+    }
+    // 꾹 눌린 눈 결 — 잔 알갱이만(옅은 얼룩은 얼굴처럼 읽혀 뺐다)
+    const grains = Array.from({ length: 70 }, () => { const ga = r() * 6.28; const d = Math.sqrt(r()) * 56; const p = pt(ga, d); return { x: p[0], y: p[1], r: 0.45 + r() * 0.9, light: r() > 0.5 }; });
+    return { core, spikes, tips, drops, grains };
   }, [seed]);
   const gid = `spl-${seed.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const EDGE = 'rgba(112,140,180,0.62)';
   return (
-    <svg viewBox="0 0 220 200" width="100%" height="100%" aria-hidden style={{ overflow: 'visible' }}>
+    <svg viewBox="0 0 320 290" width="100%" height="100%" aria-hidden style={{ overflow: 'visible' }}>
       <defs>
-        <radialGradient id={gid} cx="48%" cy="44%" r="62%">
+        <radialGradient id={gid} cx="44%" cy="40%" r="62%">
           <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="60%" stopColor="#FBFCFE" />
-          <stop offset="88%" stopColor="#EDF2F8" />
-          <stop offset="100%" stopColor="#E2EAF3" />
-        </radialGradient>
-        <radialGradient id={`${gid}-core`} cx="42%" cy="36%" r="70%">
-          <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="65%" stopColor="#FFFFFF" />
-          <stop offset="100%" stopColor="#E6EDF6" />
+          <stop offset="78%" stopColor="#FCFDFF" />
+          <stop offset="100%" stopColor="#EEF3F9" />
         </radialGradient>
       </defs>
-      <path d={art.outer} fill={`url(#${gid})`} stroke="rgba(118,148,188,0.62)" strokeWidth="1.2" strokeLinejoin="round" />
-      {art.crumbs.map((c, i) => (
-        <circle key={`c${i}`} cx={c.x} cy={c.y} r={c.r} fill="#FBFCFE" stroke="rgba(118,148,188,0.42)" strokeWidth="0.8" />
-      ))}
-      {/* 부스러기 테두리 안쪽을 다시 덮어 겹친 선을 숨긴다 */}
-      <path d={art.outer} fill={`url(#${gid})`} transform="translate(110 100) scale(0.9) translate(-110 -100)" />
-      {/* 꾹 눌린 가운데 — 가장자리로 갈수록 살짝 푸른 그늘(아래 그늘 선을 따로 그으면 웃는 입처럼 읽혀 뺐다) */}
-      <path d={art.core} fill={`url(#${gid}-core)`} />
+      {/* 테두리는 바깥 윤곽에만 — 먼저 굵은 선으로 다 그리고, 그 위를 흰색으로 덮는다 */}
+      <g fill={EDGE} stroke={EDGE} strokeWidth="2.6" strokeLinejoin="round">
+        {art.spikes.map((d, i) => <path key={`se${i}`} d={d} />)}
+        {art.tips.map((t, i) => <circle key={`te${i}`} cx={t.x} cy={t.y} r={t.r} />)}
+        <path d={art.core} />
+      </g>
+      <g fill="#FCFDFF">
+        {art.spikes.map((d, i) => <path key={`s${i}`} d={d} />)}
+        {art.tips.map((t, i) => <circle key={`t${i}`} cx={t.x} cy={t.y} r={t.r} />)}
+      </g>
+      <path d={art.core} fill={`url(#${gid})`} />
       {art.grains.map((g, i) => (
-        <circle key={i} cx={g.x} cy={g.y} r={g.r} fill={g.light ? 'rgba(255,255,255,0.95)' : 'rgba(158,182,212,0.32)'} />
+        <circle key={`g${i}`} cx={g.x} cy={g.y} r={g.r} fill={g.light ? '#FFFFFF' : 'rgba(150,175,206,0.3)'} />
       ))}
       {art.drops.map((p, i) => (
         <ellipse key={`d${i}`} cx={p.x} cy={p.y} rx={p.rx} ry={p.ry} transform={`rotate(${p.rot.toFixed(0)} ${p.x.toFixed(1)} ${p.y.toFixed(1)})`}
-          fill="#FFFFFF" stroke="rgba(132,160,196,0.5)" strokeWidth="0.9" />
+          fill="#FFFFFF" stroke={EDGE} strokeWidth="1" />
       ))}
     </svg>
   );
 }
 
 /** 눈 효과 — 눈덩이가 저 멀리서 내 쪽으로 날아와 유리(화면)에 퍽! 붙었다가 스르르 미끄러져 떨어진다.
- *  우댕 12/10 「눈덩이가 내 쪽으로 날아와서 퍽 하고 유리에 맞아 떨어지는 효과」. 둘레로는 보송한 눈이 내린다. */
-function SnowballHit({ effect }: { effect: ChatEffect }) {
-  const HIT_AT = 0.52;   // 날아오는 시간(초)
+ *  우댕 12/10 「눈덩이가 내 쪽으로 날아와서 퍽 하고 유리에 맞아 떨어지는 효과」「퍽하는 느낌이 들었으면」.
+ *  퍽 = 맞는 순간 화면이 덜컹(onImpact 로 꼼톡 전체를 흔든다) + 하얀 번쩍임 + 충격선 + 자국이 튀어나왔다 자리 잡음 + 진동. */
+function SnowballHit({ effect, onImpact }: { effect: ChatEffect; onImpact?: () => void }) {
+  const HIT_AT = 0.5;   // 날아오는 시간(초)
   const cfg = useMemo(() => {
     const r = rng(effect.id + 'ball');
     const H = vh();
     const fromX = (r() - 0.5) * 220;
-    const hitX = (r() - 0.5) * 110;
-    const hitY = (r() - 0.5) * 90;
-    const chunks = Array.from({ length: 10 }, (_, i) => {
-      const a = (i / 10) * Math.PI * 2 + r() * 0.5;
-      const dist = 100 + r() * 80;
-      return { key: `${effect.id}-c${i}`, dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.8, fall: H * 0.25 + r() * 120, size: 7 + r() * 11, dur: 1 + r() * 0.5 };
+    const hitX = (r() - 0.5) * 100;
+    const hitY = (r() - 0.5) * 80;
+    const chunks = Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * Math.PI * 2 + r() * 0.5;
+      const dist = 90 + r() * 90;
+      return { key: `${effect.id}-c${i}`, dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.8, fall: H * 0.3 + r() * 140, size: 6 + r() * 10, dur: 0.9 + r() * 0.5 };
     });
-    return { fromX, fromY: -H * 0.42, hitX, hitY, spin: (r() - 0.5) * 120, chunks };
+    const lines = Array.from({ length: 10 }, (_, i) => {
+      const a = (i / 10) * Math.PI * 2 + (r() - 0.5) * 0.3;
+      return { a, r1: 150 + r() * 15, r2: 178 + r() * 26 };
+    });
+    return { fromX, fromY: -H * 0.42, hitX, hitY, spin: (r() - 0.5) * 120, chunks, lines };
   }, [effect]);
 
-  // 맞는 순간 툭 — 아이폰 앱은 light impact(빌드 85부터), 웹·안드로이드는 짧은 진동. 시연 모드는 조용히.
+  // 맞는 순간 — 아이폰 앱 진동(시연 모드는 조용히) + 화면 덜컹
+  const impactRef = useRef(onImpact);
+  impactRef.current = onImpact;
   React.useEffect(() => {
-    const t = window.setTimeout(() => { void tapHaptic(); }, HIT_AT * 1000);
+    const t = window.setTimeout(() => { void tapHaptic(); impactRef.current?.(); }, HIT_AT * 1000);
     return () => window.clearTimeout(t);
   }, [effect.id]);
 
@@ -198,42 +212,58 @@ function SnowballHit({ effect }: { effect: ChatEffect }) {
         animate={{
           x: [cfg.fromX, (cfg.fromX + cfg.hitX) / 2, cfg.hitX],
           y: [cfg.fromY, cfg.fromY * 0.55 - 30, cfg.hitY],
-          scale: [0.08, 0.4, 1.6],
+          scale: [0.08, 0.4, 1.7],
           rotate: cfg.spin,
           opacity: [0, 1, 1, 0],
         }}
-        transition={{ duration: HIT_AT, ease: [0.5, 0, 0.95, 0.5], opacity: { duration: HIT_AT + 0.04, times: [0, 0.15, 0.97, 1] } }}
+        transition={{ duration: HIT_AT, ease: [0.5, 0, 0.95, 0.5], opacity: { duration: HIT_AT + 0.03, times: [0, 0.15, 0.97, 1] } }}
       >
         <SnowballArt />
       </motion.div>
 
-      {/* 맞은 자리 번쩍 — 둥글게 퍼지는 테 */}
+      {/* 번쩍 — 맞은 자리에서 하얗게 터졌다 사라짐 */}
+      {/* ⚠️ delay 가 있는 키프레임은 첫 값을 꼭 0 — 기다리는 동안 첫 값이 먼저 칠해져 과녁처럼 미리 보였다. */}
       <motion.div
         className="absolute rounded-full"
-        style={{ left: cfg.hitX - 120, top: cfg.hitY - 120, width: 240, height: 240, border: '3px solid rgba(255,255,255,0.95)', boxShadow: '0 0 18px rgba(150,180,220,0.7)' }}
-        initial={{ scale: 0.3, opacity: 0 }}
-        // ⚠️ 첫 값은 꼭 0 — 기다리는 동안(delay) 첫 값이 먼저 칠해져 맞을 자리에 과녁처럼 미리 보였다.
-        animate={{ scale: [0.3, 0.32, 1.35], opacity: [0, 0.9, 0] }}
-        transition={{ duration: 0.4, delay: HIT_AT, ease: 'easeOut', times: [0, 0.04, 1] }}
+        style={{ left: cfg.hitX - 150, top: cfg.hitY - 150, width: 300, height: 300, background: 'radial-gradient(circle, rgba(255,255,255,0.98) 0 28%, rgba(240,246,252,0.7) 46%, rgba(240,246,252,0) 70%)' }}
+        initial={{ scale: 0.4, opacity: 0 }}
+        animate={{ scale: [0.4, 0.45, 1.25], opacity: [0, 1, 0] }}
+        transition={{ duration: 0.3, delay: HIT_AT, ease: 'easeOut', times: [0, 0.08, 1] }}
       />
 
-      {/* 유리에 붙은 자국 — 퍽 눌렸다가, 잠깐 붙어 있다가, 무거워져 미끄러지며 떨어진다 */}
+      {/* 충격선 — 짧은 선들이 바깥으로 탁 퍼졌다 사라짐 */}
+      <motion.svg
+        className="absolute overflow-visible"
+        style={{ left: cfg.hitX, top: cfg.hitY, width: 1, height: 1 }}
+        initial={{ scale: 0.75, opacity: 0 }}
+        animate={{ scale: [0.75, 0.8, 1.15], opacity: [0, 1, 0] }}
+        transition={{ duration: 0.32, delay: HIT_AT + 0.02, ease: 'easeOut', times: [0, 0.1, 1] }}
+      >
+        {cfg.lines.map((l, i) => (
+          <line key={i} x1={Math.cos(l.a) * l.r1} y1={Math.sin(l.a) * l.r1} x2={Math.cos(l.a) * l.r2} y2={Math.sin(l.a) * l.r2}
+            stroke="rgba(112,140,180,0.85)" strokeWidth="3.2" strokeLinecap="round" />
+        ))}
+      </motion.svg>
+
+      {/* 유리에 붙은 자국 — 바깥 상자는 붙어 있다 미끄러져 떨어지고, 안쪽은 맞는 순간 튀어나왔다 자리 잡는다 */}
       <motion.div
         className="absolute"
         style={{ left: cfg.hitX - 160, top: cfg.hitY - 145, width: 320, height: 290, transformOrigin: '50% 30%', willChange: 'transform', filter: 'drop-shadow(0 4px 10px rgba(60,85,120,0.3))' }}
-        initial={{ opacity: 0, scaleX: 0.5, scaleY: 0.5, y: 0 }}
-        animate={{
-          opacity: [0, 1, 1, 1, 0],
-          scaleX: [0.5, 1.12, 1, 0.97, 0.9],
-          scaleY: [0.5, 0.9, 1, 1.12, 1.3],
-          y: [0, 0, 0, 34, 230],
-        }}
-        transition={{ duration: 3.3, delay: HIT_AT - 0.02, times: [0, 0.05, 0.12, 0.5, 1], ease: 'easeIn' }}
+        initial={{ opacity: 0, y: 0, scaleX: 1, scaleY: 1 }}
+        animate={{ opacity: [0, 1, 1, 0], y: [0, 0, 30, 250], scaleX: [1, 1, 0.97, 0.9], scaleY: [1, 1, 1.1, 1.28] }}
+        transition={{ duration: 3.4, delay: HIT_AT - 0.01, times: [0, 0.01, 0.45, 1], ease: 'easeIn' }}
       >
-        <SplatArt seed={effect.id} />
+        <motion.div
+          className="w-full h-full"
+          initial={{ scale: 0.3 }}
+          animate={{ scale: [0.3, 1.16, 0.96, 1] }}
+          transition={{ duration: 0.26, delay: HIT_AT - 0.01, times: [0, 0.4, 0.72, 1], ease: 'easeOut' }}
+        >
+          <SplatArt seed={effect.id} />
+        </motion.div>
       </motion.div>
 
-      {/* 부서져 튄 덩어리 — 바깥으로 튀었다가 아래로 떨어진다 */}
+      {/* 부서져 튄 덩어리 — 바깥으로 탁 튀었다가 아래로 떨어진다 */}
       {cfg.chunks.map((c) => (
         <motion.div
           key={c.key}
@@ -241,9 +271,9 @@ function SnowballHit({ effect }: { effect: ChatEffect }) {
           style={{ left: cfg.hitX - c.size / 2, top: cfg.hitY - c.size / 2 }}
           initial={{ x: 0, y: 0, opacity: 0 }}
           animate={{ x: [0, 0, c.dx, c.dx * 1.15], y: [0, 0, c.dy, c.dy + c.fall], opacity: [0, 1, 1, 0] }}
-          transition={{ duration: c.dur, delay: HIT_AT, times: [0, 0.02, 0.3, 1], ease: 'easeOut' }}
+          transition={{ duration: c.dur, delay: HIT_AT, times: [0, 0.02, 0.22, 1], ease: 'easeOut' }}
         >
-          <div style={{ width: c.size, height: c.size, borderRadius: '45% 55% 50% 50%', background: 'radial-gradient(circle at 40% 35%, #FFFFFF 0 50%, #DDE8F3 100%)', boxShadow: '0 1px 2px rgba(90,120,160,0.3)' }} />
+          <div style={{ width: c.size, height: c.size, borderRadius: '45% 55% 50% 50%', background: 'radial-gradient(circle at 40% 35%, #FFFFFF 0 50%, #DDE8F3 100%)', boxShadow: '0 0 0 1px rgba(112,140,180,0.45)' }} />
         </motion.div>
       ))}
     </div>
@@ -608,6 +638,19 @@ export default function ChatEffectLayer({ effect, bottomRef, topRef }: {
 }) {
   const reduce = useReducedMotion();
   const hostRef = useRef<HTMLDivElement>(null);
+  // 눈덩이가 맞는 순간 꼼톡 창 전체가 덜컹 — 효과 층을 품은 창(부모)을 잠깐 흔든다. 끝나면 원래 자리(framer 의 x)로 돌아온다.
+  const shakePanel = React.useCallback(() => {
+    const panel = hostRef.current?.parentElement;
+    if (!panel || typeof panel.animate !== 'function') return;
+    panel.animate([
+      { transform: 'translate3d(0,0,0)' },
+      { transform: 'translate3d(-9px,5px,0)' },
+      { transform: 'translate3d(8px,-4px,0)' },
+      { transform: 'translate3d(-5px,3px,0)' },
+      { transform: 'translate3d(3px,-1px,0)' },
+      { transform: 'translate3d(0,0,0)' },
+    ], { duration: 280, easing: 'ease-out' });
+  }, []);
   const [bottom, setBottom] = useState(0);
   const [hangTop, setHangTop] = useState(0);
   useLayoutEffect(() => {
@@ -633,7 +676,7 @@ export default function ChatEffectLayer({ effect, bottomRef, topRef }: {
         {effect && (
           <motion.div key={effect.id} className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
             {(effect.kind === 'love' || effect.kind === 'party' || effect.kind === 'snow') && <FallingLayer effect={effect} kind={effect.kind} />}
-            {effect.kind === 'snow' && <SnowballHit effect={effect} />}
+            {effect.kind === 'snow' && <SnowballHit effect={effect} onImpact={shakePanel} />}
             {effect.kind === 'kiss' && <KissPop effect={effect} />}
             {effect.kind === 'laugh' && (effect.variant === 'bounce' ? <LaughBounce effect={effect} />
               : effect.variant === 'upside'
