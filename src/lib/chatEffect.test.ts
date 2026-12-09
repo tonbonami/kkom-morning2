@@ -2,16 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { effectFor } from './chatEffect';
 
 describe('꼼톡 말 효과', () => {
-  it('ㅋ 하나부터 웃음', () => {
+  it('ㅋ·ㅎ 하나부터 웃음', () => {
     expect(effectFor('ㅋ')).toBe('laugh');
     expect(effectFor('ㅋㅋ')).toBe('laugh');
     expect(effectFor('진짜ㅋㅋㅋㅋ')).toBe('laugh');
+    expect(effectFor('ㅎ')).toBe('laugh');
+    expect(effectFor('고마워ㅎ')).toBe('laugh');
+    expect(effectFor('응ㅎㅎ')).toBe('laugh');
     expect(effectFor('ㅎㅎㅎ')).toBe('laugh');
     expect(effectFor('😂')).toBe('laugh');
   });
-  it('ㅎ 하나·둘은 웃음 아님', () => {
-    expect(effectFor('고마워ㅎ')).toBeNull();
-    expect(effectFor('응ㅎㅎ')).toBeNull();
+  it('완성된 글자 속 ㅎ 소리(하·호)는 웃음 아님', () => {
+    expect(effectFor('하이')).toBeNull();
+    expect(effectFor('호호 불어')).toBeNull();
   });
   it('사랑해는 꽃잎 — ㅋ 가 섞여도', () => {
     expect(effectFor('사랑해')).toBe('love');
