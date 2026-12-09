@@ -1240,6 +1240,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const sendAfterStop = useRef(false);
   const seenLastId = useRef<string | null>(null);
   const effectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 입력줄 — 말 효과 층 아래끝을 여기 윗선에 맞춘다(키보드 떠도 안 잘리게). */
+  const composerRef = useRef<HTMLDivElement>(null);
   const effectKindNow = useRef<ChatEffectKind | null>(null);
 
   const meKey = keyOf(me);
@@ -2579,7 +2581,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           )}
 
           {/* 입력 */}
-          <div className="relative px-3 pt-2 backdrop-blur-xl border-t border-black/[0.04]"
+          <div ref={composerRef} className="relative px-3 pt-2 backdrop-blur-xl border-t border-black/[0.04]"
             // 키보드가 떠 있으면 키보드 높이 + 8px만(아래 안전영역 틈은 키보드가 덮으니 뺀다 — 카톡처럼 붙게)
             //   서랍이 열려 있으면 서랍이 그 자리를 채운다(여백 0). 서랍→키보드로 넘어가는 사이(holdPanel)엔 서랍 높이만큼 비워 둬 입력줄이 안 떨어진다.
             //   ⚠️ hold 는 panelH + 8 — 서랍 자리는 위 간격(mt-2 = 8px) + panelH 라, panelH 만 비우면 입력줄이 8px 내려갔다 키보드가 오면 다시 올라왔다(441→449→441).
@@ -3055,7 +3057,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           </AnimatePresence>
 
           {/* 메시지 효과 (사랑해/축하/ㅋㅋㅋ 등) */}
-          <ChatEffectLayer effect={effect} />
+          <ChatEffectLayer effect={effect} bottomRef={composerRef} />
 
           {/* (액션 시트 → 사이담식 인라인 줄로 교체됨: 말풍선 아래에 렌더) */}
 

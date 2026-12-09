@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import type { ChatEffectKind, LaughLevel } from '@/lib/chatEffect';
 
@@ -272,11 +272,29 @@ function LaughPeek({ effect }: { effect: ChatEffect }) {
   );
 }
 
-export default function ChatEffectLayer({ effect }: { effect: ChatEffect | null }) {
+/** bottomRef = 입력줄. 효과 층 아래끝을 그 윗선에 맞춘다 — 키보드가 올라와도 웃음판이 입력칸·키보드 뒤로 잘리지 않게
+ *  (우댕 12/9 실기기 「여기 약간 잘려 보이네」: 층이 패널 전체라 꿀됑 bottom 30% 가 키보드 밑이었다). */
+export default function ChatEffectLayer({ effect, bottomRef }: { effect: ChatEffect | null; bottomRef?: React.RefObject<HTMLElement | null> }) {
   const reduce = useReducedMotion();
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [bottom, setBottom] = useState(0);
+  useLayoutEffect(() => {
+    if (!effect) return;
+    const measure = () => {
+      const host = (hostRef.current?.offsetParent ?? hostRef.current?.parentElement)?.getBoundingClientRect();
+      const bar = bottomRef?.current?.getBoundingClientRect();
+      setBottom(host && bar ? Math.max(0, Math.round(host.bottom - bar.top)) : 0);
+    };
+    measure();
+    // 효과가 도는 사이 키보드가 오르내려도 따라간다.
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', measure);
+    const t = window.setTimeout(measure, 320);
+    return () => { vv?.removeEventListener('resize', measure); window.clearTimeout(t); };
+  }, [effect?.id, bottomRef]);
   if (reduce) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 z-[68] overflow-hidden">
+    <div ref={hostRef} className="pointer-events-none absolute inset-x-0 top-0 z-[68] overflow-hidden" style={{ bottom }}>
       <AnimatePresence>
         {effect && (
           <motion.div key={effect.id} className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
