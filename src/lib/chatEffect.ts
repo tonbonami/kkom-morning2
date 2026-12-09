@@ -1,6 +1,7 @@
 // 꼼톡 말 효과 — 어떤 말에 어떤 장식이 뜨는지. 그림·움직임은 components/ChatEffectLayer.
 //   2026-12-09 우댕 「ㅋㅋ 도 나오게 ㅋ 만해도 나오게」「이거 다듬어서 사이담에서도 그대로 하게 해주자」
 //   → 규칙을 이 파일 하나로 떼어 시험(chatEffect.test.ts)을 붙이고, 사이담 사이챗에도 같은 규칙으로 넘긴다.
+// ⚠️ 사이담 src/lib/chatEffect.ts(점검 scripts/check-chat-effect.ts)와 한 글자도 다르지 않게 둔다 — 고치면 사이담 방에 알려 같이 고친다.
 // ⭐ 한 말에 여럿이 섞이면 위에서부터 먼저 맞는 하나만. 웃음(ㅋ)은 너무 흔해서 맨 끝 — 「눈 와ㅋㅋ」는 눈, 「쪽ㅋㅋ」는 뽀뽀.
 export type ChatEffectKind = 'love' | 'laugh' | 'party' | 'snow' | 'kiss';
 
