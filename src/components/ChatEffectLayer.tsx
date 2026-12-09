@@ -3,7 +3,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import type { ChatEffectKind, LaughLevel } from '@/lib/chatEffect';
-import { haptic } from '@/lib/feedback';
+import { tapHaptic } from '@/lib/nativeHaptics';
 
 // 메시지 효과 — 특정 말이 오면 화면에 잠깐 장식이 지나간다.
 //   2026-12-09 우댕 「가루 막 올라가는 거 좀 더 예쁜 걸로. 사랑해 하면 꽃가루, ㅋㅋ 하면 꼼이랑 꿀됑이 좌우에서 튀어나와 웃었다가 사라지게」
@@ -182,9 +182,9 @@ function SnowballHit({ effect }: { effect: ChatEffect }) {
     return { fromX, fromY: -H * 0.42, hitX, hitY, spin: (r() - 0.5) * 120, chunks };
   }, [effect]);
 
-  // 맞는 순간 툭 — 폰이 진동을 지원하면(웹 폴백). 네이티브는 따로 없음.
+  // 맞는 순간 툭 — 아이폰 앱은 light impact(빌드 85부터), 웹·안드로이드는 짧은 진동. 시연 모드는 조용히.
   React.useEffect(() => {
-    const t = window.setTimeout(() => haptic(28), HIT_AT * 1000);
+    const t = window.setTimeout(() => { void tapHaptic(); }, HIT_AT * 1000);
     return () => window.clearTimeout(t);
   }, [effect.id]);
 
