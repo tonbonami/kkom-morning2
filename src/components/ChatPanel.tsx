@@ -38,7 +38,14 @@ import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
 import ChatEffectLayer, { type ChatEffect, effectMs } from '@/components/ChatEffectLayer';
-import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind } from '@/lib/chatEffect';
+import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind, type LaughVariant } from '@/lib/chatEffect';
+
+// 웃음판 「위에서 거꾸로」는 12/12(토) 아침 6시부터 섞인다 — 우댕 12/9 「오늘 바로 말고 조금 기다렸다가」.
+//   보낸 시각으로 따지니 두 폰이 같은 판을 고른다. 규칙 파일(chatEffect.ts)은 사이담과 같게 두려고 여기서 더한다.
+const UPSIDE_OPEN_ON = '2026-12-12';
+function laughPans(sentAt: Date | null | undefined): readonly LaughVariant[] {
+  return isReleased(UPSIDE_OPEN_ON, (sentAt ?? new Date()).getTime()) ? [...LAUGH_VARIANTS, 'upside'] : LAUGH_VARIANTS;
+}
 import { SAIDAMI_STICKERS, MINI_BY_WORD, TEXT_STICKER_BY_SENDER, senderSticker } from '@/lib/miniEmoticons';
 import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, URI_STICKERS, SAI_STICKERS, WINTER_STICKERS, FLY_SCENES } from '@/lib/stickerPacks';
 import { isFresh, isReleased, releaseKey } from '@/lib/stickerRelease';
@@ -1251,6 +1258,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const effectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 입력줄 — 말 효과 층 아래끝을 여기 윗선에 맞춘다(키보드 떠도 안 잘리게). */
   const composerRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   /** 효과 종류마다 바로 앞에 나온 판 — 다음엔 다른 판이 나오게. */
   const lastVariant = useRef<Partial<Record<ChatEffectKind, string>>>({});
   const effectKindNow = useRef<ChatEffectKind | null>(null);
@@ -2044,7 +2052,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
         // 판은 메시지 id 로(두 폰이 같은 판) + 바로 앞 판과 다르게.
         const fx: ChatEffect = kind === 'laugh'
           ? { id: last.id, kind, level: laughLevel(last.text), who: last.from === '우댕' || last.from === '꼼이' ? last.from : undefined,
-              variant: pickVariant(LAUGH_VARIANTS, last.id, lastVariant.current.laugh) }
+              variant: pickVariant(laughPans(last.createdAt), last.id, lastVariant.current.laugh) }
           : kind === 'xmas'
             ? { id: last.id, kind, variant: xmasVariant(last.id, lastVariant.current.xmas, new Date()) }
             : { id: last.id, kind };
@@ -2209,7 +2217,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           {/* 헤더 — 사이챗처럼 대화 바탕에 녹인다: 보더·섀도·블러 없이 바탕색(tc.bg) 그대로 + 컴팩트.
               선 하나가 '띠'를 만들어 위가 분리돼 보였다(우댕: 못생김). 패널은 tc.bg로 불투명이라 뒤 안 비쳐 안전.
               ⚠️ pt-safe(노치)는 유지 — 빼면 상태바 시계와 이름이 겹친다(사이담이 실기기서 겪음). 브라우저엔 노치 없어 안 보임. */}
-          <div className="flex items-center gap-3 px-4 pb-2.5"
+          <div ref={headerRef} className="flex items-center gap-3 px-4 pb-2.5"
             style={{ paddingTop: 'max(env(safe-area-inset-top), 0.5rem)' }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={avatarOf(partner)} alt={partner} className="w-9 h-9 rounded-full object-cover" />
@@ -3079,7 +3087,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           </AnimatePresence>
 
           {/* 메시지 효과 (사랑해/축하/ㅋㅋㅋ 등) */}
-          <ChatEffectLayer effect={effect} bottomRef={composerRef} />
+          <ChatEffectLayer effect={effect} bottomRef={composerRef} topRef={headerRef} />
 
           {/* (액션 시트 → 사이담식 인라인 줄로 교체됨: 말풍선 아래에 렌더) */}
 

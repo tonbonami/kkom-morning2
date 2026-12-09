@@ -312,6 +312,42 @@ function LaughBounce({ effect }: { effect: ChatEffect }) {
   );
 }
 
+/** ㅋㅋ 새 판 「위에서 거꾸로」 — 꼼이(왼쪽 위)·꿀됑(오른쪽 위)이 거꾸로 매달려 얼굴부터 쑥, 대롱대롱 웃다가 서로 쪽으로 기울고 쏙.
+ *  그림 젠스파크 K2(03 꿀됑 · 04 꼼이 다시 그림). 그림 위끝이 잘린 몸이라 화면 위 가장자리에 붙여 매단다. */
+function LaughUpside({ effect }: { effect: ChatEffect }) {
+  const level = effect.level ?? 2;
+  const all = [
+    { side: 'left' as const, src: '/emo/fx/laugh-upside-kkomi.webp', ratio: 1.096, tilt: -8, delay: 0, who: '꼼이' },
+    { side: 'right' as const, src: '/emo/fx/laugh-upside-kkul.webp', ratio: 0.927, tilt: 8, delay: 0.15, who: '우댕' },
+  ];
+  const solo = level === 1 ? (all.find((c) => c.who === effect.who) ?? all[effect.id.charCodeAt(effect.id.length - 1) % 2]) : null;
+  const chars = solo ? [{ ...solo, delay: 0 }] : all;
+  const w = level === 1 ? 108 : level === 3 ? 150 : 130;
+  const sway = level === 3 ? 1.5 : level === 1 ? 0.7 : 1;
+  const dur = level === 1 ? 1.8 : 2.7;
+  return (
+    <>
+      {chars.map((c) => {
+        const h = Math.round(w * c.ratio);
+        const out = -(h + 12);
+        return (
+          <motion.img
+            key={`${effect.id}-${c.side}`}
+            src={c.src}
+            alt=""
+            draggable={false}
+            className="absolute select-none"
+            style={{ [c.side]: 12, top: 0, width: w, height: h, transformOrigin: '50% 0%', filter: FX_SHADOW } as React.CSSProperties}
+            initial={{ y: out, rotate: 0 }}
+            animate={{ y: [out, 0, 0, 0, 0, 0, 0, out], rotate: [0, 0, 6 * sway, -6 * sway, 5 * sway, c.tilt, c.tilt, 0] }}
+            transition={{ duration: dur, delay: c.delay, times: [0, 0.2, 0.32, 0.44, 0.54, 0.66, 0.8, 1], ease: 'easeInOut' }}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 /** 크리스마스 — 네 판 중 하나가 툭(우댕 12/9 「루돌프나 산타나 트리나 눈사람이나 뭐가 툭 튀어나오게」, GPT 회의, 그림 젠스파크 K3·K4).
  *  santa 산타 꿀됑 + 선물 자루 · rudolph 루돌프 꼼이 옆에서 빼꼼 · snowman 눈사람 뒤에서 둘이 양쪽으로 · tree 트리 + 금별 다섯. */
 function XmasPop({ effect }: { effect: ChatEffect }) {
@@ -391,16 +427,22 @@ function XmasPop({ effect }: { effect: ChatEffect }) {
 
 /** bottomRef = 입력줄. 효과 층 아래끝을 그 윗선에 맞춘다 — 키보드가 올라와도 웃음판이 입력칸·키보드 뒤로 잘리지 않게
  *  (우댕 12/9 실기기 「여기 약간 잘려 보이네」: 층이 패널 전체라 꿀됑 bottom 30% 가 키보드 밑이었다). */
-export default function ChatEffectLayer({ effect, bottomRef }: { effect: ChatEffect | null; bottomRef?: React.RefObject<HTMLElement | null> }) {
+/*  topRef = 머리 줄(이름·단추). 「위에서 거꾸로」는 그 아랫선을 잡고 매달린다 — 화면 맨 위면 폰 시계·배터리 밑으로 발이 숨는다. */
+export default function ChatEffectLayer({ effect, bottomRef, topRef }: {
+  effect: ChatEffect | null; bottomRef?: React.RefObject<HTMLElement | null>; topRef?: React.RefObject<HTMLElement | null>;
+}) {
   const reduce = useReducedMotion();
   const hostRef = useRef<HTMLDivElement>(null);
   const [bottom, setBottom] = useState(0);
+  const [hangTop, setHangTop] = useState(0);
   useLayoutEffect(() => {
     if (!effect) return;
     const measure = () => {
       const host = (hostRef.current?.offsetParent ?? hostRef.current?.parentElement)?.getBoundingClientRect();
       const bar = bottomRef?.current?.getBoundingClientRect();
+      const head = topRef?.current?.getBoundingClientRect();
       setBottom(host && bar ? Math.max(0, Math.round(host.bottom - bar.top)) : 0);
+      setHangTop(host && head ? Math.max(0, Math.round(head.bottom - host.top)) : 0);
     };
     measure();
     // 효과가 도는 사이 키보드가 오르내려도 따라간다.
@@ -408,7 +450,7 @@ export default function ChatEffectLayer({ effect, bottomRef }: { effect: ChatEff
     vv?.addEventListener('resize', measure);
     const t = window.setTimeout(measure, 320);
     return () => { vv?.removeEventListener('resize', measure); window.clearTimeout(t); };
-  }, [effect?.id, bottomRef]);
+  }, [effect?.id, bottomRef, topRef]);
   if (reduce) return null;
   return (
     <div ref={hostRef} className="pointer-events-none absolute inset-x-0 top-0 z-[68] overflow-hidden" style={{ bottom }}>
@@ -417,7 +459,10 @@ export default function ChatEffectLayer({ effect, bottomRef }: { effect: ChatEff
           <motion.div key={effect.id} className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
             {(effect.kind === 'love' || effect.kind === 'party' || effect.kind === 'snow') && <FallingLayer effect={effect} kind={effect.kind} />}
             {effect.kind === 'kiss' && <KissPop effect={effect} />}
-            {effect.kind === 'laugh' && (effect.variant === 'bounce' ? <LaughBounce effect={effect} /> : <LaughPeek effect={effect} />)}
+            {effect.kind === 'laugh' && (effect.variant === 'bounce' ? <LaughBounce effect={effect} />
+              : effect.variant === 'upside'
+                ? <div className="absolute inset-x-0 bottom-0 overflow-hidden" style={{ top: hangTop }}><LaughUpside effect={effect} /></div>
+                : <LaughPeek effect={effect} />)}
             {effect.kind === 'xmas' && <XmasPop effect={effect} />}
           </motion.div>
         )}
