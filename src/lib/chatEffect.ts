@@ -21,3 +21,13 @@ export function effectFor(text: string | null | undefined): ChatEffectKind | nul
   for (const [kind, re] of RULES) if (re.test(text)) return kind;
   return null;
 }
+
+/** 웃음 세기 — 가장 길게 이어 친 ㅋ·ㅎ 개수로. 1 = 한 글자(보낸 사람 캐릭터 한 명만 작게) · 2 = 2~3개(둘 다 보통) · 3 = 4개부터(둘 다 크게, 더 들썩).
+ *  우댕 12/9 「막는 건 빼고 한 글자면 한 명만 작게, 나머지 추천대로」 — 연달아 와도 약하게 하거나 막지 않는다. 😂🤣 만 있으면 2. */
+export type LaughLevel = 1 | 2 | 3;
+export function laughLevel(text: string | null | undefined): LaughLevel {
+  const runs = (text ?? '').match(/[ㅋㅎ]+/g) ?? [];
+  const n = runs.reduce((a, r) => Math.max(a, r.length), 0);
+  if (n === 0) return 2;
+  return n === 1 ? 1 : n <= 3 ? 2 : 3;
+}

@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { effectFor } from './chatEffect';
+import { effectFor, laughLevel } from './chatEffect';
+
+describe('웃음 세기', () => {
+  it('한 글자는 1, 2~3개는 2, 4개부터 3', () => {
+    expect(laughLevel('ㅋ')).toBe(1);
+    expect(laughLevel('고마워ㅎ')).toBe(1);
+    expect(laughLevel('ㅋㅋ')).toBe(2);
+    expect(laughLevel('ㅎㅎㅎ')).toBe(2);
+    expect(laughLevel('ㅋㅋㅋㅋ')).toBe(3);
+    expect(laughLevel('아 진짜ㅋㅋㅋㅋㅋㅋㅋ')).toBe(3);
+  });
+  it('여러 덩어리면 가장 긴 것', () => {
+    expect(laughLevel('ㅋ 그래서 ㅋㅋㅋㅋ')).toBe(3);
+    expect(laughLevel('ㅋㅎㅋ')).toBe(2);
+  });
+  it('이모지만 있으면 2', () => {
+    expect(laughLevel('😂')).toBe(2);
+  });
+});
 
 describe('꼼톡 말 효과', () => {
   it('ㅋ·ㅎ 하나부터 웃음', () => {

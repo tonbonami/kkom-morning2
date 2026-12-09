@@ -37,8 +37,8 @@ import { isDrawerHidden, isMovedToUri, MOVE_TO_URI, sortByPop } from '@/lib/emoD
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
-import ChatEffectLayer, { type ChatEffect, EFFECT_MS } from '@/components/ChatEffectLayer';
-import { effectFor, type ChatEffectKind } from '@/lib/chatEffect';
+import ChatEffectLayer, { type ChatEffect, effectMs } from '@/components/ChatEffectLayer';
+import { effectFor, laughLevel, type ChatEffectKind } from '@/lib/chatEffect';
 import { SAIDAMI_STICKERS, MINI_BY_WORD, TEXT_STICKER_BY_SENDER, senderSticker } from '@/lib/miniEmoticons';
 import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, URI_STICKERS, SAI_STICKERS, WINTER_STICKERS, FLY_SCENES } from '@/lib/stickerPacks';
 import { isFresh, isReleased, releaseKey } from '@/lib/stickerRelease';
@@ -2022,9 +2022,12 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       // 같은 효과가 아직 도는 중이면(ㅋ 를 연달아 보낼 때) 처음부터 다시 틀지 않고 끝까지 그대로 둔다.
       if (open && recent && kind && effectKindNow.current !== kind) {
         effectKindNow.current = kind;
-        setEffect({ id: last.id, kind });
+        const fx: ChatEffect = kind === 'laugh'
+          ? { id: last.id, kind, level: laughLevel(last.text), who: last.from === '우댕' || last.from === '꼼이' ? last.from : undefined }
+          : { id: last.id, kind };
+        setEffect(fx);
         if (effectTimer.current) clearTimeout(effectTimer.current);
-        effectTimer.current = setTimeout(() => { effectKindNow.current = null; setEffect(null); }, EFFECT_MS[kind]);
+        effectTimer.current = setTimeout(() => { effectKindNow.current = null; setEffect(null); }, effectMs(fx));
       }
     }
   }, [messages, open]);

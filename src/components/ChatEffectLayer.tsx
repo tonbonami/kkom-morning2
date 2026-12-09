@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import type { ChatEffectKind } from '@/lib/chatEffect';
+import type { ChatEffectKind, LaughLevel } from '@/lib/chatEffect';
 
 // 메시지 효과 — 특정 말이 오면 화면에 잠깐 장식이 지나간다.
 //   2026-12-09 우댕 「가루 막 올라가는 거 좀 더 예쁜 걸로. 사랑해 하면 꽃가루, ㅋㅋ 하면 꼼이랑 꿀됑이 좌우에서 튀어나와 웃었다가 사라지게」
@@ -10,10 +10,18 @@ import type { ChatEffectKind } from '@/lib/chatEffect';
 //   ⚠️ 버벅이면 안 된다 — 조각 수는 30개 안팎, transform·opacity 만 움직인다.
 //   어떤 말에 어떤 효과인지는 lib/chatEffect.ts(effectFor) 한 곳.
 export type { ChatEffectKind };
-export interface ChatEffect { id: string; kind: ChatEffectKind }
+export interface ChatEffect {
+  id: string;
+  kind: ChatEffectKind;
+  /** 웃음 세기(lib/chatEffect laughLevel) — 1 한 명만 작게 · 2 둘 · 3 둘 크게. 없으면 2. */
+  level?: LaughLevel;
+  /** 보낸 사람 — 웃음 세기 1 일 때 그 사람 캐릭터만 나온다(우댕 = 꿀됑 왼쪽, 꼼이 = 꼼이 오른쪽). */
+  who?: '우댕' | '꼼이';
+}
 
 /** 효과가 끝나기까지(이 뒤에 ChatPanel 이 effect 를 null 로). */
 export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 4400, kiss: 3300 };
+export const effectMs = (e: ChatEffect) => (e.kind === 'laugh' && e.level === 1 ? 2000 : EFFECT_MS[e.kind]);
 
 // 같은 메시지면 늘 같은 모양(다시 그려도 튀지 않게) — id 로 씨앗을 만든 의사 난수.
 function rng(seed: string) {
@@ -197,24 +205,32 @@ function KissPop({ effect }: { effect: ChatEffect }) {
   );
 }
 
-/** ㅋㅋㅋ — 꿀됑이 왼쪽에서, 꼼이가 오른쪽에서 쏙 나와 깔깔 웃고 다시 쏙 */
+/** ㅋㅋㅋ — 꿀됑이 왼쪽에서, 꼼이가 오른쪽에서 쏙 나와 깔깔 웃고 다시 쏙.
+ *  세기(level): 1 = 보낸 사람 캐릭터 하나만 작게·짧게 · 2 = 둘 · 3 = 둘 크게·더 들썩. */
 function LaughPeek({ effect }: { effect: ChatEffect }) {
-  const sides = [
-    { side: 'left' as const, src: '/emo/kkuldaeng/mood/excited.png', bottom: '30%', tilt: 20, delay: 0 },   // 꿀됑 > < 눈 깔깔
-    { side: 'right' as const, src: '/emo/saidami/hehe.webp', bottom: '44%', tilt: -20, delay: 0.18 },      // 꼼이 「헤헤」 입 가리고 웃음
+  const level = effect.level ?? 2;
+  const all = [
+    { side: 'left' as const, src: '/emo/kkuldaeng/mood/excited.png', bottom: '30%', tilt: 20, delay: 0, who: '우댕' },   // 꿀됑 > < 눈 깔깔
+    { side: 'right' as const, src: '/emo/saidami/hehe.webp', bottom: '44%', tilt: -20, delay: 0.18, who: '꼼이' },      // 꼼이 「헤헤」 입 가리고 웃음
   ];
+  // 한 글자면 보낸 사람 캐릭터만(모르면 메시지 id 로 한쪽). 혼자일 땐 기다림 없이 바로.
+  const solo = level === 1 ? (all.find((c) => c.who === effect.who) ?? all[effect.id.charCodeAt(effect.id.length - 1) % 2]) : null;
+  const sides = solo ? [{ ...solo, delay: 0 }] : all;
+  const size = level === 1 ? 120 : level === 3 ? 178 : 156;
+  const dur = level === 1 ? 1.7 : 2.5;
+  const hop = level === 3 ? 1.5 : level === 1 ? 0.7 : 1;  // 들썩임 크기
   return (
     <>
       {sides.map((c) => {
-        const out = c.side === 'left' ? -170 : 170;
+        const out = c.side === 'left' ? -(size + 14) : size + 14;
         return (
           <motion.div
             key={`${effect.id}-${c.side}`}
             className="absolute"
-            style={{ [c.side]: -26, bottom: c.bottom, width: 156, height: 156 } as React.CSSProperties}
+            style={{ [c.side]: -Math.round(size / 6), bottom: c.bottom, width: size, height: size } as React.CSSProperties}
             initial={{ x: out, rotate: c.tilt * 2 }}
             animate={{ x: [out, 0, 0, 0, out], rotate: [c.tilt * 2, c.tilt, c.tilt, c.tilt, c.tilt * 2] }}
-            transition={{ duration: 2.5, delay: c.delay, times: [0, 0.16, 0.5, 0.8, 1], ease: 'easeInOut' }}
+            transition={{ duration: dur, delay: c.delay, times: [0, 0.16, 0.5, 0.8, 1], ease: 'easeInOut' }}
           >
             {/* 깔깔 — 들썩들썩 */}
             <motion.img
@@ -228,8 +244,12 @@ function LaughPeek({ effect }: { effect: ChatEffect }) {
                 WebkitMaskImage: 'linear-gradient(to bottom, #000 62%, transparent 96%)',
                 maskImage: 'linear-gradient(to bottom, #000 62%, transparent 96%)',
               }}
-              animate={{ y: [0, -9, 0, -7, 0, -9, 0, -6, 0], rotate: [0, -5, 4, -5, 4, -4, 3, -2, 0], scale: [1, 1.05, 1, 1.05, 1, 1.04, 1, 1.03, 1] }}
-              transition={{ duration: 1.3, delay: c.delay + 0.42, ease: 'easeInOut' }}
+              animate={{
+                y: [0, -9, 0, -7, 0, -9, 0, -6, 0].map((v) => v * hop),
+                rotate: [0, -5, 4, -5, 4, -4, 3, -2, 0].map((v) => v * hop),
+                scale: [1, 1.05, 1, 1.05, 1, 1.04, 1, 1.03, 1].map((v) => 1 + (v - 1) * hop),
+              }}
+              transition={{ duration: level === 1 ? 0.9 : 1.3, delay: c.delay + (level === 1 ? 0.3 : 0.42), ease: 'easeInOut' }}
             />
             {/* 웃음 반짝이 셋 */}
             {[0, 1, 2].map((k) => (
