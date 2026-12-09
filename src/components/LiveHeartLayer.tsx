@@ -5,10 +5,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { throwHeart, subscribeLiveHearts } from '@/lib/liveHearts';
 import { haptic } from '@/lib/feedback';
 import { heartbeatHaptic } from '@/lib/nativeHaptics';
+import { isTogetherNow, type Presence } from '@/lib/presence';
 
 interface LiveHeartLayerProps {
   me: string;
-  partnerActive: boolean;
+  partnerPresence: Presence;
   onOpenChat?: () => void;
 }
 
@@ -31,9 +32,24 @@ type Particle = {
 
 const EMOJI_MIX = ['❤️', '💕', '✨', '💗', '💖'];
 
-export default function LiveHeartLayer({ me, partnerActive, onOpenChat }: LiveHeartLayerProps) {
+export default function LiveHeartLayer({ me, partnerPresence, onOpenChat }: LiveHeartLayerProps) {
   const [particles, setParticles] = useState<Particle[]>([]);
   const seenNonce = useRef<string | null>(null);
+
+  // 상대가 나갔는지 5초마다 다시 따진다 — 홈은 1분에 한 번만 다시 그려서, 상대가 앱을 꺼도 하트가 1분 넘게 남았다(12/9).
+  const [, setRecheck] = useState(0);
+  useEffect(() => {
+    if (!partnerPresence.active) return;
+    const t = setInterval(() => setRecheck((x) => x + 1), 5000);
+    return () => clearInterval(t);
+  }, [partnerPresence.active]);
+  const partnerActive = isTogetherNow(partnerPresence);
+
+  // × 로 닫기 — 하트가 화면 가운데를 막아 다른 걸 못 누를 때(우댕 12/9). 이번에 함께 있는 동안만 숨기고,
+  //   상대가 나갔다 다시 들어오면 또 뜬다.
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => { if (!partnerActive) setDismissed(false); }, [partnerActive]);
+  const showHeart = partnerActive && !dismissed;
 
   // 하트 폭탄 생성 함수
   const triggerParticles = useCallback(() => {
@@ -124,9 +140,9 @@ export default function LiveHeartLayer({ me, partnerActive, onOpenChat }: LiveHe
         ))}
       </AnimatePresence>
 
-      {/* 2. 중앙 왕하트 레이어 - partnerActive=true 일 때만 표시 */}
+      {/* 2. 중앙 왕하트 레이어 - partnerActive=true 이고 안 닫았을 때만 표시 */}
       <AnimatePresence>
-        {partnerActive && (
+        {showHeart && (
           <motion.div
             initial={{ opacity: 0, scale: 0.8, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -202,6 +218,20 @@ export default function LiveHeartLayer({ me, partnerActive, onOpenChat }: LiveHe
                 </motion.div>
               </motion.div>
             </motion.button>
+
+            {/* 닫기 — 하트 오른쪽 위 귀퉁이. 보이는 동그라미는 28px, 누르는 자리는 44px */}
+            <button
+              type="button"
+              onClick={() => { haptic(8); setDismissed(true); }}
+              aria-label="하트 닫기"
+              className="absolute z-20 -top-3 -right-5 w-11 h-11 flex items-center justify-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
+            >
+              <span className="w-7 h-7 rounded-full bg-white/85 backdrop-blur-md shadow-md border border-rose-100 flex items-center justify-center text-rose-400">
+                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </span>
+            </button>
           </motion.div>
         )}
       </AnimatePresence>

@@ -3,7 +3,7 @@
 // 전역 접속 표시 — 어느 화면(홈·낙서장·달력…)에 있든 앱이 켜져 있으면 active=true.
 // 로그인 사용자는 heartbeat 때마다 localStorage에서 새로 읽음 → 로그인 후 마운트돼 있어도 동작.
 import { useEffect } from 'react';
-import { touchPresence } from '@/lib/presence';
+import { touchPresence, beaconLeave, PRESENCE_BEAT_MS } from '@/lib/presence';
 import { nameFromCode } from '@/lib/letters';
 
 function currentUser(): string | null {
@@ -29,12 +29,21 @@ export default function PresenceHeartbeat() {
       //   여기서 막으면 mount·interval·onVis 어느 경로든 active=true는 보일 때만 나간다.
       if (active && document.visibilityState !== 'visible') return;
       touchPresence(name, active);
+      // 나갈 땐 비콘도 — 앱이 곧바로 멈추거나 꺼지면 위 Firestore 쓰기는 못 나간다(12/9 하트가 한참 남던 것).
+      if (!active) beaconLeave(name);
     };
     beat(true);   // 위 가드로 '보일 때만' 실제 기록됨 — 백그라운드 마운트에선 아무것도 안 씀
     const hb = setInterval(() => {
       if (document.visibilityState === 'visible') beat(true);
-    }, 60 * 1000);
-    const onVis = () => beat(document.visibilityState === 'visible');
+    }, PRESENCE_BEAT_MS);
+    let back: ReturnType<typeof setTimeout> | undefined;
+    const onVis = () => {
+      const visible = document.visibilityState === 'visible';
+      beat(visible);
+      // 금방 돌아오면 늦게 도착한 '나감' 비콘이 방금 쓴 '접속'을 덮을 수 있어 2초 뒤 한 번 더.
+      if (back) clearTimeout(back);
+      if (visible) back = setTimeout(() => { if (document.visibilityState === 'visible') beat(true); }, 2000);
+    };
     document.addEventListener('visibilitychange', onVis);
     // 앱이 완전히 내려갈 때(탭 종료·언로드)만 '나감'으로. 화면잠금·백그라운드는 위 visibilitychange가 처리.
     // ⚠️ window 'blur'는 절대 쓰지 말 것 — iOS WKWebView에서 포커스가 잠깐 흔들려도(오버레이·애니메이션·
@@ -43,6 +52,7 @@ export default function PresenceHeartbeat() {
     window.addEventListener('pagehide', onHide);
     return () => {
       clearInterval(hb);
+      if (back) clearTimeout(back);
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('pagehide', onHide);
       beat(false);

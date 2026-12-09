@@ -50,7 +50,7 @@ import { subscribeTodayStats } from '@/lib/dailyStats';
 import { kstToday as skinKstToday, medOfDay } from '@/lib/skinClient';
 import LiveHeartLayer from '@/components/LiveHeartLayer';
 import { subscribeTodayMoods, moodFromKey, moodImage, type MoodMap } from '@/lib/moods';
-import { touchPresence, subscribePresence, subscribeWatchPresence, formatPresenceRelative, isTogetherNow, type Presence } from '@/lib/presence';
+import { touchPresence, subscribePresence, subscribeWatchPresence, formatPresenceRelative, isTogetherNow, isWatchOnlineNow, type Presence } from '@/lib/presence';
 import { subscribeLive, liveKey, DEFAULT_BOARD, DEFAULT_BOOK, subscribeCurrentPage, subscribeStrokes, type BoardStroke } from '@/lib/canvasBoard';
 import DoodleThumb from '@/components/DoodleThumb';
 import { pushWidgetSnapshot, clearWidgetSnapshot } from '@/lib/widget';
@@ -423,8 +423,8 @@ export default function KkomMorningHome() {
     const unsubLive = subscribeLive(DEFAULT_BOARD, liveKey(partner as '우댕' | '꼼이'), (s) => {
       setPartnerDrawing(!!s && Array.isArray(s.points) && s.points.length > 0);
     });
-    // "N분 전" 표시 매 1분마다 재계산
-    const tick = setInterval(() => setPresenceTick((x) => x + 1), 60_000);
+    // "N분 전"·「지금 함께」 표시 20초마다 재계산 — 1분이면 상대가 나가도 머리 줄이 1분 넘게 「지금 함께」로 남았다(12/9).
+    const tick = setInterval(() => setPresenceTick((x) => x + 1), 20_000);
     getPushState(userName).then(setPushState);
     registerNativePush(liveKey(userName as '우댕' | '꼼이'));   // 네이티브 앱 APNs 푸시 등록
     return () => { clearInterval(tick); unsub(); unsubWatch(); unsubLive(); };
@@ -1192,12 +1192,12 @@ export default function KkomMorningHome() {
           <div className="flex items-center gap-1.5 font-bold text-[#6E5457]">
             {/* 연결 보완: 시안엔 「지금 보는 중」 초록 점만 있어, 자리 비움일 땐 같은 점을 회색으로 */}
             <span className={`w-2 h-2 rounded-full ${
-              isTogetherNow(partnerPresence) || isTogetherNow(partnerWatchPresence)
+              isTogetherNow(partnerPresence) || isWatchOnlineNow(partnerWatchPresence)
                 ? 'bg-emerald-500 ring-2 ring-emerald-500/20'
                 : 'bg-slate-300 ring-2 ring-slate-300/20'
             }`} aria-hidden="true" />
             <span suppressHydrationWarning><span className="text-[#E4685E]">{partner}</span> · {
-              !isTogetherNow(partnerPresence) && isTogetherNow(partnerWatchPresence)
+              !isTogetherNow(partnerPresence) && isWatchOnlineNow(partnerWatchPresence)
                 ? '⌚ 워치로 보는 중'
                 : formatPresenceRelative(partnerPresence)
             }</span>
@@ -1435,9 +1435,9 @@ export default function KkomMorningHome() {
 
       {/* 라이브 하트 — 둘 다 접속 중일 때만 중앙 큰 하트 + 양방향 폭탄 */}
       {(userName === '우댕' || userName === '꼼이') && !demoView && (
-        // isTogetherNow = active + 최근 90초 (serverNow 시계보정). 접속 뱃지와 동일 판정으로 통일
-        // — 이전엔 여기만 Date.now()라 기기 시계 어긋나면 왕하트가 안 떴음.
-        <LiveHeartLayer me={userName} partnerActive={isTogetherNow(partnerPresence)} onOpenChat={() => { setChatOpen(true); setChatUnread(false); }} />
+        // isTogetherNow = active + 최근 70초 (serverNow 시계보정). 접속 뱃지와 동일 판정으로 통일
+        // — 이전엔 여기만 Date.now()라 기기 시계 어긋나면 왕하트가 안 떴음. 하트는 안에서 5초마다 다시 따진다.
+        <LiveHeartLayer me={userName} partnerPresence={partnerPresence} onOpenChat={() => { setChatOpen(true); setChatUnread(false); }} />
       )}
 
       {/* 하단 고정 퀵메세지 바 — 한 탭 푸시 (보고싶어/사랑해/뽀뽀/잘 자) */}
@@ -1453,7 +1453,7 @@ export default function KkomMorningHome() {
           onClose={() => setChatOpen(false)}
           onSend={(text, imageUrl, sticker, replyTo, audio, video) => sendMessage(userName, text, isTogetherNow(partnerPresence), imageUrl, sticker, replyTo, audio, video)}
           partnerOnline={isTogetherNow(partnerPresence)}
-          partnerOnWatch={!isTogetherNow(partnerPresence) && isTogetherNow(partnerWatchPresence)}
+          partnerOnWatch={!isTogetherNow(partnerPresence) && isWatchOnlineNow(partnerWatchPresence)}
           onLoadMore={loadOlderMessages}
           hasMore={chatHasMore}
           loadingMore={loadingOlder}

@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from 
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { moodFromKey, moodImage, type MoodMap, type MoodOption } from '@/lib/moods';
-import { formatPresenceRelative, isTogetherNow, type Presence } from '@/lib/presence';
+import { formatPresenceRelative, isTogetherNow, isWatchOnlineNow, type Presence } from '@/lib/presence';
 import { tapHaptic } from '@/lib/nativeHaptics';
 
 type Person = '우댕' | '꼼이';
@@ -77,7 +77,7 @@ export default function HeaderFaces({
   const partner = (me === '우댕' ? '꼼이' : '우댕') as Person;
   const partnerMood = moodFor(moods, partner);
   const phoneOnline = isTogetherNow(partnerPresence);
-  const watchOnline = !phoneOnline && isTogetherNow(partnerWatchPresence);
+  const watchOnline = !phoneOnline && isWatchOnlineNow(partnerWatchPresence);
   const partnerButtonRef = useRef<HTMLButtonElement | null>(null);
   const partnerFaceRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
