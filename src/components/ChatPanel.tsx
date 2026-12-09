@@ -38,8 +38,6 @@ import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
 import ChatEffectLayer, { type ChatEffect, effectMs } from '@/components/ChatEffectLayer';
-import ChatSnowfall from './ChatSnowfall';
-import { useSnowNow } from '@/lib/snowNow';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind, type LaughVariant } from '@/lib/chatEffect';
 
 // 웃음판 「위에서 거꾸로」는 12/12(토) 아침 6시부터 섞인다 — 우댕 12/9 「오늘 바로 말고 조금 기다렸다가」.
@@ -994,7 +992,6 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     else { setLightThemeId(id); try { localStorage.setItem(`kkom-chat-light-${me}`, id); } catch {} }
   };
   const tc = themeSet.find((t) => t.id === activeThemeId) ?? themeSet[0];
-  const snowNow = useSnowNow(open);
   const surf = tc.surface ?? '#2E2229';   // 다크 표면색(서랍·헤더·입력바가 이걸 따라 밝기 맞춤)
   // 바탕/말풍선 + 보조 변수. 다크는 테마별 surface로 서랍·헤더가 함께 밝아짐(밝은 다크 지원).
   const chatThemeStyle = {
@@ -3088,9 +3085,6 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               </motion.div>
             )}
           </AnimatePresence>
-
-          {/* 진짜 눈 오는 날 — 화면 전체에 잔잔한 눈(호평동·서울 중구 중 한 곳이라도 눈, 미리보기 ?snow=1) */}
-          {snowNow && <ChatSnowfall />}
 
           {/* 메시지 효과 (사랑해/축하/ㅋㅋㅋ 등) */}
           <ChatEffectLayer effect={effect} bottomRef={composerRef} topRef={headerRef} />

@@ -1,5 +1,6 @@
 'use client';
-// 꼼톡 화면 전체에 잔잔히 내리는 눈 — 진짜 눈 오는 날에만(lib/snowNow). 손가락은 그대로 통과(pointer-events-none).
+// 잔잔히 내리는 눈 — 진짜 눈 오는 날·크리스마스에만(lib/snowNow). 손가락은 그대로 통과(pointer-events-none).
+// fixed: 앱 모든 화면 위(SnowEverywhere, z-65 — 꼼톡 창 z-60 보다 위, 홈 이모티콘 바 z-40 위).
 // 무게: 그림 파일 없이 동그란 점 52개 + CSS 움직임만. 열 때부터 이미 내리고 있게 시작 시점을 흩뜨린다.
 // 멀고 가까움(depth): 먼 송이는 작고 느리고 옅게, 가까운 송이는 크고 빠르고 살짝 번지게 — 결정 모양 대신 보송한 솜.
 
@@ -11,7 +12,7 @@ function rng(seed: number) {
   return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 }
 
-export default function ChatSnowfall() {
+export default function ChatSnowfall({ fixed = false }: { fixed?: boolean }) {
   const flakes = useMemo(() => {
     const r = rng(20261210);
     return Array.from({ length: 52 }, (_, i) => {
@@ -32,7 +33,7 @@ export default function ChatSnowfall() {
   }, []);
 
   return (
-    <div className="kkom-snowfall pointer-events-none absolute inset-0 z-[64] overflow-hidden" aria-hidden>
+    <div className={`kkom-snowfall pointer-events-none inset-0 overflow-hidden ${fixed ? 'fixed z-[65]' : 'absolute z-[64]'}`} aria-hidden>
       {flakes.map((f) => (
         <span key={f.id} className="kkom-snow-fall absolute top-0"
           style={{ left: `${f.left}%`, animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s` }}>

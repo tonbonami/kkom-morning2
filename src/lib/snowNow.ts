@@ -1,5 +1,5 @@
 'use client';
-// 지금 눈 오나 — 꼼톡 들어가면 화면 전체에 눈이 내리게(우댕 12/10 「꼼모닝에 눈 오게 해줘」「전체적으로 다 내리게, 꼼톡 들어가면」).
+// 지금 눈 오나 — 눈 오는 날엔 앱 모든 화면에 눈이 내리게(우댕 12/10 「꼼모닝에 눈 오게 해줘」 → 「모든 화면에 내리게 해줘」).
 // 호평동(우댕 집)·서울 중구(꼼이 일터) 둘 중 한 곳이라도 지금 또는 한 시간 안에 눈이면 true.
 // 기상청 강수형태(PTY): 2 비/눈 · 3 눈 · 6 빗방울눈날림 · 7 눈날림. 미리보기는 주소 끝에 ?snow=1.
 // 크리스마스(한국 시각 12/24·25)는 날씨와 상관없이 늘 눈(우댕 12/10).
@@ -55,16 +55,23 @@ function previewOn(): boolean {
   try { return new URLSearchParams(window.location.search).get('snow') === '1'; } catch { return false; }
 }
 
-/** 꼼톡이 열려 있을 때만 날씨를 본다(10분 기억). */
+/** 지금 눈 내릴 때인가 — 켜져 있는 동안 10분마다, 앱으로 돌아올 때마다 다시 본다(날씨는 10분 기억). */
 export function useSnowNow(active: boolean): boolean {
   const [snow, setSnow] = useState(false);
   useEffect(() => {
     if (!active) return;
-    if (previewOn() || isChristmasSnow()) { setSnow(true); return; }
-    if (isDemo()) return;
     let alive = true;
-    loadSnow().then((s) => { if (alive) setSnow(s); });
-    return () => { alive = false; };
+    const check = () => {
+      if (previewOn() || isChristmasSnow()) { setSnow(true); return; }
+      if (isDemo()) { setSnow(false); return; }
+      if (document.hidden) return;
+      loadSnow().then((s) => { if (alive) setSnow(s); });
+    };
+    check();
+    const id = window.setInterval(check, TTL_MS);
+    const onVis = () => { if (!document.hidden) check(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { alive = false; window.clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
   }, [active]);
   return active && snow;
 }
