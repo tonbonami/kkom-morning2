@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSnowWeather } from './snowNow';
+import { isChristmasSnow, isSnowWeather } from './snowNow';
 
 const NOW = Date.parse('2026-12-10T09:20:00+09:00');
 const slot = (hhmm: string, pty: string) => ({ time: `2026-12-10T${hhmm}:00+09:00`, pty });
@@ -19,5 +19,11 @@ describe('지금 눈 오나', () => {
   });
   it('날씨가 없으면 아님', () => {
     expect(isSnowWeather(null, NOW)).toBe(false);
+  });
+  it('크리스마스(한국 시각 12/24·25)는 늘 눈', () => {
+    expect(isChristmasSnow(Date.parse('2026-12-24T00:00:00+09:00'))).toBe(true);
+    expect(isChristmasSnow(Date.parse('2026-12-25T23:59:00+09:00'))).toBe(true);
+    expect(isChristmasSnow(Date.parse('2026-12-23T23:59:00+09:00'))).toBe(false);
+    expect(isChristmasSnow(Date.parse('2026-12-26T00:00:00+09:00'))).toBe(false);
   });
 });

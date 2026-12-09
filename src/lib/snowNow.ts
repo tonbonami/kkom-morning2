@@ -2,6 +2,7 @@
 // 지금 눈 오나 — 꼼톡 들어가면 화면 전체에 눈이 내리게(우댕 12/10 「꼼모닝에 눈 오게 해줘」「전체적으로 다 내리게, 꼼톡 들어가면」).
 // 호평동(우댕 집)·서울 중구(꼼이 일터) 둘 중 한 곳이라도 지금 또는 한 시간 안에 눈이면 true.
 // 기상청 강수형태(PTY): 2 비/눈 · 3 눈 · 6 빗방울눈날림 · 7 눈날림. 미리보기는 주소 끝에 ?snow=1.
+// 크리스마스(한국 시각 12/24·25)는 날씨와 상관없이 늘 눈(우댕 12/10).
 
 import { useEffect, useState } from 'react';
 import { isDemo } from './demo';
@@ -23,6 +24,12 @@ export function isSnowWeather(w: Weather | null | undefined, now = Date.now()): 
     const t = h.time ? Date.parse(h.time) : NaN;
     return Number.isFinite(t) && t >= now - 60 * 60 * 1000 && t <= now + 60 * 60 * 1000 && !!h.pty && SNOW_PTY.has(h.pty);
   });
+}
+
+/** 한국 시각으로 12월 24·25일이면 true — 화이트 크리스마스. */
+export function isChristmasSnow(now = Date.now()): boolean {
+  const kst = new Date(now + 9 * 60 * 60 * 1000);
+  return kst.getUTCMonth() === 11 && (kst.getUTCDate() === 24 || kst.getUTCDate() === 25);
 }
 
 let cache: { at: number; snow: boolean } | null = null;
@@ -53,7 +60,7 @@ export function useSnowNow(active: boolean): boolean {
   const [snow, setSnow] = useState(false);
   useEffect(() => {
     if (!active) return;
-    if (previewOn()) { setSnow(true); return; }
+    if (previewOn() || isChristmasSnow()) { setSnow(true); return; }
     if (isDemo()) return;
     let alive = true;
     loadSnow().then((s) => { if (alive) setSnow(s); });
