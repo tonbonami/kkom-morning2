@@ -1741,12 +1741,24 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   //   같은 자리를 다시 누르면 다른 그림이 나왔다(Aside 실사용 2026-10-28).
   const [rankSnap, setRankSnap] = useState<{ freq: Record<string, { count: number }>; fav: Set<string> }>({ freq: {}, fav: new Set() });
   useEffect(() => { if (stickerOpen) setRankSnap({ freq: freqPicks, fav: favIds }); }, [stickerOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 입력칸 단추로 서랍을 열 때 단추에 뜬 그림들을 찍어 둔다 — 서랍 찾기(한 글자는 딱 그 말만)와 단추(앞부분 맞추기)의 규칙이 달라
+  //   「가」를 치면 단추엔 가는중이 뜨는데 누르면 「찾은 이모티콘이 없어요」가 떴다(꼼이 2026-12-11).
+  //   고르면 친 낱말이 입력칸에서 빠져(lastWord 가 바뀜) 목록이 다시 비지 않도록 연 순간의 것을 쓴다.
+  const [kwSnap, setKwSnap] = useState<{ word: string; sugs: Suggestion[] } | null>(null);
+  useEffect(() => { if (!stickerOpen) setKwSnap(null); }, [stickerOpen]);
   const searchHits = useMemo(() => {
-    if (!emoQuery.trim()) return [];
+    const q = emoQuery.trim();
+    if (!q) return [];
     // 글 속 미니(누르면 입력칸에 (단어)로 들어감)는 맨 뒤 따로 — 미리보기가 뜨는 보통 이모티콘과 섞여 헷갈렸다(Aside 2026-10-28).
     const hits = searchStickers(emoQuery, me, rankSnap.freq, rankSnap.fav).filter((h) => packShown(h.mode));   // 숨긴 팩은 찾기에서도 빠진다
-    return [...hits.filter((h) => h.mode !== 'mini'), ...hits.filter((h) => h.mode === 'mini')];
-  }, [emoQuery, me, rankSnap, packShown]);
+    const toHit = (s: Suggestion): EmoHit => ({ mode: s.mode, key: s.key, image: s.image, thumb: s.thumb, video: isVideoSrc(s.image) });
+    // 단추에 뜬 그림 = 맨 앞(누른 그림이 바로 보이게). 서랍에서 직접 친 말 = 찾은 것 뒤에 단추 규칙(앞부분 맞추기)으로 찾은 것을 덧붙인다.
+    const front = kwSnap && kwSnap.word === q ? kwSnap.sugs.map(toHit) : [];
+    const tail = front.length ? [] : computeSuggestions(q, me, rankSnap.freq, [], rankSnap.fav).filter((s) => packShown(s.mode)).map(toHit);
+    const body = [...hits.filter((h) => h.mode !== 'mini'), ...hits.filter((h) => h.mode === 'mini'), ...tail];
+    const seen = new Set<string>();
+    return [...front, ...body].filter((h) => { const k = bareSrc(h.image); if (seen.has(k)) return false; seen.add(k); return true; });
+  }, [emoQuery, me, rankSnap, packShown, kwSnap]);
   // 서랍 칸 하나 — 탭=전송, 꾹(0.45초)·우클릭=★ 담기/빼기. 꾹 누른 뒤 손 뗄 때 오는 click은 삼킨다.
   //   이미지 길게 누르기의 아이폰 저장 메뉴(callout)·끌기는 막는다.
   //   ⚠️ fired는 어느 버튼이든 누를 때마다 지운다 — 예전엔 오른쪽 버튼이면 지우기 전에 빠져나가, 우클릭 ★가 첫 번째만 되고
@@ -1865,6 +1877,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   // 입력칸 단추(단어 그림) → 그 단어로 찾은 서랍(카톡 「검색」 탭). 키보드는 내린다.
   const openKeywordSearch = () => {
     setKwWord(lastWord);
+    setKwSnap({ word: lastWord.trim(), sugs: wordSugs });
     setEmoQuery(lastWord); setStickerOpen(true); setAttachOpen(false); taRef.current?.blur();
   };
 
