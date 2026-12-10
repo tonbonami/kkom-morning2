@@ -20,10 +20,12 @@ export interface ChatEffect {
   who?: '우댕' | '꼼이';
   /** 판 — 웃음 peek·bounce, 크리스마스 santa·rudolph·snowman·tree(lib/chatEffect pickVariant·xmasVariant). */
   variant?: string;
+  /** 내가 보낸 말인지 — 까꿍은 받는 쪽만 크게(200)·진동, 보낸 쪽은 작게(130)·진동 없음. */
+  mine?: boolean;
 }
 
 /** 효과가 끝나기까지(이 뒤에 ChatPanel 이 effect 를 null 로). */
-export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 5200, kiss: 3300, xmas: 3400 };
+export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 5200, kiss: 3300, xmas: 3400, peekaboo: 2300 };
 export const effectMs = (e: ChatEffect) => (e.kind === 'laugh' && e.level === 1 ? 2000 : EFFECT_MS[e.kind]);
 
 // 같은 메시지면 늘 같은 모양(다시 그려도 튀지 않게) — id 로 씨앗을 만든 의사 난수.
@@ -555,6 +557,55 @@ function LaughUpside({ effect }: { effect: ChatEffect }) {
 
 /** 크리스마스 — 네 판 중 하나가 툭(우댕 12/9 「루돌프나 산타나 트리나 눈사람이나 뭐가 툭 튀어나오게」, GPT 회의, 그림 젠스파크 K3·K4).
  *  santa 산타 꿀됑 + 선물 자루 · rudolph 루돌프 꼼이 옆에서 빼꼼 · snowman 눈사람 뒤에서 둘이 양쪽으로 · tree 트리 + 금별 다섯. */
+/** 까꿍 — 보낸 사람 캐릭터(우댕 = 꿀됑, 꼼이 = 꼼이)가 가운데서 퐁 나와 앞발로 눈 가리고 꼼지락 → 움츠렸다 활짝 → 갸웃 → 쏙.
+ *  우댕 12/10 「꼼이가 까꿍 놀이 좋아하니까」, GPT 회의 A안. 받는 쪽은 크게(200)·바뀌는 순간 톡 진동, 보낸 쪽은 작게(130)·진동 없음.
+ *  그림은 젠스파크 수채(art/genspark/L) — 눈 가림·활짝 두 장을 같은 상자로 잘라서 겹쳐 바꿔도 자리가 안 튄다. */
+const PEEK_D = 2.1;      // 전체 길이(초)
+const PEEK_SWAP = 0.4;   // 활짝으로 바뀌는 순간(비율)
+function PeekabooPop({ effect }: { effect: ChatEffect }) {
+  const who = effect.who === '꼼이' ? 'kkomi' : 'kkul';
+  const size = effect.mine ? 130 : 200;
+  React.useEffect(() => {
+    if (effect.mine) return;
+    const t = window.setTimeout(() => { void tapHaptic(); }, PEEK_D * PEEK_SWAP * 1000);
+    return () => window.clearTimeout(t);
+  }, [effect.id, effect.mine]);
+  // ⚠️ times 는 꼭 1 로 끝낸다 — 0.405 에서 끝내면 브라우저 애니메이션이 1 자리에 원래 값(눈 가림 1)을 채워 넣어 서서히 되돌아간다.
+  const swap = { duration: PEEK_D, times: [0, PEEK_SWAP, PEEK_SWAP + 0.005, 1], ease: 'linear' as const };
+  const pic = (kind: 'hide' | 'reveal') => ({
+    src: `/emo/fx/peekaboo-${who}-${kind}.webp`, alt: '', draggable: false,
+    className: 'absolute inset-0 w-full h-full select-none',
+  });
+  return (
+    <div className="absolute" style={{ left: '50%', top: '44%', width: 0, height: 0 }}>
+      {/* 활짝 순간 퍼지는 분홍 동그라미 */}
+      <motion.div
+        className="absolute rounded-full"
+        style={{ left: -size * 0.6, top: -size * 0.6, width: size * 1.2, height: size * 1.2, border: '3px solid #F8A5C2' }}
+        initial={{ opacity: 0, scale: 0.5 }}
+        animate={{ opacity: [0, 0, 0.8, 0, 0], scale: [0.5, 0.5, 0.6, 1.2, 1.2] }}
+        transition={{ duration: PEEK_D, times: [0, 0.39, 0.41, 0.58, 1], ease: 'easeOut' }}
+      />
+      {/* ⚠️ 상자에 폭을 꼭 준다 — 폭 0 상자면 img 의 max-width:100% 에 눌려 그림이 사라진다 */}
+      <motion.div
+        className="absolute"
+        style={{ left: -size / 2, top: -size / 2, width: size, height: size, filter: FX_SHADOW }}
+        initial={{ opacity: 0, y: 26, scale: 0.6, rotate: 0 }}
+        animate={{
+          opacity: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+          y: [26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 34],
+          scale: [0.6, 1, 1, 1, 0.96, 0.75, 1.15, 1, 1, 1, 1, 0.6],
+          rotate: [0, 0, -3, 3, -2, 0, 0, 0, -6, 6, 0, 0],
+        }}
+        transition={{ duration: PEEK_D, times: [0, 0.12, 0.2, 0.28, 0.36, PEEK_SWAP, 0.5, 0.58, 0.64, 0.7, 0.76, 1], ease: 'easeOut' }}
+      >
+        <motion.img {...pic('hide')} initial={{ opacity: 1 }} animate={{ opacity: [1, 1, 0, 0] }} transition={swap} />
+        <motion.img {...pic('reveal')} initial={{ opacity: 0 }} animate={{ opacity: [0, 0, 1, 1] }} transition={swap} />
+      </motion.div>
+    </div>
+  );
+}
+
 function XmasPop({ effect }: { effect: ChatEffect }) {
   const v = effect.variant ?? 'tree';
   const img = (src: string, style: React.CSSProperties) => ({ src, alt: '', draggable: false, className: 'absolute select-none', style: { filter: FX_SHADOW, ...style } });
@@ -683,6 +734,7 @@ export default function ChatEffectLayer({ effect, bottomRef, topRef }: {
                 ? <div className="absolute inset-x-0 bottom-0 overflow-hidden" style={{ top: hangTop }}><LaughUpside effect={effect} /></div>
                 : <LaughPeek effect={effect} />)}
             {effect.kind === 'xmas' && <XmasPop effect={effect} />}
+            {effect.kind === 'peekaboo' && <PeekabooPop effect={effect} />}
           </motion.div>
         )}
       </AnimatePresence>

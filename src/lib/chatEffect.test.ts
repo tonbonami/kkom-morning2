@@ -102,6 +102,16 @@ describe('꼼톡 말 효과', () => {
     expect(effectFor('선물 고마워')).toBeNull();
     expect(effectFor('산타페 타고 가')).toBeNull();
   });
+  it('까꿍', () => {
+    for (const t of ['까꿍', '깍꿍', '꺄꿍', '까~꿍', '까 꿍', '까아꿍', '까까꿍!', '까꿍~ 뭐해?', '까꿍ㅋㅋ', '야 까꿍', '까꿍♡']) {
+      expect(effectFor(t), t).toBe('peekaboo');
+    }
+  });
+  it('까꿍 놀이 이야기·까꿍이(이름)·아까 꿍은 까꿍 아님', () => {
+    for (const t of ['까꿍 놀이 하자', '까꿍놀이 좋아해', '까꿍이 어디 갔어', '아까 꿍 소리 났어']) {
+      expect(effectFor(t), t).toBeNull();
+    }
+  });
   it('사랑해·축하가 먼저', () => {
     expect(effectFor('메리 크리스마스 사랑해')).toBe('love');
   });

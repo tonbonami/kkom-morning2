@@ -2055,7 +2055,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               variant: pickVariant(laughPans(last.createdAt), last.id, lastVariant.current.laugh) }
           : kind === 'xmas'
             ? { id: last.id, kind, variant: xmasVariant(last.id, lastVariant.current.xmas, new Date()) }
-            : { id: last.id, kind };
+            : kind === 'peekaboo'
+              ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
+              : { id: last.id, kind };
         if (fx.variant) lastVariant.current[kind] = fx.variant;
         setEffect(fx);
         if (effectTimer.current) clearTimeout(effectTimer.current);
