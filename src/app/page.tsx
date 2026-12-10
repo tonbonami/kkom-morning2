@@ -66,6 +66,7 @@ import { Bell, BellOff, MessageCircle } from 'lucide-react';
 import ChatPanel, { preview } from '@/components/ChatPanel';
 import { sendMessage, sendCapsule } from '@/lib/chat';
 import { useChatMessages } from '@/lib/useChatMessages';
+import { noteSnowSaid, saysSnowing } from '@/lib/snowNow';
 import type { WeatherData, OutfitGuide } from '@/types';
 import { HoneybraryHomeCard } from '@/components/honeybrary/HoneybraryHomeCard';
 import { DiaryHomeCard } from '@/components/diary/DiaryHomeCard';
@@ -505,6 +506,16 @@ export default function KkomMorningHome() {
 
   // 채팅 — 최근 것은 실시간, 지난 대화는 위로 올리며 이어 붙이기(lib/useChatMessages.ts — 우댕 11/18 「위쪽 대화가 뚝 끊겨서」)
   const { messages, hasMore: chatHasMore, loadingMore: loadingOlder, loadMore: loadOlderMessages } = useChatMessages(userName);
+  // 꼼톡에 「눈 와」「눈 엄청 많이 와」가 세 시간 안에 올라왔으면 두 사람 폰 모든 화면에 눈(lib/snowNow — 기상청이 「비」라고 해도)
+  useEffect(() => {
+    const cut = Date.now() - 3 * 60 * 60 * 1000;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      const at = m.createdAt?.getTime?.() ?? 0;
+      if (at && at < cut) break;
+      if (at && !m.capsule && saysSnowing(m.text)) { noteSnowSaid(at); break; }
+    }
+  }, [messages]);
 
   // 안 읽음 표시 — 채팅 열려있으면 읽음 처리, 닫혀있고 상대 새 메시지면 뱃지
   useEffect(() => {
