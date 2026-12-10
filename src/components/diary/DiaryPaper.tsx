@@ -1,9 +1,9 @@
 // src/components/diary/DiaryPaper.tsx
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { X, Image as ImageIcon } from 'lucide-react';
-import { DiaryPageVM, DiaryChipVM, DiaryItemVM, DIARY_LIMITS, PHOTO_PAD, photoBoxRatio, photoShowsCaption } from '@/lib/diaryTypes';
+import { DiaryPageVM, DiaryChipVM, DiaryItemVM, DIARY_LIMITS, PHOTO_PAD, photoBoxRatio, photoShowsCaption, textBoxFs } from '@/lib/diaryTypes';
 import { DiaryDecor } from './DiaryDecor';
 import { todayYmd } from '@/lib/calendarLayout';
 import { isDakuSrc } from '@/lib/dakuStickers';
@@ -66,6 +66,66 @@ export interface DiaryPaperProps {
   onEmptyPhoto?: () => void;
   /** 글 칸 — 아래 「글쓰기」 단추·빈 장 「글부터 쓰기」가 여기에 초점을 준다 */
   textRef?: React.RefObject<HTMLTextAreaElement | null>;
+  /** 글상자(물건 type 'text') — 지금 글을 고치는 상자 · 고치기 시작/끝 · 글 바뀜 */
+  editingTextId?: string | null;
+  onEditText?: (id: string | null) => void;
+  onItemText?: (id: string, text: string) => void;
+  /** 아이폰 키보드 마중물 — 손가락이 닿은 그 순간에 이 숨은 칸에 먼저 초점을 줘야 키보드가 뜬다(글상자는 그다음 그림에야 생긴다). */
+  keyboardRef?: React.RefObject<HTMLInputElement | null>;
+}
+
+/** 글상자 하나 — 고치는 중이면 글 칸, 아니면 글만. 높이는 글 길이에 따라 저절로(숨은 거울 글이 상자를 밀어 늘린다). */
+function TextBoxBody({ item, editing, onText, onDone, areaRef }: {
+  item: DiaryItemVM; editing: boolean; onText?: (t: string) => void; onDone?: () => void;
+  areaRef?: (el: HTMLTextAreaElement | null) => void;
+}): React.JSX.Element {
+  const text = item.text ?? '';
+  const font: React.CSSProperties = { fontSize: `${textBoxFs(item) * 100}cqw`, lineHeight: 1.45 };
+  const flow = 'px-[0.35em] py-[0.15em] whitespace-pre-wrap break-keep [overflow-wrap:anywhere] font-sans text-[var(--sd-ink)]';
+  // 글 칸은 16px 로 둔다 — 폰에선 globals.css 가 입력칸을 16px 로 못 박고(아이폰 자동 확대 막기), 16px 아래면 아이폰이 화면을 키운다.
+  //   대신 거울 글씨(진짜 크기)/16 만큼 글 칸을 늘려(scale) 보이는 크기·줄바꿈을 거울과 똑같이 맞춘다.
+  const mirRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    if (!editing) return;
+    const el = mirRef.current;
+    if (!el) return;
+    const f = () => setScale((parseFloat(getComputedStyle(el).fontSize) || 16) / 16);
+    f();
+    const ro = new ResizeObserver(f);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [editing, item.w, item.fs]);
+  if (!editing) {
+    return (
+      <div className={`w-full ${flow} pointer-events-none`} style={font}>
+        {text || <span className="text-[var(--sd-faint)]">글을 써 보세요</span>}
+      </div>
+    );
+  }
+  return (
+    <div className="relative w-full">
+      {/* 거울 — 진짜 크기로 글을 깔아 상자 높이를 정한다(끝의 빈 줄도 한 줄로 치게 '​') */}
+      <div ref={mirRef} aria-hidden className={`w-full ${flow} invisible`} style={font}>{text + '​'}</div>
+      <textarea
+        ref={areaRef}
+        value={text}
+        maxLength={DIARY_LIMITS.textBox}
+        placeholder="글을 써 보세요"
+        onChange={(e) => onText?.(e.target.value)}
+        onBlur={() => onDone?.()}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+        rows={1}
+        style={{
+          position: 'absolute', left: 0, top: 0, width: `${100 / scale}%`, height: `${100 / scale}%`,
+          transform: `scale(${scale})`, transformOrigin: '0 0', fontSize: 16, lineHeight: 1.45,
+          WebkitUserSelect: 'text', userSelect: 'text',
+        }}
+        className={`${flow} block resize-none overflow-hidden bg-[color:color-mix(in_srgb,white_55%,transparent)] rounded-md outline-none placeholder-[var(--sd-faint)] select-text`}
+      />
+    </div>
+  );
 }
 
 /** 사진 한 장 그리기 — 모양(frame)마다. 상자 크기는 바깥(물건 상자)이 photoBoxRatio 로 이미 맞춰 둔다. */
@@ -120,8 +180,22 @@ export function DiaryPaper({
   onSwipe,
   onEmptyPhoto,
   textRef,
+  editingTextId = null,
+  onEditText,
+  onItemText,
+  keyboardRef,
 }: DiaryPaperProps): React.JSX.Element {
   const paperRef = useRef<HTMLDivElement>(null);
+  // 글상자를 고치기 시작하면 그 글 칸에 초점 + 커서를 글 끝으로(키보드는 마중물 칸이 이미 띄워 둠 — 초점만 옮긴다).
+  const boxAreaRef = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    if (!editingTextId) return;
+    const el = boxAreaRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    const n = el.value.length;
+    try { el.setSelectionRange(n, n); } catch { /* 초점만 */ }
+  }, [editingTextId]);
   const [textFocused, setTextFocused] = useState(false);
   const ownTextRef = useRef<HTMLTextAreaElement>(null);
   const padRef = useRef(false);   // 지금 글 끝의 빈 줄이 「빈 곳 누르기」로 채운 것인가(아무것도 안 쓰고 나가면 지운다)
@@ -157,6 +231,8 @@ export function DiaryPaper({
   const handleItemPointerDown = (e: React.PointerEvent<HTMLDivElement>, item: DiaryItemVM) => {
     if (!editable) return;
     e.stopPropagation();
+    if (item.id === editingTextId) return;   // 글을 고치는 상자 — 끌지 않고 글 칸이 손가락을 받는다
+    const wasSelected = selectedItemId === item.id;
 
     const targetEl = e.currentTarget;
     dragTargetRef.current = {
@@ -203,7 +279,12 @@ export function DiaryPaper({
       if (!state || !paperRef.current) return;
 
       if (!state.hasMoved) {
-        // 8px 미만 이동 = 톡(선택)
+        // 8px 미만 이동 = 톡(선택). 이미 고른 글상자를 한 번 더 톡 = 글 고치기(키보드는 손가락이 닿은 지금 마중물 칸으로 띄운다).
+        if (item.type === 'text' && wasSelected && onEditText) {
+          keyboardRef?.current?.focus({ preventScroll: true });
+          onEditText(state.id);
+          return;
+        }
         onSelectItem(state.id);
         return;
       }
@@ -392,11 +473,12 @@ export function DiaryPaper({
         </div>
       )}
 
-      {/* 종이 위 물건 레이어 */}
-      <div className="absolute inset-0 pointer-events-none z-20">
+      {/* 종이 위 물건 레이어 — 글상자 글씨(cqw)가 종이 폭을 기준으로 잡히게 크기 기준 상자로 */}
+      <div className="absolute inset-0 pointer-events-none z-20" style={{ containerType: 'inline-size' }}>
         {page.items.map((item) => {
           const isSelected = selectedItemId === item.id;
           const isDragging = draggingId === item.id;
+          const isText = item.type === 'text';
           const boxRatio = item.type === 'photo' ? photoBoxRatio(item) : item.ratio;
 
           return (
@@ -407,7 +489,7 @@ export function DiaryPaper({
                 left: `${item.x * 100}%`,
                 top: `${item.y * 100}%`,
                 width: `${item.w * 100}%`,
-                aspectRatio: `${1 / boxRatio}`,
+                ...(isText ? {} : { aspectRatio: `${1 / boxRatio}` }),
                 zIndex: item.z,
                 transform: `translate(-50%, -50%) rotate(${item.rotation}deg)`,
                 willChange: isDragging ? 'transform' : 'auto',
@@ -435,6 +517,15 @@ export function DiaryPaper({
               )}
               {(item.type === 'tape' || item.type === 'stamp') && item.decorId && (
                 <DiaryDecor decorId={item.decorId} />
+              )}
+              {isText && (
+                <TextBoxBody
+                  item={item}
+                  editing={editable && item.id === editingTextId}
+                  onText={(t) => onItemText?.(item.id, t)}
+                  onDone={() => onEditText?.(null)}
+                  areaRef={item.id === editingTextId ? (el) => { boxAreaRef.current = el; } : undefined}
+                />
               )}
             </div>
           );

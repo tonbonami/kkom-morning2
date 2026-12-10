@@ -10,8 +10,15 @@
  */
 export type Person = '우댕' | '꼼이';
 export type DiaryPaperTheme = 'cream' | 'plain' | 'lined' | 'grid';
-/** ink = 손으로 그린 필기(아이패드·아이폰 앱의 「그리기」 — 투명 PNG 한 장, 11/18) */
-export type DiaryItemType = 'sticker' | 'photo' | 'tape' | 'stamp' | 'ink';
+/** ink = 손으로 그린 필기(아이패드·아이폰 앱의 「그리기」 — 투명 PNG 한 장, 11/18)
+ *  text = 글상자(꼼이 12/10 「메모지 모양 위에 글 쓰면 글이 올라와야 하는데 뒤로 가서 안 보여요」·우댕 「중간에 글 쓰려면 스페이스바 계속 눌러야」)
+ *    — 본문 글과 따로, 스티커처럼 아무 데나 놓고 겹쳐 쓰는 글. 글씨 크기는 상자 폭에 붙어서 작게·크게가 글씨도 같이 키운다(TEXT_BOX_FONT). */
+export type DiaryItemType = 'sticker' | 'photo' | 'tape' | 'stamp' | 'ink' | 'text';
+/** 글상자 — 폭(w)과 글씨 크기(fs, 종이 폭에 대한 비율)를 따로 둔다. 작은 메모지 위에 놓아도 글씨는 본문 크기로.
+ *  기본 글씨 0.046 = 폰 종이(≈350px)에서 16px — 본문과 같다. 「작게·크게」는 폭과 글씨를 같이 줄이고 키운다. */
+export const TEXT_BOX_FS = { min: 0.026, start: 0.046, max: 0.1 } as const;
+export const TEXT_BOX_W = { min: 0.18, start: 0.5, max: 0.95 } as const;
+export const textBoxFs = (it: Pick<DiaryItemVM, 'fs'>) => it.fs ?? TEXT_BOX_FS.start;
 
 /**
  * 사진 모양(GPT 회의 2026-11-18 「다이어리 꾸미기 회의」 — 새 그림 없이 CSS 로 되는 넷만. 필름·찢은 종이는 그림이 필요해서 나중에).
@@ -37,6 +44,10 @@ export interface DiaryItemVM {
   /** ink — 다시 그리기용 획 파일(Storage JSON). 이게 있어야 「다시 그리기」가 된다(필기 2단계, 11/18). */
   strokePath?: string;
   strokeSrc?: string;
+  /** text — 글상자의 글(DIARY_LIMITS.textBox 자). 높이는 글 길이에 따라 저절로(ratio 는 안 쓴다). */
+  text?: string;
+  /** text — 글씨 크기(종이 폭에 대한 비율, TEXT_BOX_FS). 없으면 기본 크기. */
+  fs?: number;
   x: number; y: number; w: number; ratio: number; rotation: number; z: number;
 }
 
@@ -77,7 +88,7 @@ export const DIARY_PROMPTS = [
 ] as const;
 
 /** 한 장에 물건 30개·사진 4장·글 1000자(GPT 회의 7번 — 실기기 검수 뒤에 늘린다). */
-export const DIARY_LIMITS = { items: 30, photos: 4, text: 1000, caption: 40 } as const;
+export const DIARY_LIMITS = { items: 30, photos: 4, text: 1000, caption: 40, textBox: 300 } as const;
 
 // ── 월간 꾸미기 달력(GPT 회의 2: docs/gpt-diary-calendar-answer.md, 우댕 2026-11-17 「다꾸하는 사람들은 달력 꾸미는 것도 좋아하잖아」) ──
 /** 달력 주인 — 같이 꾸미는 한 장 / 각자 한 장(우댕 「둘이 공동 + 각자 한 장 선택하게」). 하루 장은 각자뿐. */

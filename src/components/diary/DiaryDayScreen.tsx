@@ -105,6 +105,11 @@ export interface DiaryDayScreenProps {
   onDraw?: () => void;
   /** 고른 필기를 다시 그리기 — 획 파일이 있는 필기 + 다시 그리기가 되는 앱 빌드에서만 온다(필기 2단계). */
   onRedraw?: () => void;
+  /** 글상자(꼼이 12/10) — 새로 놓기(onTopOf = 그 물건 위 가운데에) · 고치는 상자 · 고치기 시작/끝 · 글 바뀜 */
+  onAddTextBox?: (onTopOf?: string) => void;
+  editingTextId?: string | null;
+  onEditText?: (id: string | null) => void;
+  onItemText?: (id: string, text: string) => void;
 }
 
 export function DiaryDayScreen({
@@ -158,7 +163,18 @@ export function DiaryDayScreen({
   onOpenStashes,
   onDraw,
   onRedraw,
+  onAddTextBox,
+  editingTextId = null,
+  onEditText,
+  onItemText,
 }: DiaryDayScreenProps): React.JSX.Element {
+  // 아이폰 키보드 마중물 — 단추를 누른 바로 그 순간 숨은 칸에 초점을 줘서 키보드를 띄우고, 글상자가 생기면 초점을 그리로 옮긴다.
+  const kbRef = useRef<HTMLInputElement>(null);
+  const addTextBox = (onTopOf?: string) => {
+    if (!onAddTextBox) return;
+    kbRef.current?.focus({ preventScroll: true });
+    onAddTextBox(onTopOf);
+  };
   const [showMenu, setShowMenu] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [photoSheet, setPhotoSheet] = useState(false);
@@ -428,6 +444,10 @@ export function DiaryDayScreen({
           onClearQuestion={isEditable ? onClearQuestion : undefined}
           onEmptyPhoto={isEditable && isToday ? openPhotos : undefined}
           textRef={textRef}
+          editingTextId={isEditable ? editingTextId : null}
+          onEditText={isEditable ? onEditText : undefined}
+          onItemText={isEditable ? onItemText : undefined}
+          keyboardRef={kbRef}
         />
         </div>
       </main>
@@ -470,6 +490,21 @@ export function DiaryDayScreen({
                     onCaption={() => setCaptionOpen(true)}
                   />
                 )}
+                {/* 글상자 — 고른 게 글상자면 「글 고치기」, 스티커·사진 등이면 「이 위에 글쓰기」(메모지 그림 위에 글, 꼼이 12/10) */}
+                {onAddTextBox && onEditText && selectedItem && selectedItem.type !== 'ink' && editingTextId !== selectedItem.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedItem.type === 'text') { kbRef.current?.focus({ preventScroll: true }); onEditText(selectedItem.id); }
+                      else addTextBox(selectedItem.id);
+                    }}
+                    style={{ touchAction: 'none' }}
+                    className="w-full min-h-[48px] bg-[var(--sd-card-solid)] border border-[var(--sd-line)] rounded-2xl shadow-sm flex items-center justify-center gap-2 text-[14px] font-semibold text-[var(--sd-ink)] active:bg-[var(--sd-surface-2)]"
+                  >
+                    <Type className="w-[18px] h-[18px] stroke-[1.8]" />
+                    {selectedItem.type === 'text' ? '글 고치기' : '이 위에 글쓰기'}
+                  </button>
+                )}
                 <DiaryObjectToolbar
                   onAction={onItemAction}
                   onDone={() => onSelectItem(null)}
@@ -500,7 +535,9 @@ export function DiaryDayScreen({
                 )}
 
                 {/* 순서·이름(GPT 회의 2026-11-18): 사진이 맨 앞 · 「종이」→「배경」 · 글씨 10→12px · 높이 56 */}
-                <div className={`bg-[var(--sd-card-solid)] border border-[var(--sd-line)] rounded-2xl shadow-sm px-1 grid ${onDraw ? 'grid-cols-5' : 'grid-cols-4'}`}>
+                <div className={`bg-[var(--sd-card-solid)] border border-[var(--sd-line)] rounded-2xl shadow-sm px-1 grid ${
+                  ['grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-6'][Number(!!onDraw) + Number(!!onAddTextBox) + 1]
+                }`}>
                   <button
                     type="button"
                     onClick={openPhotos}
@@ -528,6 +565,18 @@ export function DiaryDayScreen({
                     <span className="text-[12px] font-medium leading-none">글쓰기</span>
                   </button>
 
+                  {/* 글상자 — 아무 데나 놓고 스티커 위에도 겹쳐 쓰는 글(꼼이 12/10). 「글쓰기」는 줄 노트 본문 그대로. */}
+                  {onAddTextBox && (
+                    <button
+                      type="button"
+                      onClick={() => { setShowThemePicker(false); addTextBox(); }}
+                      className="min-h-[56px] flex flex-col items-center justify-center gap-[3px] rounded-xl text-[var(--sd-ink)] active:bg-[var(--sd-surface-2)]"
+                    >
+                      <Type className="w-[21px] h-[21px] stroke-[1.8]" />
+                      <span className="text-[12px] font-medium leading-none">글상자</span>
+                    </button>
+                  )}
+
                   {onDraw && (
                     <button
                       type="button"
@@ -553,6 +602,16 @@ export function DiaryDayScreen({
           </>
         )}
       </footer>
+
+      {/* 키보드 마중물(글상자) — 보이지 않는 칸. 글씨 16px 이어야 아이폰이 화면을 확대하지 않는다. */}
+      <input
+        ref={kbRef}
+        aria-hidden
+        tabIndex={-1}
+        readOnly={false}
+        className="fixed left-0 top-1/3 w-px h-px opacity-0 pointer-events-none"
+        style={{ fontSize: 16 }}
+      />
 
       {/* 사진 앱 고르기 — 단추 줄 밖에 둔다(사진 서랍의 첫 칸에서도 누른다) */}
       <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handlePhotoSelect} />

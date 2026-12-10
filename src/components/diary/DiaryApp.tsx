@@ -42,7 +42,7 @@ import {
   type AppPhotoVM, type DiaryMeta, type DiaryNoteVM, type DiaryTrashVM, type MonthDeco, type MonthPatch,
 } from '@/lib/diary';
 import {
-  DIARY_LIMITS, DIARY_PROMPTS, MONTH_LIMITS, sendItemToBack, type DiaryAssetVM, type DiaryChipVM, type DiaryEventDraft, type DiaryItemAction, type DiaryItemVM, type DiaryMonthCellVM, type DiaryPageVM,
+  DIARY_LIMITS, DIARY_PROMPTS, MONTH_LIMITS, TEXT_BOX_FS, TEXT_BOX_W, sendItemToBack, textBoxFs, type DiaryAssetVM, type DiaryChipVM, type DiaryEventDraft, type DiaryItemAction, type DiaryItemVM, type DiaryMonthCellVM, type DiaryPageVM,
   type DiaryPaperTheme, type DiaryPhotoFrame, type DiaryPhotoSource, type MonthOwner, type MonthStickerVM, type MonthTool, type Person, type SpecialDateVM,
 } from '@/lib/diaryTypes';
 
@@ -395,6 +395,13 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
         return { ...p, items: [...p.items, { ...cur, id: dupId, x: Math.min(0.95, cur.x + 0.06), y: Math.min(0.95, cur.y + 0.05), z: top + 1 }] };
       }
       const next = { ...cur };
+      if (cur.type === 'text' && (a === 'smaller' || a === 'larger')) {
+        // 글상자는 폭과 글씨를 같이 — 그림 한 장을 키우듯(줄바꿈 자리가 그대로 남는다).
+        const f = a === 'smaller' ? 0.87 : 1.15;
+        next.w = Math.min(TEXT_BOX_W.max, Math.max(TEXT_BOX_W.min, cur.w * f));
+        next.fs = Math.min(TEXT_BOX_FS.max, Math.max(TEXT_BOX_FS.min, textBoxFs(cur) * f));
+        return { ...p, items: p.items.map((i) => (i.id === sel ? next : i)) };
+      }
       if (a === 'smaller') next.w = Math.max(0.1, cur.w * 0.87);
       if (a === 'larger') next.w = Math.min(0.95, cur.w * 1.15);
       if (a === 'rotateLeft') next.rotation = cur.rotation - 15;
@@ -403,6 +410,32 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
       return { ...p, items: p.items.map((i) => (i.id === sel ? next : i)) };
     });
     if (a === 'delete') setSel(null);
+  };
+
+  // 글상자(꼼이 12/10 「메모지 모양 위에 글 쓰면 글이 올라와야 하는데 뒤로 가서 안 보여요」·우댕 「중간에 글 쓰려면 스페이스바 계속 눌러야」)
+  //   놓자마자 글 칸이 열린다. onTopOf = 고른 스티커·사진 가운데 위에, 그 물건 폭의 80%로(맨 위 z 라 그림 위에 글이 보인다).
+  const [editText, setEditText] = useState<string | null>(null);
+  const editingTextId = isMine && editText && mine.items.some((i) => i.id === editText) ? editText : null;
+  const addTextBox = (onTopOf?: string) => {
+    const base = onTopOf ? mineRef.current.items.find((i) => i.id === onTopOf) : undefined;
+    const w = base ? Math.min(TEXT_BOX_W.max, Math.max(TEXT_BOX_W.min, base.w * 0.8)) : TEXT_BOX_W.start;
+    const id = addItem({ type: 'text', text: '', w, fs: TEXT_BOX_FS.start, ratio: 1 }, newId('i'), base ?{ x: base.x, y: base.y, rotation: base.rotation } : { x: 0.5, y: 0.45, rotation: 0 });
+    if (id) setEditText(id);
+  };
+  const editTextBox = (id: string | null) => {
+    if (!isMine) return;
+    if (id) { setSel(id); setEditText(id); return; }
+    const done = editText;
+    setEditText(null);
+    // 아무것도 안 쓰고 나가면 빈 상자는 치운다(종이에 빈 글상자가 남지 않게).
+    const it = done ? mineRef.current.items.find((i) => i.id === done) : undefined;
+    if (done && it?.type === 'text' && !it.text?.trim()) {
+      put((p) => ({ ...p, items: p.items.filter((i) => i.id !== done) }));
+      setSel((s) => (s === done ? null : s));
+    }
+  };
+  const setItemText = (id: string, text: string) => {
+    if (isMine) put((p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, text: text.slice(0, DIARY_LIMITS.textBox) } : i)) }));
   };
 
   // 사진: 줄인 그림을 먼저 종이에 올리고(blob), 다 올라가면 진짜 주소로 바꾼다.
@@ -1006,6 +1039,10 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
         future={date > todayYmd()}
         onDraw={inkOk ? () => void drawInk() : undefined}
         onRedraw={inkRedo && selItem?.type === 'ink' && (selItem.strokeSrc || inkSideRef.current[selItem.id]) ? () => void reEditInk() : undefined}
+        onAddTextBox={isMine ? addTextBox : undefined}
+        editingTextId={editingTextId}
+        onEditText={editTextBox}
+        onItemText={setItemText}
       />
       <DiaryAssetDrawer
         open={drawer && isMine} {...drawerTabs} assets={assets} full={mine.items.length >= DIARY_LIMITS.items}

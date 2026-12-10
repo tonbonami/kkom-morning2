@@ -50,7 +50,7 @@ function toItems(raw: unknown): DiaryItemVM[] {
   const out: DiaryItemVM[] = [];
   for (const r of raw as DocumentData[]) {
     if (!r || typeof r.id !== 'string') continue;
-    const type = r.type === 'photo' || r.type === 'tape' || r.type === 'stamp' || r.type === 'ink' ? r.type : 'sticker';
+    const type = r.type === 'photo' || r.type === 'tape' || r.type === 'stamp' || r.type === 'ink' || r.type === 'text' ? r.type : 'sticker';
     out.push({
       id: r.id, type,
       ...(typeof r.src === 'string' ? { src: r.src } : {}),
@@ -61,6 +61,8 @@ function toItems(raw: unknown): DiaryItemVM[] {
       ...(type === 'photo' && (r.source === 'library' || r.source === 'chat' || r.source === 'memories') ? { source: r.source } : {}),
       ...(type === 'ink' && typeof r.strokePath === 'string' ? { strokePath: r.strokePath } : {}),
       ...(type === 'ink' && typeof r.strokeSrc === 'string' ? { strokeSrc: r.strokeSrc } : {}),
+      ...(type === 'text' && typeof r.text === 'string' ? { text: r.text.slice(0, DIARY_LIMITS.textBox) } : {}),
+      ...(type === 'text' && typeof r.fs === 'number' ? { fs: num(r.fs, 0.046, 0.01, 0.2) } : {}),
       x: num(r.x, 0.5, 0, 1), y: num(r.y, 0.5, 0, 1), w: num(r.w, 0.3, 0.05, 1), ratio: num(r.ratio, 1, 0.05, 10),
       rotation: num(r.rotation, 0, -3600, 3600), z: num(r.z, 1, 0, 100000),
     });
@@ -184,7 +186,7 @@ export async function saveDiaryPage(page: DiaryPageVM, baseRevision: number): Pr
     const now = Timestamp.now();
     await settleDemoWrite(Promise.all([
       setDoc(contentRef(id), { text: empty ? '' : text, items: empty ? [] : items, theme: page.theme, ...(page.question ? { question: page.question.slice(0, 60) } : {}), empty, revision, updatedAt: now }),
-      setDoc(doc(db, 'diaryPages', id), { date: page.date, ym: page.date.slice(0, 7), owner: page.owner, theme: page.theme, itemCount: items.length, hasPhoto: !!photos.length, excerpt: empty ? '' : excerptOf(text), ...(thumb ? { thumb } : {}), ...(photos.length ? { photos } : {}), empty, schemaVersion: 1, revision, updatedAt: now }, { merge: true }),
+      setDoc(doc(db, 'diaryPages', id), { date: page.date, ym: page.date.slice(0, 7), owner: page.owner, theme: page.theme, itemCount: items.length, hasPhoto: !!photos.length, excerpt: empty ? '' : excerptOf(text, items), ...(thumb ? { thumb } : {}), ...(photos.length ? { photos } : {}), empty, schemaVersion: 1, revision, updatedAt: now }, { merge: true }),
     ]));
     forgetAllDiaryMeta();
     return revision;
@@ -214,12 +216,15 @@ function putPage(tx: Transaction, page: DiaryPageVM, revision: number, existed: 
   tx.set(doc(db, 'diaryPages', id), {
     date: page.date, ym: page.date.slice(0, 7), owner: page.owner, theme: page.theme,
     itemCount: items.length, hasPhoto: !empty && items.some((i) => i.type === 'photo'),
-    excerpt: empty ? '' : excerptOf(text), thumb: thumb ?? deleteField(), photos: photos.length ? photos : deleteField(), empty,
+    excerpt: empty ? '' : excerptOf(text, items), thumb: thumb ?? deleteField(), photos: photos.length ? photos : deleteField(), empty,
     schemaVersion: 1, revision, updatedAt: serverTimestamp(),
     ...(existed ? {} : { createdAt: serverTimestamp() }),
   }, { merge: true });
 }
-const excerptOf = (text: string) => (text.split('\n').map((l) => l.trim()).find(Boolean) ?? '').slice(0, 40);
+const firstLine = (text: string) => (text.split('\n').map((l) => l.trim()).find(Boolean) ?? '').slice(0, 40);
+/** 첫 줄(달력·지난 일기 찾기용) — 본문이 비었으면 글상자 글을 위에서부터(글상자만 쓴 장도 찾히게). */
+const excerptOf = (text: string, items: DiaryItemVM[] = []) =>
+  firstLine(text) || firstLine(items.filter((i) => i.type === 'text' && i.text?.trim()).sort((a, b) => a.y - b.y).map((i) => i.text).join('\n'));
 const thumbOf = (items: DiaryItemVM[]) => items.find((i) => i.type === 'photo' && i.src)?.src ?? items.find((i) => i.type === 'sticker' && i.src)?.src;
 
 // ── 휴지통(30일) ─────────────────────────────────────────────────────────────
@@ -239,7 +244,7 @@ function trashData(page: DiaryPageVM, clearedRevision?: number) {
   return {
     owner: PERSON_KEY[page.owner] as DiaryOwnerKey, date: page.date, text, items, theme: page.theme,
     ...(page.question ? { question: page.question.slice(0, 60) } : {}),
-    excerpt: excerptOf(text), ...(thumb ? { thumb } : {}), itemCount: items.length,
+    excerpt: excerptOf(text, items), ...(thumb ? { thumb } : {}), itemCount: items.length,
     ...(clearedRevision === undefined ? {} : { clearedRevision }), deletedAt: serverTimestamp(),
   };
 }
