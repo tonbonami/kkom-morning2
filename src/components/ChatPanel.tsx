@@ -37,7 +37,7 @@ import { isDrawerHidden, isMovedToUri, MOVE_TO_URI, sortByPop } from '@/lib/emoD
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
-import ChatEffectLayer, { type ChatEffect, effectMs } from '@/components/ChatEffectLayer';
+import ChatEffectLayer, { type ChatEffect, effectMs, RAIN_ART_READY } from '@/components/ChatEffectLayer';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind, type LaughVariant } from '@/lib/chatEffect';
 
 // 웃음판 「위에서 거꾸로」는 12/12(토) 아침 6시부터 섞인다 — 우댕 12/9 「오늘 바로 말고 조금 기다렸다가」.
@@ -1262,6 +1262,11 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   /** 효과 종류마다 바로 앞에 나온 판 — 다음엔 다른 판이 나오게. */
   const lastVariant = useRef<Partial<Record<ChatEffectKind, string>>>({});
   const effectKindNow = useRef<ChatEffectKind | null>(null);
+  // 비(10초) — 다른 효과와 따로 든다. 도는 중에 또 「비 와」가 와도 처음부터 다시 틀지 않는다.
+  const [rainFx, setRainFx] = useState<ChatEffect | null>(null);
+  const rainOn = useRef(false);
+  const rainTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (rainTimer.current) clearTimeout(rainTimer.current); }, []);
 
   const meKey = keyOf(me);
   const partnerKey = keyOf(partner);
@@ -2059,6 +2064,15 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       seenLastId.current = last.id;
       const recent = last.createdAt == null || Date.now() - last.createdAt.getTime() < 15000;
       const kind = effectFor(last.text);
+      if (open && recent && kind === 'rain') {
+        if (RAIN_ART_READY && !rainOn.current) {
+          rainOn.current = true;
+          const fx: ChatEffect = { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me };
+          setRainFx(fx);
+          rainTimer.current = setTimeout(() => { rainOn.current = false; setRainFx(null); }, effectMs(fx));
+        }
+        return;
+      }
       // 같은 효과가 아직 도는 중이면(ㅋ 를 연달아 보낼 때) 처음부터 다시 틀지 않고 끝까지 그대로 둔다.
       if (open && recent && kind && effectKindNow.current !== kind) {
         effectKindNow.current = kind;
@@ -3102,7 +3116,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           </AnimatePresence>
 
           {/* 메시지 효과 (사랑해/축하/ㅋㅋㅋ 등) */}
-          <ChatEffectLayer effect={effect} bottomRef={composerRef} topRef={headerRef} />
+          <ChatEffectLayer effect={effect} rain={rainFx} bottomRef={composerRef} topRef={headerRef} />
 
           {/* (액션 시트 → 사이담식 인라인 줄로 교체됨: 말풍선 아래에 렌더) */}
 

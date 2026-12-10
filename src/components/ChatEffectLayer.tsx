@@ -25,7 +25,7 @@ export interface ChatEffect {
 }
 
 /** 효과가 끝나기까지(이 뒤에 ChatPanel 이 effect 를 null 로). */
-export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 5200, kiss: 3300, xmas: 3400, peekaboo: 2300 };
+export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 5200, kiss: 3300, xmas: 3400, peekaboo: 2300, rain: 10000 };
 export const effectMs = (e: ChatEffect) => (e.kind === 'laugh' && e.level === 1 ? 2000 : EFFECT_MS[e.kind]);
 
 // 같은 메시지면 늘 같은 모양(다시 그려도 튀지 않게) — id 로 씨앗을 만든 의사 난수.
@@ -606,6 +606,123 @@ function PeekabooPop({ effect }: { effect: ChatEffect }) {
   );
 }
 
+/** 비 — 보낸 사람 캐릭터(우댕 = 꿀됑, 꼼이 = 꼼이)가 10초 동안 빗속에서 우산 들고 춤추며 화면을 가로지른다.
+ *  우댕 12/11 「우산 들고 춤추는 것 같은 형태, 비 살짝 내리고 10초 동안」. 그림은 젠스파크 M(step 걷기·twirl 빙글·splash 첨벙, 같은 바닥선).
+ *  빗줄기는 OROM 관제탑 Mine 마을 하늘(village-sky.tsx)과 같은 방식 — 가는 줄 스무 남짓, 비스듬히, 바깥쪽에 많이(가운데 말풍선을 덜 가리게).
+ *  10초라 다른 효과(ㅋㅋ 등)와 겹친다 — ChatPanel 이 따로 들고 있어서 웃음판이 와도 비는 끊기지 않는다.
+ *  받는 쪽만 첨벙 착지 때 톡 진동(까꿍과 같이). 크기도 받는 쪽 크게(170)·보낸 쪽 작게(130). */
+/** ⚠️ 젠스파크 M 그림(public/emo/fx/rain-{kkul|kkomi}-{step|twirl|splash}.webp)이 우댕 OK 받고 들어오면 true — 그 전엔 비 말이 와도 아무것도 안 뜬다. */
+export const RAIN_ART_READY = false;
+const RAIN_D = 10;
+type RainPose = 'step' | 'twirl' | 'splash';
+const RAIN_POSES: RainPose[] = ['step', 'twirl', 'splash'];
+const RAIN_PLAN: [number, RainPose][] = [
+  [0, 'step'], [1.1, 'twirl'], [2.2, 'step'], [2.8, 'splash'], [3.8, 'twirl'],
+  [5, 'step'], [5.6, 'splash'], [6.6, 'twirl'], [7.8, 'step'],
+];
+const RAIN_LAND = [3.4, 6.2];   // 첨벙 착지(초) — 물보라·진동
+/** 춤 — 걷기는 0.25초마다 통통·갸웃, 빙글은 좌우 뒤집기(돌아 보이게), 첨벙은 높이 뛰었다 착지. */
+function rainDanceKeys() {
+  const pts: { t: number; y: number; r: number; sx: number }[] = [];
+  const steps = (a: number, b: number) => { for (let t = a, k = 0; t < b - 0.01; t += 0.25, k++) pts.push({ t, y: k % 2 ? -9 : 0, r: k % 2 ? 4 : -4, sx: 1 }); };
+  const twirl = (a: number, b: number) => {
+    pts.push({ t: a, y: -2, r: -6, sx: 1 }, { t: a + 0.3, y: -10, r: -10, sx: -1 }, { t: a + 0.65, y: -10, r: 10, sx: -1 }, { t: a + 0.95, y: -2, r: 0, sx: 1 });
+    if (b - a > 1.05) pts.push({ t: b - 0.05, y: 0, r: 0, sx: 1 });
+  };
+  const splash = (a: number) => pts.push({ t: a, y: 0, r: 0, sx: 1 }, { t: a + 0.3, y: -50, r: -5, sx: 1 }, { t: a + 0.6, y: 0, r: 0, sx: 1 }, { t: a + 0.72, y: -6, r: 0, sx: 1 }, { t: a + 0.84, y: 0, r: 0, sx: 1 });
+  steps(0, 1.1); twirl(1.1, 2.2); steps(2.2, 2.8); splash(2.8); twirl(3.8, 5); steps(5, 5.6); splash(5.6); twirl(6.6, 7.8); steps(7.8, RAIN_D);
+  pts.push({ t: RAIN_D, y: 0, r: 0, sx: 1 });
+  return {
+    times: pts.map((p) => p.t / RAIN_D), y: pts.map((p) => p.y), rotate: pts.map((p) => p.r), scaleX: pts.map((p) => p.sx),
+  };
+}
+const RAIN_KEYS = rainDanceKeys();
+function RainDance({ effect }: { effect: ChatEffect }) {
+  const who = effect.who === '꼼이' ? 'kkomi' : 'kkul';
+  const size = effect.mine ? 130 : 170;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(360);
+  useLayoutEffect(() => { const el = boxRef.current; if (el) setW(el.getBoundingClientRect().width || 360); }, []);
+  const [pose, setPose] = useState<RainPose>('step');
+  React.useEffect(() => {
+    const ts = RAIN_PLAN.map(([t, p]) => window.setTimeout(() => setPose(p), t * 1000));
+    if (!effect.mine) RAIN_LAND.forEach((t) => ts.push(window.setTimeout(() => { void tapHaptic(); }, t * 1000)));
+    return () => ts.forEach((t) => window.clearTimeout(t));
+  }, [effect.id, effect.mine]);
+  const drops = useMemo(() => {
+    const r = rng(effect.id + '#rain');
+    const n = 22;
+    const outer = Math.round(n * 0.6);   // Mine 처럼 바깥쪽에 60%
+    return Array.from({ length: n }, (_, i) => ({
+      left: i < outer ? (i % 2 === 0 ? r() * 25 : 100 - r() * 25) : 28 + r() * 44,
+      h: 14 + Math.round(r() * 10), delay: -r() * 6, dur: 1.0 + r() * 0.4,
+    }));
+  }, [effect.id]);
+  const puddles = useMemo(() => {
+    const r = rng(effect.id + '#pud');
+    return Array.from({ length: 6 }, () => ({ left: 6 + r() * 88, delay: r() * 1.6, w: 18 + r() * 16 }));
+  }, [effect.id]);
+  // 가운데 자리(화면 폭 비율) — 왼쪽 밖에서 들어와 가운데서 놀다가 오른쪽 밖으로.
+  const xs = [-0.3, 0.22, 0.35, 0.5, 0.62, 0.74, 1.3].map((c) => c * w - size / 2);
+  const notes = [0.7, 2.4, 4.3, 7.1];
+  return (
+    <motion.div ref={boxRef} className="absolute inset-0"
+      initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 1, 0] }}
+      transition={{ duration: RAIN_D, times: [0, 0.05, 0.93, 1], ease: 'linear' }}>
+      <style>{`@keyframes kkomRainFall { 0% { transform: translate3d(0,0,0) rotate(12deg); opacity: 0; } 10% { opacity: 1; } 100% { transform: translate3d(-22px,112vh,0) rotate(12deg); opacity: .9; } }
+@keyframes kkomRainRing { 0% { transform: scale(.3); opacity: 0; } 20% { opacity: .55; } 100% { transform: scale(1); opacity: 0; } }`}</style>
+      {/* 흐린 날 막 — Mine 처럼 아주 옅게(빗줄기만으로는 비 오는 줄 모른다) */}
+      <div className="absolute inset-0" style={{ background: 'rgba(118,138,172,.10)' }} />
+      {drops.map((d, i) => (
+        <div key={i} className="absolute" style={{
+          top: '-10%', left: `${d.left}%`, width: 2, height: d.h, borderRadius: 2, background: 'rgba(96,126,170,.5)',
+          animation: `kkomRainFall ${d.dur}s linear ${d.delay}s infinite`,
+        }} />
+      ))}
+      {/* 바닥에 톡톡 떨어지는 빗방울 동그라미 */}
+      {puddles.map((p, i) => (
+        <div key={i} className="absolute rounded-[50%]" style={{
+          bottom: 6, left: `${p.left}%`, width: p.w, height: p.w * 0.32, border: '1.5px solid rgba(110,145,190,.55)',
+          animation: `kkomRainRing 1.4s ease-out ${p.delay}s infinite`,
+        }} />
+      ))}
+      {/* 춤추는 캐릭터 — 바깥 상자는 옆으로만, 안 상자가 통통·빙글·첨벙 */}
+      <motion.div className="absolute" style={{ left: 0, bottom: 10, width: size, height: size }}
+        initial={{ x: xs[0] }} animate={{ x: xs }}
+        transition={{ duration: RAIN_D, times: [0, 0.1, 0.28, 0.5, 0.72, 0.9, 1], ease: 'easeInOut' }}>
+        <div className="absolute rounded-[50%]" style={{ left: size * 0.2, right: size * 0.2, bottom: -4, height: 12, background: 'rgba(110,140,180,.22)', filter: 'blur(3px)' }} />
+        {RAIN_LAND.map((t) => (
+          <React.Fragment key={t}>
+            <motion.div className="absolute rounded-[50%]" style={{ left: size * 0.1, right: size * 0.1, bottom: -8, height: 22, border: '2px solid rgba(120,160,210,.7)' }}
+              initial={{ opacity: 0, scale: 0.3 }} animate={{ opacity: [0, 0.9, 0], scale: [0.3, 1, 1.4] }}
+              transition={{ duration: 0.7, delay: t, ease: 'easeOut' }} />
+            {[-1, -0.6, -0.25, 0.25, 0.6, 1].map((d) => (
+              <motion.div key={d} className="absolute rounded-full" style={{ left: size / 2 - 3, bottom: 0, width: 6, height: 6, background: 'rgba(140,180,225,.9)' }}
+                initial={{ opacity: 0, x: 0, y: 0 }}
+                animate={{ opacity: [0, 1, 0], x: [0, d * 34, d * 46], y: [0, -26 - Math.abs(d) * 8, 4] }}
+                transition={{ duration: 0.55, delay: t, ease: 'easeOut' }} />
+            ))}
+          </React.Fragment>
+        ))}
+        {notes.map((t, i) => (
+          <motion.span key={t} className="absolute font-bold select-none" style={{ left: i % 2 ? size * 0.78 : size * 0.08, top: size * 0.12, fontSize: 20, color: i % 2 ? '#8FB4E8' : '#F4A7B9' }}
+            initial={{ opacity: 0, y: 0, x: 0 }} animate={{ opacity: [0, 1, 0], y: [0, -46], x: [0, i % 2 ? 14 : -14] }}
+            transition={{ duration: 1.6, delay: t, ease: 'easeOut' }}>♪</motion.span>
+        ))}
+        <motion.div className="absolute inset-0" style={{ transformOrigin: '50% 100%', filter: FX_SHADOW }}
+          initial={{ y: 0, rotate: 0, scaleX: 1 }} animate={{ y: RAIN_KEYS.y, rotate: RAIN_KEYS.rotate, scaleX: RAIN_KEYS.scaleX }}
+          transition={{ duration: RAIN_D, times: RAIN_KEYS.times, ease: 'easeInOut' }}>
+          {RAIN_POSES.map((p) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={p} src={`/emo/fx/rain-${who}-${p}.webp`} alt="" draggable={false}
+              className="absolute inset-0 w-full h-full select-none" style={{ opacity: pose === p ? 1 : 0 }} />
+          ))}
+        </motion.div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
 function XmasPop({ effect }: { effect: ChatEffect }) {
   const v = effect.variant ?? 'tree';
   const img = (src: string, style: React.CSSProperties) => ({ src, alt: '', draggable: false, className: 'absolute select-none', style: { filter: FX_SHADOW, ...style } });
@@ -684,8 +801,9 @@ function XmasPop({ effect }: { effect: ChatEffect }) {
 /** bottomRef = 입력줄. 효과 층 아래끝을 그 윗선에 맞춘다 — 키보드가 올라와도 웃음판이 입력칸·키보드 뒤로 잘리지 않게
  *  (우댕 12/9 실기기 「여기 약간 잘려 보이네」: 층이 패널 전체라 꿀됑 bottom 30% 가 키보드 밑이었다). */
 /*  topRef = 머리 줄(이름·단추). 「위에서 거꾸로」는 그 아랫선을 잡고 매달린다 — 화면 맨 위면 폰 시계·배터리 밑으로 발이 숨는다. */
-export default function ChatEffectLayer({ effect, bottomRef, topRef }: {
-  effect: ChatEffect | null; bottomRef?: React.RefObject<HTMLElement | null>; topRef?: React.RefObject<HTMLElement | null>;
+/*  rain = 비(10초) — 다른 효과와 따로 돈다(웃음판이 와도 비는 그대로, 비가 웃음판 뒤에). */
+export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
+  effect: ChatEffect | null; rain?: ChatEffect | null; bottomRef?: React.RefObject<HTMLElement | null>; topRef?: React.RefObject<HTMLElement | null>;
 }) {
   const reduce = useReducedMotion();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -705,7 +823,7 @@ export default function ChatEffectLayer({ effect, bottomRef, topRef }: {
   const [bottom, setBottom] = useState(0);
   const [hangTop, setHangTop] = useState(0);
   useLayoutEffect(() => {
-    if (!effect) return;
+    if (!effect && !rain) return;
     const measure = () => {
       const host = (hostRef.current?.offsetParent ?? hostRef.current?.parentElement)?.getBoundingClientRect();
       const bar = bottomRef?.current?.getBoundingClientRect();
@@ -719,10 +837,17 @@ export default function ChatEffectLayer({ effect, bottomRef, topRef }: {
     vv?.addEventListener('resize', measure);
     const t = window.setTimeout(measure, 320);
     return () => { vv?.removeEventListener('resize', measure); window.clearTimeout(t); };
-  }, [effect?.id, bottomRef, topRef]);
+  }, [effect?.id, rain?.id, bottomRef, topRef]);
   if (reduce) return null;
   return (
     <div ref={hostRef} className="pointer-events-none absolute inset-x-0 top-0 z-[68] overflow-hidden" style={{ bottom }}>
+      <AnimatePresence>
+        {rain && (
+          <motion.div key={rain.id} className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 0.5 }}>
+            <RainDance effect={rain} />
+          </motion.div>
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {effect && (
           <motion.div key={effect.id} className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
