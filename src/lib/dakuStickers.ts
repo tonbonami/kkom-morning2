@@ -192,11 +192,17 @@ export const DAKU_PACKS: DakuPack[] = [
     ],
   },
   {
-    // 기념일 소품 — 12/9 2장 먼저(나머지 6장 젠스파크 그리는 중, 오면 여기 더한다).
+    // 기념일 소품 — 12/9 2장 먼저, 12/12 나머지 6장(젠스파크 D6, 우댕 「스티커도 넣어줘」).
     id: 'anniv', label: '기념일', shared: true,
     items: [
       { id: 'cake', label: '초 꽂은 케이크', ratio: 1.234, w: 0.26 },
       { id: 'balloons', label: '풍선 다발', ratio: 1.299, w: 0.24 },
+      { id: 'popper', label: '폭죽', ratio: 1.237, w: 0.22 },
+      { id: 'gift', label: '선물 상자', ratio: 1.073, w: 0.22 },
+      { id: 'bouquet', label: '꽃다발', ratio: 1.21, w: 0.24 },
+      { id: 'cheers', label: '건배 잔 둘', ratio: 1.199, w: 0.24 },
+      { id: 'ribbon-heart', label: '리본 하트', ratio: 0.932, w: 0.2 },
+      { id: 'crown', label: '왕관', ratio: 0.775, w: 0.2 },
     ],
   },
   {
@@ -282,6 +288,64 @@ export const DAKU_PACKS: DakuPack[] = [
       { id: 'umbrella', label: '우산 같이', ratio: 1.078, w: 0.38 },
       { id: 'cake', label: '케이크 촛불', ratio: 0.867, w: 0.4 },
       { id: 'tuck-in', label: '잠든 꼼이에게 담요', ratio: 0.982, w: 0.4 },
+    ],
+  },
+  // ── 젠스파크 다꾸 2차(12/12, 그림 수요 D7~D9) — 우댕 「스티커도 넣어줘」. 고르기 페이지 claude.ai/artifact/279eHMAPXq5k8kPdazaMCL(기본 모두 넣기).
+  //   초록·자홍 바탕을 빼서 art/genspark/out/D/<묶음>/ → 512px webp. 꼼이 앞발 셋·넷이던 2장(빼꼼·크레용)은 다시 그린 _2 로(앞발 둘 셈).
+  //   꼼이·꿀됑·꽉이가 나와서 셋 다 shared:false.
+  {
+    id: 'photo-buddy3', label: '사진 친구 3탄', shared: false,
+    items: [
+      { id: 'kkul-carry-polaroid', label: '폴라로이드 앞 꿀됑', ratio: 1.249, w: 0.3 },
+      { id: 'kkomi-peek-corner', label: '종이 밑 빼꼼 꼼이', ratio: 0.82, w: 0.32 },
+      { id: 'kkwagi-heart-stamp', label: '하트 도장 꽉이', ratio: 1.24, w: 0.28 },
+      { id: 'kkomi-shake-polaroid', label: '폴라로이드 흔드는 꼼이', ratio: 0.885, w: 0.3 },
+      { id: 'kkul-push-pin', label: '압정 누르는 꿀됑', ratio: 1.323, w: 0.28 },
+      { id: 'kkwagi-tape-roll', label: '테이프에 감긴 꽉이', ratio: 1.03, w: 0.28 },
+      { id: 'kkomi-flashlight', label: '손전등 꼼이', ratio: 1.631, w: 0.3 },
+      { id: 'kkul-frame-wave', label: '액자 속 손 흔드는 꿀됑', ratio: 1.145, w: 0.3 },
+      { id: 'kkwagi-fold-corner', label: '종이 모서리 넘기는 꽉이', ratio: 0.955, w: 0.28 },
+      { id: 'kkomi-crayon-rainbow', label: '크레용 무지개 꼼이', ratio: 1.082, w: 0.3 },
+      { id: 'kkul-heart-clip', label: '하트 클립 위 꿀됑', ratio: 1.862, w: 0.26 },
+      { id: 'trio-clap', label: '셋이 짝짝', ratio: 0.625, w: 0.4 },
+      { id: 'kkwagi-photo-umbrella', label: '사진 우산 꽉이', ratio: 1.078, w: 0.3 },
+      { id: 'kkomi-hug-photo', label: '사진 껴안은 꼼이', ratio: 1.185, w: 0.3 },
+      { id: 'kkul-hide-behind', label: '사진 뒤에 숨은 꿀됑', ratio: 1.158, w: 0.3 },
+      { id: 'clothesline', label: '사진 빨랫줄', ratio: 0.367, w: 0.5 },
+    ],
+  },
+  {
+    // 그날 무슨 날이었는지 그림만으로 — 하루 장·달력 칸에 작게.
+    id: 'day-mark', label: '하루 표시', shared: false,
+    items: [
+      { id: 'kkomi-to-work', label: '출근하는 꼼이', ratio: 1.053, w: 0.22 },
+      { id: 'kkomi-bed-dive', label: '침대로 다이빙 꼼이', ratio: 0.963, w: 0.22 },
+      { id: 'kkul-overtime', label: '야근하다 조는 꿀됑', ratio: 0.898, w: 0.22 },
+      { id: 'kkul-yummy', label: '맛있게 먹은 꿀됑', ratio: 1.222, w: 0.22 },
+      { id: 'date-balloon', label: '데이트 하트 풍선', ratio: 1.089, w: 0.24 },
+      { id: 'kkomi-home', label: '집콕 꼼이', ratio: 1.191, w: 0.22 },
+      { id: 'kkul-exercise', label: '줄넘기 꿀됑', ratio: 1.103, w: 0.22 },
+      { id: 'kkomi-sick', label: '아픈 꼼이', ratio: 1.053, w: 0.22 },
+      { id: 'kkwagi-rain', label: '비 온 날 꽉이', ratio: 1.202, w: 0.22 },
+      { id: 'kkwagi-laundry', label: '빨래한 날 꽉이', ratio: 1.062, w: 0.22 },
+      { id: 'kkwagi-early-sleep', label: '일찍 잔 꽉이', ratio: 1.48, w: 0.22 },
+      { id: 'kkomi-gift', label: '선물 받은 꼼이', ratio: 0.941, w: 0.22 },
+    ],
+  },
+  {
+    // 빈 칸을 캐릭터가 들고 있다 — 칸 안에 글을 쓴다(칠판은 진한 남색이라 밝은 글씨).
+    id: 'text-helper', label: '글 칸 도우미', shared: false,
+    items: [
+      { id: 'banner', label: '빈 현수막', ratio: 0.344, w: 0.55 },
+      { id: 'kkwagi-nametag', label: '빈 이름표 꽉이', ratio: 1.169, w: 0.38 },
+      { id: 'kkul-bubble-board', label: '말풍선 판 든 꿀됑', ratio: 1.407, w: 0.42 },
+      { id: 'kkomi-memo', label: '떡메모지 든 꼼이', ratio: 1.249, w: 0.42 },
+      { id: 'trio-train', label: '셋이 기차놀이', ratio: 0.463, w: 0.6 },
+      { id: 'kkwagi-wavy-line', label: '물결 밑줄 위 꽉이', ratio: 0.283, w: 0.5 },
+      { id: 'kkul-check-brush', label: '붓으로 체크 꿀됑', ratio: 1.145, w: 0.3 },
+      { id: 'kkomi-heart-box', label: '하트 체크 상자 꼼이', ratio: 0.756, w: 0.3 },
+      { id: 'kkwagi-chalkboard', label: '칠판 앞 꽉이', ratio: 0.873, w: 0.42 },
+      { id: 'frame-lean', label: '빈 액자 양옆', ratio: 0.588, w: 0.5 },
     ],
   },
 ];

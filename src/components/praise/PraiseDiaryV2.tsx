@@ -47,7 +47,7 @@ export interface StickerOption {
   key: string;
   label: string;
   image: string;
-  group: 'chars' | 'classic';
+  group: 'chars' | 'dojang' | 'classic';
 }
 
 export interface ReplyView {
@@ -729,7 +729,7 @@ export function PraiseComposeSheet(props: {
   const [text, setText] = useState('');
   const [stickerKey, setStickerKey] = useState(initialStickerKey);
   const [count, setCount] = useState(initialCount || 20);
-  const [stickerTab, setStickerTab] = useState<'chars' | 'classic' | 'recent'>('chars');
+  const [stickerTab, setStickerTab] = useState<'chars' | 'dojang' | 'classic' | 'recent'>('chars');
   const [showEmptyNotice, setShowEmptyNotice] = useState(false);
 
   useEffect(() => {
@@ -844,11 +844,12 @@ export function PraiseComposeSheet(props: {
           <div
             role="tablist"
             aria-label="스티커 종류"
-            className="grid grid-cols-3 rounded-xl border border-[var(--sd-line,#E4D2D2)] bg-[var(--sd-surface-2,#F1EBEA)] p-1"
+            className="grid grid-cols-4 rounded-xl border border-[var(--sd-line,#E4D2D2)] bg-[var(--sd-surface-2,#F1EBEA)] p-1"
           >
             {(
               [
                 { id: 'chars', label: '꼼이·꿀됑' },
+                { id: 'dojang', label: '도장' },
                 { id: 'classic', label: '클래식' },
                 { id: 'recent', label: '최근' },
               ] as const

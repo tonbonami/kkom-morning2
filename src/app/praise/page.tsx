@@ -41,12 +41,12 @@ type Tab = 'received' | 'sent';
 const V2_START = new Date('2026-12-08T00:00:00+09:00').getTime();
 const LAST_SEEN_KEY = (me: string) => `praise-last-seen-${me}`;
 
-// 고르는 칸: 꿀됑·꼼이 9 + 클래식 9(포차코는 옛 기록 보기용으로만 남김). 키 = 그림 주소(저장된 stickerImage 와 같은 꼴).
+// 고르는 칸: 꿀됑·꼼이 + 도장 9(12/12) + 클래식(포차코는 옛 기록 보기용으로만 남김). 키 = 그림 주소(저장된 stickerImage 와 같은 꼴).
 const STICKERS: StickerOption[] = PRAISE_STICKERS.filter((s) => s.sheet !== 'pochacco' && s.image).map((s) => ({
   key: s.image as string,
   label: s.label,
   image: s.image as string,
-  group: s.sheet === 'chars' ? 'chars' : 'classic',
+  group: s.sheet === 'chars' ? 'chars' : s.sheet === 'dojang' ? 'dojang' : 'classic',
 }));
 const FIRST_CHARS_KEY = STICKERS.find((s) => s.group === 'chars')?.key ?? STICKERS[0]?.key ?? '';
 

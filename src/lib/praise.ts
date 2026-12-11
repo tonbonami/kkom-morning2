@@ -28,7 +28,7 @@ async function addPraiseDoc(payload: DocumentData) {
 export type PraiseUser = '우댕' | '꼼이';
 // Phase 4: 'memo' — 칭찬/조르기와 별개 짧은 자유 메모. 영감 자료의 노란 포스트잇 패턴.
 export type PraiseKind = 'praise' | 'request' | 'memo';
-export type PraiseStickerSheet = 'classic' | 'pochacco' | 'chars';
+export type PraiseStickerSheet = 'classic' | 'pochacco' | 'chars' | 'dojang';
 // Claude 참고: 'line' = 줄지어 N개 깔기 좋은 단순/작은 스티커, 'stamp' = 크게 1장 박는 일러스트형.
 // 다만 강제 분류가 아니라 정렬 힌트일 뿐 — 사용자가 어떤 스티커든 1개(도장)~20개(줄)로 자유롭게 씁니다.
 export type PraiseStickerCategory = 'line' | 'stamp';
@@ -79,6 +79,16 @@ export const PRAISE_STICKERS: PraiseSticker[] = [
   { emoji: '💕', label: '카드 꼬옥 꼼이', color: 'bg-pink-100 text-pink-700',       sheet: 'chars', category: 'stamp', image: '/praise/chars/14.webp' },
   { emoji: '💐', label: '꽃 한 아름 꼼이', color: 'bg-rose-100 text-rose-700',      sheet: 'chars', category: 'stamp', image: '/praise/chars/15.webp' },
   { emoji: '✨', label: '꼬리 콕 꼼이',   color: 'bg-pink-100 text-pink-700',       sheet: 'chars', category: 'stamp', image: '/praise/chars/16.webp' },
+  // 칭찬 도장 9장 — 캐릭터 없는 도장·상(젠스파크 A3, 자홍 바탕 빼서 256px, 우댕 「칭찬도장 9장 넣자」 2026-12-12). 고르는 칸 「도장」 탭.
+  { emoji: '⭐', label: '금별',          color: 'bg-amber-100 text-amber-700',     sheet: 'dojang', category: 'line',  image: '/praise/dojang/1.webp' },
+  { emoji: '👑', label: '왕관',          color: 'bg-yellow-100 text-yellow-700',   sheet: 'dojang', category: 'stamp', image: '/praise/dojang/2.webp' },
+  { emoji: '👍', label: '엄지척',        color: 'bg-yellow-100 text-yellow-700',   sheet: 'dojang', category: 'stamp', image: '/praise/dojang/3.webp' },
+  { emoji: '❤️', label: '하트 도장',     color: 'bg-rose-100 text-rose-700',       sheet: 'dojang', category: 'line',  image: '/praise/dojang/4.webp' },
+  { emoji: '🏆', label: '트로피',        color: 'bg-amber-100 text-amber-700',     sheet: 'dojang', category: 'stamp', image: '/praise/dojang/5.webp' },
+  { emoji: '💐', label: '꽃다발',        color: 'bg-pink-100 text-pink-700',       sheet: 'dojang', category: 'stamp', image: '/praise/dojang/6.webp' },
+  { emoji: '🏅', label: '리본 메달',     color: 'bg-orange-100 text-orange-700',   sheet: 'dojang', category: 'stamp', image: '/praise/dojang/7.webp' },
+  { emoji: '🐽', label: '꿀됑 코 도장',  color: 'bg-pink-100 text-pink-700',       sheet: 'dojang', category: 'line',  image: '/praise/dojang/8.webp' },
+  { emoji: '🐾', label: '꼼이 발바닥 도장', color: 'bg-amber-100 text-amber-700',  sheet: 'dojang', category: 'line',  image: '/praise/dojang/9.webp' },
   // 포차코 — 옛 기록 호환용으로만 남김(고르는 칸에선 뺌, 2026-11-28)
   { emoji: '⭐', label: '별안은 포차코', color: 'bg-amber-100 text-amber-700',     sheet: 'pochacco', category: 'stamp', image: '/praise/pochacco/1.webp' },
   { emoji: '💚', label: '하트 포차코',   color: 'bg-emerald-100 text-emerald-700', sheet: 'pochacco', category: 'stamp', image: '/praise/pochacco/2.webp' },
