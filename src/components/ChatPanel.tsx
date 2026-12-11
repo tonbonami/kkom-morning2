@@ -37,7 +37,7 @@ import { isDrawerHidden, isMovedToUri, MOVE_TO_URI, sortByPop } from '@/lib/emoD
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
-import ChatEffectLayer, { type ChatEffect, effectMs, RAIN_ART_READY } from '@/components/ChatEffectLayer';
+import ChatEffectLayer, { type ChatEffect, effectMs, RAIN_ART_READY, isXmasGifts, XMAS_GIFTS_GUARD_MS } from '@/components/ChatEffectLayer';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind, type LaughVariant } from '@/lib/chatEffect';
 
 // 웃음판 「위에서 거꾸로」는 12/12(토) 아침 6시부터 섞인다 — 우댕 12/9 「오늘 바로 말고 조금 기다렸다가」.
@@ -1262,6 +1262,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   /** 효과 종류마다 바로 앞에 나온 판 — 다음엔 다른 판이 나오게. */
   const lastVariant = useRef<Partial<Record<ChatEffectKind, string>>>({});
   const effectKindNow = useRef<ChatEffectKind | null>(null);
+  const effectGuardUntil = useRef(0);
   // 비(10초) — 다른 효과와 따로 든다. 도는 중에 또 「비 와」가 와도 처음부터 다시 틀지 않는다.
   const [rainFx, setRainFx] = useState<ChatEffect | null>(null);
   const rainOn = useRef(false);
@@ -2074,18 +2075,20 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
         return;
       }
       // 같은 효과가 아직 도는 중이면(ㅋ 를 연달아 보낼 때) 처음부터 다시 틀지 않고 끝까지 그대로 둔다.
-      if (open && recent && kind && effectKindNow.current !== kind) {
+      // 크리스마스 선물 열기는 뚜껑이 열리고 반응이 끝날 때(2.2초)까지 다른 효과에 안 끊긴다.
+      if (open && recent && kind && effectKindNow.current !== kind && Date.now() >= effectGuardUntil.current) {
         effectKindNow.current = kind;
         // 판은 메시지 id 로(두 폰이 같은 판) + 바로 앞 판과 다르게.
         const fx: ChatEffect = kind === 'laugh'
           ? { id: last.id, kind, level: laughLevel(last.text), who: last.from === '우댕' || last.from === '꼼이' ? last.from : undefined,
               variant: pickVariant(laughPans(last.createdAt), last.id, lastVariant.current.laugh) }
           : kind === 'xmas'
-            ? { id: last.id, kind, variant: xmasVariant(last.id, lastVariant.current.xmas, new Date()) }
+            ? { id: last.id, kind, variant: xmasVariant(last.id, lastVariant.current.xmas, new Date()), who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
             : kind === 'peekaboo'
               ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
               : { id: last.id, kind };
         if (fx.variant) lastVariant.current[kind] = fx.variant;
+        effectGuardUntil.current = isXmasGifts(fx) ? Date.now() + XMAS_GIFTS_GUARD_MS : 0;
         setEffect(fx);
         if (effectTimer.current) clearTimeout(effectTimer.current);
         effectTimer.current = setTimeout(() => { effectKindNow.current = null; setEffect(null); }, effectMs(fx));

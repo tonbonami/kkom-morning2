@@ -26,7 +26,17 @@ export interface ChatEffect {
 
 /** 효과가 끝나기까지(이 뒤에 ChatPanel 이 effect 를 null 로). */
 export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 5200, kiss: 3300, xmas: 3400, peekaboo: 2300, rain: 10000 };
-export const effectMs = (e: ChatEffect) => (e.kind === 'laugh' && e.level === 1 ? 2000 : EFFECT_MS[e.kind]);
+export const effectMs = (e: ChatEffect) => (e.kind === 'laugh' && e.level === 1 ? 2000 : isXmasGifts(e) ? GIFT_D * 1000 : EFFECT_MS[e.kind]);
+
+/** 크리스마스 「트리 옆 선물 열기」(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-xmas-gifts-answer.md) — 트리 판 자리에 들어간다.
+ *  ⚠️ 젠스파크 N 그림(public/emo/fx/xmas-{give|open|wow}-{kkul|kkomi}.webp · xmas-gift-base/lid.webp)이 우댕 OK 받고 들어오면 true.
+ *  그 전엔 트리 판이 예전처럼 트리 + 금별. */
+export const XMAS_GIFTS_READY = false;
+const GIFT_D = 5.2;
+/** 이 효과가 선물 열기 장면인지 — ChatPanel 이 앞 2.2초를 다른 효과에 안 끊기게 지킬 때도 쓴다. */
+export const isXmasGifts = (e: ChatEffect) => XMAS_GIFTS_READY && e.kind === 'xmas' && (e.variant ?? 'tree') === 'tree';
+/** 선물이 열려 반응이 끝나는 때 — 이때까지는 다른 말 효과가 와도 바꾸지 않는다. */
+export const XMAS_GIFTS_GUARD_MS = 2200;
 
 // 같은 메시지면 늘 같은 모양(다시 그려도 튀지 않게) — id 로 씨앗을 만든 의사 난수.
 function rng(seed: string) {
@@ -798,6 +808,152 @@ function XmasPop({ effect }: { effect: ChatEffect }) {
   );
 }
 
+/** 선물 열기 장면 — 꿀됑은 늘 왼쪽·꼼이는 늘 오른쪽, 가운데 뒤에 트리, 가운데 앞에 선물.
+ *  보낸 사람 캐릭터가 선물을 밀어 건네고(give) → 받는 사람이 상자를 들여다보다(open) → 뚜껑 펑 → 두 팔 번쩍(wow).
+ *  받는 폰은 크게·뚜껑 펑에 톡 진동, 보낸 폰은 78%·진동 없음. 위에 「Merry Christmas」(Alex Brush) + 금빛 별 다섯이 하나씩 반짝.
+ *  시간표는 GPT 회의 그대로(초): 트리 0~0.35 · 둘 0.2~0.85 · 흔들 0.85~1.35 · 멈칫 ~1.52 · 펑 1.52 · 반응 1.55~2.15 · 글자 1.85~ · 여운 ~4.2 · 퇴장 4.55~5.2.
+ *  그림은 캐릭터마다 세 장을 발끝·발 가운데 맞춰 같은 상자로 잘랐다(art/genspark/out/N/web) — open→wow 가 바뀌어도 서 있는 자리는 그대로. */
+const GIFT_STAGE_W = 343;
+const GIFT_STAGE_H = 300;
+const GIFT_TREE = { w: 128, h: 182 };
+const GIFT_BOX = 74;                       // 상자 그림(정사각, 아래 맞춤) 한 변
+const GIFT_LID = { w: 84, h: 40, bottom: 52 }; // 뚜껑 — 닫힌 자리(상자 위)에 놓고 펑 때 튄다. 뚜껑 그림 오면 맞춘다.
+const GIFT_CHAR = { kkul: 140, kkomi: 124 };
+const GIFT_POP = 1.52;
+const GIFT_SRC = ['give-kkul', 'open-kkul', 'wow-kkul', 'give-kkomi', 'open-kkomi', 'wow-kkomi', 'gift-base', 'gift-lid'].map((n) => `/emo/fx/xmas-${n}.webp`);
+const t5 = (s: number) => s / GIFT_D;
+const GIFT_BOX_TIMES = [0, 0.2, 0.45, 0.85, 0.9, 0.98, 1.06, 1.14, 1.22, 1.3, 1.35, GIFT_D].map(t5);
+const GIFT_LID_TIMES = [0, GIFT_POP, 1.78, 2.0, 2.3, GIFT_D].map(t5);
+const GIFT_TEXT_TIMES = [0, 1.85, 2.25, 4.2, 4.6, GIFT_D].map(t5);
+function GiftStar({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+      <path d="M12 0 C12.8 7.5 16.5 11.2 24 12 C16.5 12.8 12.8 16.5 12 24 C11.2 16.5 7.5 12.8 0 12 C7.5 11.2 11.2 7.5 12 0 Z" fill="#F3C96B" />
+    </svg>
+  );
+}
+function XmasGifts({ effect }: { effect: ChatEffect }) {
+  const giver: 'kkul' | 'kkomi' = effect.who === '꼼이' ? 'kkomi' : 'kkul';
+  const scale = effect.mine ? 0.78 : 1;
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  useLayoutEffect(() => {
+    // 키보드가 올라와 효과 층이 낮으면(480 미만) 한 번 더 줄여 말풍선을 덜 가린다.
+    const h = stageRef.current?.parentElement?.clientHeight ?? 600;
+    setFit(h < 480 ? 0.82 : 1);
+  }, []);
+  React.useEffect(() => {
+    if (effect.mine) return;
+    const t = window.setTimeout(() => { void tapHaptic(); }, GIFT_POP * 1000);
+    return () => window.clearTimeout(t);
+  }, [effect.id, effect.mine]);
+  const r = useMemo(() => rng(effect.id + '#gift'), [effect.id]);
+  const sparks = useMemo(() => Array.from({ length: 10 }, (_, i) => {
+    const a = -Math.PI * (0.12 + 0.76 * (i / 9)) + (r() - 0.5) * 0.25;
+    const d = 46 + r() * 30;
+    return { dx: Math.cos(a) * d, dy: Math.sin(a) * d, s: 7 + r() * 6, c: i % 3 === 0 ? '#F7B6C8' : '#F3C96B' };
+  }), [r]);
+  const stars = [
+    { x: -150, y: 2, s: 16, at: 2.55 }, { x: -78, y: -26, s: 12, at: 2.85 }, { x: 18, y: -32, s: 18, at: 3.15 },
+    { x: 104, y: -22, s: 13, at: 3.45 }, { x: 150, y: 8, s: 15, at: 3.75 },
+  ];
+  // 무대 전체: 트리 예고와 함께 나타나 4.55~5.2 에 가라앉으며 사라진다.
+  const exitY = { y: [0, 0, 18], opacity: [1, 1, 0] };
+  const exitT = { duration: GIFT_D, times: [0, t5(4.55), 1], ease: 'easeIn' as const };
+  const chars = (['kkul', 'kkomi'] as const).map((c) => {
+    const isGiver = c === giver;
+    const side = c === 'kkul' ? -1 : 1;           // 왼쪽 -1 · 오른쪽 +1
+    const lean = -side;                            // 가운데 쪽으로 기우는 방향
+    const size = GIFT_CHAR[c];
+    return { c, isGiver, side, lean, size };
+  });
+  const pic = (src: string) => ({ src, alt: '', draggable: false, className: 'absolute inset-0 w-full h-full select-none' });
+  const gx = (giver === 'kkul' ? -1 : 1) * 40;   // 선물이 처음 놓인 자리 — 보낸 사람 쪽
+  // ⚠️ 투명도(opacity)는 브라우저가 따로 돌리는데, 그때 ease 한 줄이 구간마다가 아니라 전체에 한 번만 걸린다(easeInOut 이면 0.85초에 나올 게 1.5초에야 보였다).
+  //    그래서 투명도는 늘 linear 로 따로 준다.
+  const linear = (times: number[]) => ({ duration: GIFT_D, times, ease: 'linear' as const });
+  return (
+    <div ref={stageRef} className="absolute" style={{ left: '50%', bottom: 8, width: GIFT_STAGE_W, height: GIFT_STAGE_H, marginLeft: -GIFT_STAGE_W / 2, transform: `scale(${scale * fit})`, transformOrigin: '50% 100%' }}>
+      <motion.div className="absolute inset-0" initial={{ y: 0, opacity: 1 }} animate={exitY} transition={{ ...exitT, opacity: linear(exitT.times) }}>
+        {/* 트리 — 가운데 뒤, 아래에서 18 올라오며 */}
+        <motion.img src="/emo/fx/xmas-tree.webp" alt="" draggable={false} className="absolute select-none"
+          style={{ left: (GIFT_STAGE_W - GIFT_TREE.w) / 2, bottom: 13, width: GIFT_TREE.w, height: GIFT_TREE.h, transformOrigin: '50% 100%', filter: FX_SHADOW }}
+          initial={{ y: 18, scale: 0.94, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }} />
+        {/* 둘 — 양옆에서 35 안으로. 보낸 사람은 give, 받는 사람은 open → (펑) wow */}
+        {chars.map(({ c, isGiver, side, lean, size }) => (
+          <motion.div key={c} className="absolute" style={{ [side < 0 ? 'left' : 'right']: 0, bottom: 0, width: size, height: size, transformOrigin: '50% 100%', filter: FX_SHADOW } as React.CSSProperties}
+            initial={{ x: side * 35, opacity: 0, y: 0, rotate: 0 }}
+            // ⚠️ times 는 0 에서 시작해 1 로 끝낸다(1 로 안 끝내면 브라우저가 원래 값으로 되돌린다).
+            animate={isGiver
+              ? { x: [side * 35, side * 35, 0, 0, 0, 0, 0], opacity: [0, 0, 1, 1, 1, 1, 1], y: [0, 0, 0, 0, -8, 0, 0], rotate: [0, 0, lean * 4, 0, 0, 0, 0] }
+              : { x: [side * 35, side * 35, 0, 0, 0, 0, 0, 0, 0, 0], opacity: [0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
+                  y: [0, 0, 0, 0, 0, -24, 0, -5, 0, 0], rotate: [0, 0, 0, lean * 5, lean * 5, 0, 0, -lean * 3, 0, 0] }}
+            transition={isGiver
+              ? { duration: GIFT_D, times: [0, t5(0.2), t5(0.85), t5(1.3), t5(1.7), t5(1.95), 1], ease: 'easeInOut', opacity: linear([0, t5(0.2), t5(0.85), t5(1.3), t5(1.7), t5(1.95), 1]) }
+              : { duration: GIFT_D, times: [0, t5(0.2), t5(0.85), t5(1.1), t5(GIFT_POP), t5(1.8), t5(2.15), t5(2.35), t5(2.55), 1], ease: 'easeOut',
+                  opacity: linear([0, t5(0.2), t5(0.85), t5(1.1), t5(GIFT_POP), t5(1.8), t5(2.15), t5(2.35), t5(2.55), 1]) }}>
+            {isGiver
+              ? <img {...pic(`/emo/fx/xmas-give-${c}.webp`)} />
+              : (
+                <>
+                  <motion.img {...pic(`/emo/fx/xmas-open-${c}.webp`)} initial={{ opacity: 1 }} animate={{ opacity: [1, 1, 0, 0] }} transition={linear([0, t5(1.55), t5(1.62), 1])} />
+                  <motion.img {...pic(`/emo/fx/xmas-wow-${c}.webp`)} initial={{ opacity: 0 }} animate={{ opacity: [0, 0, 1, 1] }} transition={linear([0, t5(1.55), t5(1.62), 1])} />
+                </>
+              )}
+          </motion.div>
+        ))}
+        {/* 선물 — 보낸 사람 쪽에서 밀려 가운데로 → 세 번 흔들 → 멈칫 */}
+        <motion.div className="absolute" style={{ left: (GIFT_STAGE_W - GIFT_BOX) / 2, bottom: 13, width: GIFT_BOX, height: GIFT_BOX + GIFT_LID.h }}
+          initial={{ x: gx, opacity: 0 }}
+          animate={{ x: [gx, gx, gx, 0, 0, 3, -3, 3, -3, 3, 0, 0], opacity: [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] }}
+          transition={{ duration: GIFT_D, times: GIFT_BOX_TIMES, ease: 'easeInOut', opacity: linear(GIFT_BOX_TIMES) }}>
+          <img src="/emo/fx/xmas-gift-base.webp" alt="" draggable={false} className="absolute left-0 bottom-0 select-none" style={{ width: GIFT_BOX, height: GIFT_BOX, filter: FX_SHADOW }} />
+          {/* 펑 — 금·분홍 빛 조각 열 개 */}
+          {sparks.map((p, i) => (
+            <motion.div key={i} className="absolute rounded-full" style={{ left: GIFT_BOX / 2 - p.s / 2, bottom: GIFT_LID.bottom, width: p.s, height: p.s, background: p.c }}
+              initial={{ opacity: 0, x: 0, y: 0, scale: 0.4 }}
+              animate={{ opacity: [0, 1, 0], x: [0, p.dx * 0.8, p.dx], y: [0, p.dy * 0.8, p.dy + 14], scale: [0.4, 1, 0.6] }}
+              transition={{ duration: 0.65, delay: GIFT_POP, ease: 'easeOut', opacity: { duration: 0.65, delay: GIFT_POP, times: [0, 0.2, 1], ease: 'linear' } }} />
+          ))}
+          {/* 뚜껑 — 닫힌 자리에서 위로 55 튀며 18도, 그리고 살짝 떨어지며 사라짐 */}
+          <motion.img src="/emo/fx/xmas-gift-lid.webp" alt="" draggable={false} className="absolute select-none"
+            style={{ left: (GIFT_BOX - GIFT_LID.w) / 2, bottom: GIFT_LID.bottom, width: GIFT_LID.w, height: GIFT_LID.h, filter: FX_SHADOW }}
+            initial={{ y: 0, rotate: 0, opacity: 1 }}
+            animate={{ y: [0, 0, -55, -44, -30, -30], x: [0, 0, gx * 0.15, gx * 0.25, gx * 0.35, gx * 0.35], rotate: [0, 0, 18, 24, 30, 30], opacity: [1, 1, 1, 1, 0, 0] }}
+            transition={{ duration: GIFT_D, times: GIFT_LID_TIMES, ease: 'easeOut', opacity: linear(GIFT_LID_TIMES) }} />
+        </motion.div>
+        {/* Merry Christmas — 한 덩어리로 올라오고, 별 다섯이 차례로 한 번씩 반짝, 4.2~4.6 에 먼저 사라진다 */}
+        <motion.div className="absolute inset-x-0 flex justify-center" style={{ top: 0 }}
+          initial={{ opacity: 0, y: 8, scale: 0.96 }}
+          animate={{ opacity: [0, 0, 1, 1, 0, 0], y: [8, 8, 0, 0, 0, 0], scale: [0.96, 0.96, 1, 1, 1, 1] }}
+          transition={{ duration: GIFT_D, times: GIFT_TEXT_TIMES, ease: 'easeOut', opacity: linear(GIFT_TEXT_TIMES) }}>
+          <div className="relative select-none whitespace-nowrap" style={{ fontFamily: '"Alex Brush", cursive', fontSize: 44, lineHeight: 1.2, color: '#B95462', textShadow: '0 1px 0 rgba(255,255,255,.9), 0 2px 6px rgba(116,58,65,.18)' }}>
+            Merry Christmas
+            {stars.map((s, i) => (
+              <motion.div key={i} className="absolute" style={{ left: '50%', top: '50%', marginLeft: s.x - s.s / 2, marginTop: s.y - s.s / 2 }}
+                initial={{ opacity: 0, scale: 0, rotate: 0 }}
+                animate={{ opacity: [0, 1, 0], scale: [0, 1.2, 0], rotate: [0, 12, 25] }}
+                transition={{ duration: 0.55, delay: s.at, ease: 'easeInOut' }}>
+                <GiftStar size={s.s} />
+              </motion.div>
+            ))}
+          </div>
+        </motion.div>
+      </motion.div>
+    </div>
+  );
+}
+
+/** 선물 열기 그림을 채팅을 열 때 미리 풀어 둔다 — 효과가 시작된 뒤 불러오면 뚜껑·반응 그림이 한 박자 늦게 뜬다(12월만). */
+function usePreloadXmasGifts() {
+  React.useEffect(() => {
+    if (!XMAS_GIFTS_READY) return;
+    const kst = new Date(Date.now() + 9 * 3600_000);
+    if (kst.getUTCMonth() !== 11) return;
+    GIFT_SRC.forEach((src) => { const im = new Image(); im.src = src; void im.decode?.().catch(() => {}); });
+  }, []);
+}
+
 /** bottomRef = 입력줄. 효과 층 아래끝을 그 윗선에 맞춘다 — 키보드가 올라와도 웃음판이 입력칸·키보드 뒤로 잘리지 않게
  *  (우댕 12/9 실기기 「여기 약간 잘려 보이네」: 층이 패널 전체라 꿀됑 bottom 30% 가 키보드 밑이었다). */
 /*  topRef = 머리 줄(이름·단추). 「위에서 거꾸로」는 그 아랫선을 잡고 매달린다 — 화면 맨 위면 폰 시계·배터리 밑으로 발이 숨는다. */
@@ -807,6 +963,7 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
 }) {
   const reduce = useReducedMotion();
   const hostRef = useRef<HTMLDivElement>(null);
+  usePreloadXmasGifts();
   // 눈덩이가 맞는 순간 꼼톡 창 전체가 덜컹 — 효과 층을 품은 창(부모)을 잠깐 흔든다. 끝나면 원래 자리(framer 의 x)로 돌아온다.
   const shakePanel = React.useCallback(() => {
     const panel = hostRef.current?.parentElement;
@@ -858,7 +1015,7 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
               : effect.variant === 'upside'
                 ? <div className="absolute inset-x-0 bottom-0 overflow-hidden" style={{ top: hangTop }}><LaughUpside effect={effect} /></div>
                 : <LaughPeek effect={effect} />)}
-            {effect.kind === 'xmas' && <XmasPop effect={effect} />}
+            {effect.kind === 'xmas' && (isXmasGifts(effect) ? <XmasGifts effect={effect} /> : <XmasPop effect={effect} />)}
             {effect.kind === 'peekaboo' && <PeekabooPop effect={effect} />}
           </motion.div>
         )}
