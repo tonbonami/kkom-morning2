@@ -817,7 +817,7 @@ const GIFT_STAGE_W = 343;
 const GIFT_STAGE_H = 300;
 const GIFT_TREE = { w: 128, h: 182 };
 const GIFT_BOX = 74;                       // 상자 그림(정사각, 아래 맞춤) 한 변
-const GIFT_LID = { w: 84, h: 40, bottom: 52 }; // 뚜껑 — 닫힌 자리(상자 위)에 놓고 펑 때 튄다. 뚜껑 그림 오면 맞춘다.
+const GIFT_LID = { w: 80, h: 42, bottom: 44 }; // 뚜껑(젠스파크 lid_3, 320×170) — 이 자리면 상자 위에 얹혀 닫힌 상자로 보이고, 펑 때 튄다.
 const GIFT_CHAR = { kkul: 140, kkomi: 124 };
 const GIFT_POP = 1.52;
 const GIFT_SRC = ['give-kkul', 'open-kkul', 'wow-kkul', 'give-kkomi', 'open-kkomi', 'wow-kkomi', 'gift-base', 'gift-lid'].map((n) => `/emo/fx/xmas-${n}.webp`);
