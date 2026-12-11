@@ -41,9 +41,9 @@ import ChatEffectLayer, { type ChatEffect, type FxKind, effectMs, effectGuardMs,
 import { arriveFor } from '@/lib/chatArrive';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind, type LaughVariant } from '@/lib/chatEffect';
 
-// 웃음판 「위에서 거꾸로」는 12/12(토) 아침 6시부터 섞인다 — 우댕 12/9 「오늘 바로 말고 조금 기다렸다가」.
+// 웃음판 「위에서 거꾸로」 — 처음엔 12/12 아침으로 미뤄 뒀다가(우댕 12/9 「오늘 바로 말고 조금 기다렸다가」) 12/11 우댕 「넣어봐」로 하루 당김.
 //   보낸 시각으로 따지니 두 폰이 같은 판을 고른다. 규칙 파일(chatEffect.ts)은 사이담과 같게 두려고 여기서 더한다.
-const UPSIDE_OPEN_ON = '2026-12-12';
+const UPSIDE_OPEN_ON = '2026-12-11';
 function laughPans(sentAt: Date | null | undefined): readonly LaughVariant[] {
   return isReleased(UPSIDE_OPEN_ON, (sentAt ?? new Date()).getTime()) ? [...LAUGH_VARIANTS, 'upside'] : LAUGH_VARIANTS;
 }
