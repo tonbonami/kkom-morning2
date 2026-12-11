@@ -18,6 +18,15 @@ describe('꿀됑온다·꼼이온다', () => {
       expect(arriveFor(t), t).toBe('kkomi');
   });
 
+  it('12/12 우댕 — 꼼돌아는 꿀됑, 꼼순아는 꼼이', () => {
+    for (const t of ['꼼돌아', '꼼돌아~', '꼼돌아아', '꼼돌아!! ㅎㅎ', '꼼돌 온다', '꼼돌이 와', '꼼돌와'])
+      expect(arriveFor(t), t).toBe('kkul');
+    for (const t of ['꼼순아', '꼼순아~', '꼼순아아 ♡', '꼼순 온다', '꼼순이 와', '꼼순와'])
+      expect(arriveFor(t), t).toBe('kkomi');
+    for (const t of ['꼼돌', '꼼순', '꼼돌이', '꼼순이 ♡', '꼼돌아?', '꼼순아 뭐해', '꼼돌아 밥 먹었어?'])
+      expect(arriveFor(t), t).toBeNull();
+  });
+
   it('이름만 부르면 절대 안 온다', () => {
     for (const t of ['꿀댕', '꿀됑', '꼼이', '꼼', '꼬미', '꼼슌', '꿀댕~', '꼼이!!', '꼼이ㅋㅋ', '꿀됑이', '꼼이가', '꿀댕이 ♡'])
       expect(arriveFor(t), t).toBeNull();
