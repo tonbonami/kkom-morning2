@@ -975,9 +975,9 @@ function usePreloadXmasGifts() {
 const ARRIVE_POSES: Record<ArriveWho, readonly string[]> = { kkul: ['run-a', 'run-b', 'squish', 'slide'], kkomi: ['run-a', 'run-b', 'tap-a', 'tap-b'] };
 const arriveSrc = (w: ArriveWho, pose: string) => `/emo/fx/arrive-${w}-${pose}.webp`;
 /** 꿀됑 코 김 자국 — 붙은 그림 한가운데에서 얼마나(그림 한 변 비율). ⚠️ 그림 오면 코 자리에 맞춘다. */
-const KKUL_NOSE = { x: 0, y: -0.04, w: 0.3, h: 0.19 };
+const KKUL_NOSE = { x: -0.042, y: -0.035, w: 0.24, h: 0.15 };  // 젠스파크 O1 squish_2 코 자리(12/11 잼)
 /** 꼼이 톡 자리 — tap-a 는 그림 기준 왼쪽 앞발(−x), tap-b 는 오른쪽(+x). ⚠️ 그림 오면 발바닥 자리에 맞춘다. */
-const KKOMI_PAW = { x: 0.2, y: -0.02 };
+const KKOMI_PAW = { x: 0.22, y: -0.055 };  // 젠스파크 O2 tap-a·b 발바닥 자리(12/11 잼)
 type Pt = [number, number];
 /** [초, 값] 점들 → framer 값 배열 + 전환(times 0→1). 첫 점은 0초, 끝 점은 D 초여야 한다. */
 function track(pts: Pt[], D: number, ease: 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' = 'easeInOut') {
@@ -1035,8 +1035,8 @@ function ArriveRun({ effect, onImpact }: { effect: ChatEffect; onImpact?: (power
         [2.72, 0.96], [2.84, 0.92], [3.17, 0.96], [3.29, 0.92], [4.3, 0.92], [D, 0.42]], D, 'easeInOut'),
       opacity: track([[0, 0], [0.4, 1], [4.4, 1], [D, 0]], D, 'linear'),
       // 급정거 — 앞으로 납작 쏠렸다 통 돌아옴
-      sx: track([[0, 1], [2.1, 1.06], [2.25, 0.98], [2.4, 1], [D, 1]], D),
-      sy: track([[0, 1], [2.1, 0.92], [2.25, 1.03], [2.4, 1], [D, 1]], D),
+      sx: track([[0, 1], [1.9, 1], [2.1, 1.06], [2.25, 0.98], [2.4, 1], [D, 1]], D),
+      sy: track([[0, 1], [1.9, 1], [2.1, 0.92], [2.25, 1.03], [2.4, 1], [D, 1]], D),
       rot: track([[0, 0], ...wobble(0.4, 2.1, 4), [2.1, 0], [3.55, 0], [3.75, 5], [4.0, -3], [4.3, 0], [D, 0]], D),
       shows: [showBetween(0, 2.25, D), showBetween(2.25, 3.1, D), showBetween(3.1, 3.55, D), showBetween(3.55, D, D)],
     };
@@ -1085,14 +1085,14 @@ function ArriveRun({ effect, onImpact }: { effect: ChatEffect; onImpact?: (power
             </radialGradient>
           </defs>
           <ellipse cx="0" cy="0" rx="50" ry="32" fill={`url(#fog-${effect.id})`} />
-          <ellipse cx="-14" cy="2" rx="7" ry="10" fill="rgba(200,214,228,0.55)" />
-          <ellipse cx="14" cy="2" rx="7" ry="10" fill="rgba(200,214,228,0.55)" />
+          <ellipse cx="-18" cy="2" rx="7" ry="10" fill="rgba(200,214,228,0.55)" />
+          <ellipse cx="18" cy="2" rx="7" ry="10" fill="rgba(200,214,228,0.55)" />
         </motion.svg>
       )}
       {/* 꼼이 — 앞발이 닿은 자리에 「톡」 물결(왼발 2.65초, 오른발 3.1초) */}
       {who === 'kkomi' && [[-1, 2.65], [1, 3.1]].map(([side, at]) => (
         <motion.div key={side} className="absolute rounded-full"
-          style={{ left: side * KKOMI_PAW.x * S * 0.92 - 22, top: KKOMI_PAW.y * S - 22, width: 44, height: 44, border: '2.5px solid rgba(255,255,255,0.95)', boxShadow: '0 0 6px rgba(160,180,210,0.5)' }}
+          style={{ left: side * KKOMI_PAW.x * S * 0.92 - 22, top: KKOMI_PAW.y * S * 0.92 - 22, width: 44, height: 44, border: '2.5px solid rgba(255,255,255,0.95)', boxShadow: '0 0 6px rgba(160,180,210,0.5)' }}
           initial={{ opacity: 0, scale: 0.3 }} animate={{ opacity: [0, 0.95, 0], scale: [0.3, 0.6, 1.4] }}
           transition={{ duration: 0.45, delay: at, times: [0, 0.15, 1], ease: 'easeOut', opacity: { duration: 0.45, delay: at, times: [0, 0.15, 1], ease: 'linear' } }} />
       ))}
