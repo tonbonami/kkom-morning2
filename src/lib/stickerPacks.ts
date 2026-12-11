@@ -227,6 +227,9 @@ export const FLY_SCENES: { word: string; image: string; openOn: string }[] = [
   { word: '미세먼지 탈출', image: '/emo/uri/34-fly-dust.webp',    openOn: '2026-12-11' },  // 공기청정기 싣고 맑은 하늘로
   { word: '빗소리 자장가', image: '/emo/uri/35-fly-rain.webp',    openOn: '2026-12-12' },  // 비 오는 밤, 차양 달린 바구니
   { word: '붕어빵 퇴근',   image: '/emo/uri/36-fly-bungeo.webp',  openOn: '2026-12-13' },  // 붕어빵 봉지, 저녁 동네
+  // 12/12 우댕 고르기(J 13 1판·11 2판) 「바구니 비행 넣어줘 고른거」 — 14 첫눈 선물은 안 고름.
+  { word: '달빛 이불택시', image: '/emo/uri/41-fly-moon.webp',    openOn: '2026-12-14' },  // 초승달 별밤, 이불 덮은 꼼이를 집까지
+  { word: '좋은 아침 배달', image: '/emo/uri/42-fly-morning.webp', openOn: '2026-12-15' },  // 해님 인형 안고 아침 구름 위로
   { word: '1200일',        image: '/emo/uri/37-fly-1200.webp',    openOn: '2027-01-09' },  // 케이크·꽃 바구니 — 사귄 지 1200일(시작일=1일)
   { word: '설날 비행',     image: '/emo/uri/38-fly-seol.webp',    openOn: '2027-02-06' },  // 한복·복주머니·떡국 구름 — 설 연휴 첫날
   { word: '벚꽃 출근',     image: '/emo/uri/39-fly-cherry.webp',  openOn: '2027-03-29' },  // 벚꽃길·기찻길
