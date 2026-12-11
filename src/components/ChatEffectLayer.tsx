@@ -611,8 +611,8 @@ function PeekabooPop({ effect }: { effect: ChatEffect }) {
  *  빗줄기는 OROM 관제탑 Mine 마을 하늘(village-sky.tsx)과 같은 방식 — 가는 줄 스무 남짓, 비스듬히, 바깥쪽에 많이(가운데 말풍선을 덜 가리게).
  *  10초라 다른 효과(ㅋㅋ 등)와 겹친다 — ChatPanel 이 따로 들고 있어서 웃음판이 와도 비는 끊기지 않는다.
  *  받는 쪽만 첨벙 착지 때 톡 진동(까꿍과 같이). 크기도 받는 쪽 크게(170)·보낸 쪽 작게(130). */
-/** ⚠️ 젠스파크 M 그림(public/emo/fx/rain-{kkul|kkomi}-{step|twirl|splash}.webp)이 우댕 OK 받고 들어오면 true — 그 전엔 비 말이 와도 아무것도 안 뜬다. */
-export const RAIN_ART_READY = false;
+/** 젠스파크 M 그림 — 우댕 12/11 「너무 좋다 올려」로 켬. false 로 두면 비 말이 와도 아무것도 안 뜬다. */
+export const RAIN_ART_READY = true;
 const RAIN_D = 10;
 type RainPose = 'step' | 'twirl' | 'splash';
 const RAIN_POSES: RainPose[] = ['step', 'twirl', 'splash'];
