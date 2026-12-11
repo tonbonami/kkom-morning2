@@ -4,6 +4,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import type { ChatEffectKind, LaughLevel } from '@/lib/chatEffect';
 import type { ArriveWho } from '@/lib/chatArrive';
+import { xmasGiftsOpen } from '@/lib/chatXmasGift';
 import { tapHaptic } from '@/lib/nativeHaptics';
 
 // 메시지 효과 — 특정 말이 오면 화면에 잠깐 장식이 지나간다.
@@ -34,13 +35,13 @@ export const effectMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_D[e.var
 /** 이 시간 동안은 다른 말 효과가 와도 바꾸지 않는다 — 꿀됑 쿵·주르륵, 꼼이 톡톡, 선물 펑을 답장(ㅋㅋ)이 끊지 않게. */
 export const effectGuardMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_GUARD_MS[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] : isXmasGifts(e) ? XMAS_GIFTS_GUARD_MS : 0);
 
-/** 크리스마스 「트리 옆 선물 열기」(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-xmas-gifts-answer.md) — 트리 판 자리에 들어간다.
- *  ⚠️ 젠스파크 N 그림(public/emo/fx/xmas-{give|open|wow}-{kkul|kkomi}.webp · xmas-gift-base/lid.webp)이 우댕 OK 받고 들어오면 true.
- *  그 전엔 트리 판이 예전처럼 트리 + 금별. */
-export const XMAS_GIFTS_READY = false;
+/** 크리스마스 「트리 옆 선물 열기」(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-xmas-gifts-answer.md) — 판 이름 'gifts'.
+ *  12/12 우댕 「크리스마스는 22일부터 열자. "크리스마스" "메리크리스마스" "메리 크리스마스" 라고 하면 나오게」
+ *  → 언제·어떤 말에 뜨는지는 lib/chatXmasGift(12/22 아침 6시부터 인사말). 그림 public/emo/fx/xmas-{give|open|wow}-{kkul|kkomi}.webp · xmas-gift-base/lid.webp.
+ *  트리 판(tree)은 예전처럼 트리 + 금별. */
 const GIFT_D = 5.2;
 /** 이 효과가 선물 열기 장면인지 — ChatPanel 이 앞 2.2초를 다른 효과에 안 끊기게 지킬 때도 쓴다. */
-export const isXmasGifts = (e: ChatEffect) => XMAS_GIFTS_READY && e.kind === 'xmas' && (e.variant ?? 'tree') === 'tree';
+export const isXmasGifts = (e: ChatEffect) => e.kind === 'xmas' && e.variant === 'gifts';
 /** 선물이 열려 반응이 끝나는 때 — 이때까지는 다른 말 효과가 와도 바꾸지 않는다. */
 export const XMAS_GIFTS_GUARD_MS = 2200;
 
@@ -960,7 +961,7 @@ function XmasGifts({ effect }: { effect: ChatEffect }) {
 /** 선물 열기 그림을 채팅을 열 때 미리 풀어 둔다 — 효과가 시작된 뒤 불러오면 뚜껑·반응 그림이 한 박자 늦게 뜬다(12월만). */
 function usePreloadXmasGifts() {
   React.useEffect(() => {
-    if (!XMAS_GIFTS_READY) return;
+    if (!xmasGiftsOpen()) return;
     const kst = new Date(Date.now() + 9 * 3600_000);
     if (kst.getUTCMonth() !== 11) return;
     GIFT_SRC.forEach((src) => { const im = new Image(); im.src = src; void im.decode?.().catch(() => {}); });

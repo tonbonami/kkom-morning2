@@ -39,6 +39,7 @@ import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
 import ChatEffectLayer, { type ChatEffect, type FxKind, effectMs, effectGuardMs, RAIN_ART_READY, ARRIVE_READY } from '@/components/ChatEffectLayer';
 import { arriveFor } from '@/lib/chatArrive';
+import { isXmasGreeting, xmasGiftsOpen } from '@/lib/chatXmasGift';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind, type LaughVariant } from '@/lib/chatEffect';
 
 // 웃음판 「위에서 거꾸로」 — 처음엔 12/12 아침으로 미뤄 뒀다가(우댕 12/9 「오늘 바로 말고 조금 기다렸다가」) 12/11 우댕 「넣어봐」로 하루 당김.
@@ -2067,7 +2068,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       const recent = last.createdAt == null || Date.now() - last.createdAt.getTime() < 15000;
       // 꿀됑온다·꼼이온다(꼼모닝만) 가 먼저 — 「꿀됑온다ㅋㅋ」는 웃음판이 아니라 달려오기. 그림 OK 전인 캐릭터는 건너뛴다.
       const arrive = arriveFor(last.text);
-      const kind: FxKind | null = arrive && ARRIVE_READY[arrive] ? 'arrive' : effectFor(last.text);
+      // 12/22부터 「크리스마스」「메리 크리스마스」 인사엔 늘 트리 옆 선물 열기(lib/chatXmasGift, 꼼모닝만) — 「메리 크리스마스 사랑해」도 선물.
+      const gifts = isXmasGreeting(last.text) && xmasGiftsOpen(last.createdAt);
+      const kind: FxKind | null = arrive && ARRIVE_READY[arrive] ? 'arrive' : gifts ? 'xmas' : effectFor(last.text);
       if (open && recent && kind === 'rain') {
         if (RAIN_ART_READY && !rainOn.current) {
           rainOn.current = true;
@@ -2086,7 +2089,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           ? { id: last.id, kind, level: laughLevel(last.text), who: last.from === '우댕' || last.from === '꼼이' ? last.from : undefined,
               variant: pickVariant(laughPans(last.createdAt), last.id, lastVariant.current.laugh) }
           : kind === 'xmas'
-            ? { id: last.id, kind, variant: xmasVariant(last.id, lastVariant.current.xmas, new Date()), who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
+            ? { id: last.id, kind, variant: gifts ? 'gifts' : xmasVariant(last.id, lastVariant.current.xmas, new Date()), who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
             : kind === 'peekaboo'
               ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
               : kind === 'arrive'
