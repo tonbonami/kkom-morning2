@@ -37,7 +37,8 @@ import { isDrawerHidden, isMovedToUri, MOVE_TO_URI, sortByPop } from '@/lib/emoD
 import StickerSuggestTray, { type SuggestItem } from './StickerSuggestTray';
 import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
-import ChatEffectLayer, { type ChatEffect, effectMs, RAIN_ART_READY, isXmasGifts, XMAS_GIFTS_GUARD_MS } from '@/components/ChatEffectLayer';
+import ChatEffectLayer, { type ChatEffect, type FxKind, effectMs, effectGuardMs, RAIN_ART_READY, ARRIVE_READY } from '@/components/ChatEffectLayer';
+import { arriveFor } from '@/lib/chatArrive';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind, type LaughVariant } from '@/lib/chatEffect';
 
 // 웃음판 「위에서 거꾸로」는 12/12(토) 아침 6시부터 섞인다 — 우댕 12/9 「오늘 바로 말고 조금 기다렸다가」.
@@ -1261,7 +1262,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const headerRef = useRef<HTMLDivElement>(null);
   /** 효과 종류마다 바로 앞에 나온 판 — 다음엔 다른 판이 나오게. */
   const lastVariant = useRef<Partial<Record<ChatEffectKind, string>>>({});
-  const effectKindNow = useRef<ChatEffectKind | null>(null);
+  const effectKindNow = useRef<FxKind | null>(null);
   const effectGuardUntil = useRef(0);
   // 비(10초) — 다른 효과와 따로 든다. 도는 중에 또 「비 와」가 와도 처음부터 다시 틀지 않는다.
   const [rainFx, setRainFx] = useState<ChatEffect | null>(null);
@@ -2064,7 +2065,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     if (last.id !== seenLastId.current) {
       seenLastId.current = last.id;
       const recent = last.createdAt == null || Date.now() - last.createdAt.getTime() < 15000;
-      const kind = effectFor(last.text);
+      // 꿀됑온다·꼼이온다(꼼모닝만) 가 먼저 — 「꿀됑온다ㅋㅋ」는 웃음판이 아니라 달려오기. 그림 OK 전인 캐릭터는 건너뛴다.
+      const arrive = arriveFor(last.text);
+      const kind: FxKind | null = arrive && ARRIVE_READY[arrive] ? 'arrive' : effectFor(last.text);
       if (open && recent && kind === 'rain') {
         if (RAIN_ART_READY && !rainOn.current) {
           rainOn.current = true;
@@ -2075,7 +2078,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
         return;
       }
       // 같은 효과가 아직 도는 중이면(ㅋ 를 연달아 보낼 때) 처음부터 다시 틀지 않고 끝까지 그대로 둔다.
-      // 크리스마스 선물 열기는 뚜껑이 열리고 반응이 끝날 때(2.2초)까지 다른 효과에 안 끊긴다.
+      // 크리스마스 선물 열기(2.2초)·꿀됑 쿵 주르륵(4.7초)·꼼이 톡톡(4.3초)은 그때까지 다른 효과에 안 끊긴다(effectGuardMs).
       if (open && recent && kind && effectKindNow.current !== kind && Date.now() >= effectGuardUntil.current) {
         effectKindNow.current = kind;
         // 판은 메시지 id 로(두 폰이 같은 판) + 바로 앞 판과 다르게.
@@ -2086,9 +2089,12 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
             ? { id: last.id, kind, variant: xmasVariant(last.id, lastVariant.current.xmas, new Date()), who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
             : kind === 'peekaboo'
               ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
-              : { id: last.id, kind };
-        if (fx.variant) lastVariant.current[kind] = fx.variant;
-        effectGuardUntil.current = isXmasGifts(fx) ? Date.now() + XMAS_GIFTS_GUARD_MS : 0;
+              : kind === 'arrive'
+                ? { id: last.id, kind, variant: arrive ?? 'kkul', mine: last.from === me }
+                : { id: last.id, kind };
+        if (fx.variant && kind !== 'arrive') lastVariant.current[kind] = fx.variant;
+        const guard = effectGuardMs(fx);
+        effectGuardUntil.current = guard ? Date.now() + guard : 0;
         setEffect(fx);
         if (effectTimer.current) clearTimeout(effectTimer.current);
         effectTimer.current = setTimeout(() => { effectKindNow.current = null; setEffect(null); }, effectMs(fx));

@@ -3,6 +3,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import type { ChatEffectKind, LaughLevel } from '@/lib/chatEffect';
+import type { ArriveWho } from '@/lib/chatArrive';
 import { tapHaptic } from '@/lib/nativeHaptics';
 
 // 메시지 효과 — 특정 말이 오면 화면에 잠깐 장식이 지나간다.
@@ -11,14 +12,16 @@ import { tapHaptic } from '@/lib/nativeHaptics';
 //   ⚠️ 버벅이면 안 된다 — 조각 수는 30개 안팎, transform·opacity 만 움직인다.
 //   어떤 말에 어떤 효과인지는 lib/chatEffect.ts(effectFor) 한 곳.
 export type { ChatEffectKind };
+/** 효과 종류 — 사이담과 같이 쓰는 말 효과(ChatEffectKind) + 꼼모닝에만 있는 「꿀됑온다·꼼이온다」(arrive, lib/chatArrive). */
+export type FxKind = ChatEffectKind | 'arrive';
 export interface ChatEffect {
   id: string;
-  kind: ChatEffectKind;
+  kind: FxKind;
   /** 웃음 세기(lib/chatEffect laughLevel) — 1 한 명만 작게 · 2 둘 · 3 둘 크게. 없으면 2. */
   level?: LaughLevel;
   /** 보낸 사람 — 웃음 세기 1 일 때 그 사람 캐릭터만 나온다(우댕 = 꿀됑 왼쪽, 꼼이 = 꼼이 오른쪽). */
   who?: '우댕' | '꼼이';
-  /** 판 — 웃음 peek·bounce, 크리스마스 santa·rudolph·snowman·tree(lib/chatEffect pickVariant·xmasVariant). */
+  /** 판 — 웃음 peek·bounce, 크리스마스 santa·rudolph·snowman·tree(lib/chatEffect pickVariant·xmasVariant), 달려오기 kkul·kkomi(말에 적힌 캐릭터). */
   variant?: string;
   /** 내가 보낸 말인지 — 까꿍은 받는 쪽만 크게(200)·진동, 보낸 쪽은 작게(130)·진동 없음. */
   mine?: boolean;
@@ -26,7 +29,10 @@ export interface ChatEffect {
 
 /** 효과가 끝나기까지(이 뒤에 ChatPanel 이 effect 를 null 로). */
 export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 5200, kiss: 3300, xmas: 3400, peekaboo: 2300, rain: 10000 };
-export const effectMs = (e: ChatEffect) => (e.kind === 'laugh' && e.level === 1 ? 2000 : isXmasGifts(e) ? GIFT_D * 1000 : EFFECT_MS[e.kind]);
+export const effectMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_D[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] * 1000
+  : e.kind === 'laugh' && e.level === 1 ? 2000 : isXmasGifts(e) ? GIFT_D * 1000 : EFFECT_MS[e.kind]);
+/** 이 시간 동안은 다른 말 효과가 와도 바꾸지 않는다 — 꿀됑 쿵·주르륵, 꼼이 톡톡, 선물 펑을 답장(ㅋㅋ)이 끊지 않게. */
+export const effectGuardMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_GUARD_MS[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] : isXmasGifts(e) ? XMAS_GIFTS_GUARD_MS : 0);
 
 /** 크리스마스 「트리 옆 선물 열기」(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-xmas-gifts-answer.md) — 트리 판 자리에 들어간다.
  *  ⚠️ 젠스파크 N 그림(public/emo/fx/xmas-{give|open|wow}-{kkul|kkomi}.webp · xmas-gift-base/lid.webp)이 우댕 OK 받고 들어오면 true.
@@ -37,6 +43,12 @@ const GIFT_D = 5.2;
 export const isXmasGifts = (e: ChatEffect) => XMAS_GIFTS_READY && e.kind === 'xmas' && (e.variant ?? 'tree') === 'tree';
 /** 선물이 열려 반응이 끝나는 때 — 이때까지는 다른 말 효과가 와도 바꾸지 않는다. */
 export const XMAS_GIFTS_GUARD_MS = 2200;
+
+/** 꿀됑온다·꼼이온다(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-coming-answer.md) — 말에 적힌 캐릭터가 달려온다.
+ *  ⚠️ 젠스파크 O 그림(public/emo/fx/arrive-{kkul|kkomi}-*.webp)이 우댕 OK 받으면 그 캐릭터만 true. 꿀됑 먼저. */
+export const ARRIVE_READY: Record<ArriveWho, boolean> = { kkul: false, kkomi: false };
+const ARRIVE_D: Record<ArriveWho, number> = { kkul: 5.6, kkomi: 5.2 };
+const ARRIVE_GUARD_MS: Record<ArriveWho, number> = { kkul: 4700, kkomi: 4300 };
 
 // 같은 메시지면 늘 같은 모양(다시 그려도 튀지 않게) — id 로 씨앗을 만든 의사 난수.
 function rng(seed: string) {
@@ -293,6 +305,7 @@ function SnowballHit({ effect, onImpact }: { effect: ChatEffect; onImpact?: () =
 }
 
 const vh = () => (typeof window !== 'undefined' ? window.innerHeight : 800);
+const vw = () => (typeof window !== 'undefined' ? Math.min(window.innerWidth, 480) : 390);
 
 /** 위에서 흩날려 내려오는 조각(꽃잎·색종이·눈) */
 function FallingLayer({ effect, kind }: { effect: ChatEffect; kind: 'love' | 'party' | 'snow' }) {
@@ -954,6 +967,147 @@ function usePreloadXmasGifts() {
   }, []);
 }
 
+/* ───────── 꿀됑온다·꼼이온다 (12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-coming-answer.md) ─────────
+ *  꿀됑: 저 멀리서 정면으로 달려와 → 화면 유리에 코 쿵(받는 폰만 진동 + 약한 덜컹) → 1초 붙은 채 정적(2.75초에 움찔)
+ *        → 코는 붙은 채 몸이 늘어지며 주르륵 → 코가 떨어지며 아래로 쏙 → 유리에 코 김 자국이 잠깐.
+ *  꼼이: 같은 달리기 → 유리 바로 앞 급정거(앞으로 쏠렸다 통 돌아옴) → 앞발로 유리 톡톡(받는 폰만 진동) → 갸웃 → 통통 물러나며 작아짐.
+ *  두 폰 같은 크기(GPT 「크기 말고 진동만 다르게」). 움직임 값은 초 단위 점 [초, 값] 으로 적고, 투명도는 늘 linear(gotcha-framer-opacity-ease). */
+const ARRIVE_POSES: Record<ArriveWho, readonly string[]> = { kkul: ['run-a', 'run-b', 'squish', 'slide'], kkomi: ['run-a', 'run-b', 'tap-a', 'tap-b'] };
+const arriveSrc = (w: ArriveWho, pose: string) => `/emo/fx/arrive-${w}-${pose}.webp`;
+/** 꿀됑 코 김 자국 — 붙은 그림 한가운데에서 얼마나(그림 한 변 비율). ⚠️ 그림 오면 코 자리에 맞춘다. */
+const KKUL_NOSE = { x: 0, y: -0.04, w: 0.3, h: 0.19 };
+/** 꼼이 톡 자리 — tap-a 는 그림 기준 왼쪽 앞발(−x), tap-b 는 오른쪽(+x). ⚠️ 그림 오면 발바닥 자리에 맞춘다. */
+const KKOMI_PAW = { x: 0.2, y: -0.02 };
+type Pt = [number, number];
+/** [초, 값] 점들 → framer 값 배열 + 전환(times 0→1). 첫 점은 0초, 끝 점은 D 초여야 한다. */
+function track(pts: Pt[], D: number, ease: 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' = 'easeInOut') {
+  return { v: pts.map((p) => p[1]), tr: { duration: D, times: pts.map((p) => p[0] / D), ease } };
+}
+/** 바로 바뀌는 보이기/숨기기 — [시작, 끝] 동안만 1. */
+function showBetween(from: number, to: number, D: number) {
+  const e = 0.01;
+  const pts: Pt[] = from <= 0 ? [[0, 1]] : [[0, 0], [from - e, 0], [from, 1]];
+  pts.push(...(to >= D ? [[D, 1]] as Pt[] : [[to - e, 1], [to, 0], [D, 0]] as Pt[]));
+  return track(pts, D, 'linear');
+}
+/** 달리기 동안 몸 좌우 씰룩 — 0.15초마다 ±deg. */
+function wobble(from: number, to: number, deg: number): Pt[] {
+  const pts: Pt[] = [];
+  for (let s = from + 0.15, i = 0; s < to - 0.05; s += 0.15, i++) pts.push([s, i % 2 ? -deg : deg]);
+  return pts;
+}
+
+function ArriveRun({ effect, onImpact }: { effect: ChatEffect; onImpact?: (power: number) => void }) {
+  const who: ArriveWho = effect.variant === 'kkomi' ? 'kkomi' : 'kkul';
+  const D = ARRIVE_D[who];
+  const S = Math.round(Math.min(300, vw() * 0.78));   // 유리 앞에 왔을 때 그림 한 변
+  const H = vh();
+  const y0 = -H * 0.2;                                  // 저 멀리 — 화면 위쪽 가운데
+
+  // 쿵(꿀됑)·톡톡(꼼이) — 받는 폰만 진동, 덜컹은 두 폰 다(눈덩이보다 약하게)
+  const impactRef = useRef(onImpact);
+  impactRef.current = onImpact;
+  React.useEffect(() => {
+    const at = who === 'kkul' ? [2150] : [2650, 3100];
+    const ts = at.map((ms, i) => window.setTimeout(() => {
+      if (!effect.mine) void tapHaptic();
+      if (who === 'kkul' && i === 0) impactRef.current?.(0.45);
+    }, ms));
+    return () => ts.forEach((t) => window.clearTimeout(t));
+  }, [effect.id, effect.mine, who]);
+
+  const cfg = useMemo(() => {
+    if (who === 'kkul') {
+      return {
+        y: track([[0, y0], [0.4, y0], [1.9, -H * 0.05], [2.15, 0], [3.25, 0], [3.95, 26], [4.65, H * 0.8], [D, H * 0.8]], D, 'easeIn'),
+        scale: track([[0, 0.1], [0.4, 0.12], [1.9, 0.5], [2.15, 1.02], [2.3, 1], [D, 1]], D, 'easeIn'),
+        opacity: track([[0, 0], [0.4, 1], [D, 1]], D, 'linear'),
+        // 쿵 — 옆으로 퍼졌다 돌아옴 / 정적 중 움찔 / 미끄러질 땐 코 쪽(위)을 잡고 아래로 늘어짐
+        sx: track([[0, 1], [2.15, 1], [2.22, 1.1], [2.32, 0.97], [2.45, 1], [3.25, 1], [3.95, 0.95], [4.05, 1], [D, 1]], D),
+        sy: track([[0, 1], [2.15, 1], [2.22, 0.9], [2.32, 1.03], [2.45, 1], [3.25, 1], [3.95, 1.08], [4.05, 1], [D, 1]], D),
+        rot: track([[0, 0], ...wobble(0.4, 2.15, 5), [2.15, 0], [2.72, 0], [2.8, -2.5], [2.88, 2], [2.96, 0], [D, 0]], D),
+        shows: [showBetween(0, 2.15, D), showBetween(2.15, 3.25, D), showBetween(3.25, D, D)],
+      };
+    }
+    return {
+      y: track([[0, y0], [0.4, y0], [1.9, -H * 0.05], [2.1, 6], [2.25, 0], [2.42, -9], [2.65, 0], [4.3, 0], [D, H * 0.3]], D, 'easeIn'),
+      scale: track([[0, 0.1], [0.4, 0.12], [1.9, 0.5], [2.1, 0.97], [2.25, 0.92], [2.65, 0.92],
+        [2.72, 0.96], [2.84, 0.92], [3.17, 0.96], [3.29, 0.92], [4.3, 0.92], [D, 0.42]], D, 'easeInOut'),
+      opacity: track([[0, 0], [0.4, 1], [4.4, 1], [D, 0]], D, 'linear'),
+      // 급정거 — 앞으로 납작 쏠렸다 통 돌아옴
+      sx: track([[0, 1], [2.1, 1.06], [2.25, 0.98], [2.4, 1], [D, 1]], D),
+      sy: track([[0, 1], [2.1, 0.92], [2.25, 1.03], [2.4, 1], [D, 1]], D),
+      rot: track([[0, 0], ...wobble(0.4, 2.1, 4), [2.1, 0], [3.55, 0], [3.75, 5], [4.0, -3], [4.3, 0], [D, 0]], D),
+      shows: [showBetween(0, 2.25, D), showBetween(2.25, 3.1, D), showBetween(3.1, 3.55, D), showBetween(3.55, D, D)],
+    };
+  }, [who, D, H, y0]);
+
+  const poses = ARRIVE_POSES[who];
+  // 그림 순서: [달리기 둘(번갈아)] → 꿀됑 [붙음, 미끄럼] · 꼼이 [톡 왼, 톡 오른, 톡 왼(인사·퇴장)]
+  const layers = who === 'kkul' ? [poses[2], poses[3]] : [poses[2], poses[3], poses[2]];
+  const pic = (pose: string, style?: React.CSSProperties) => (
+    <img src={arriveSrc(who, pose)} alt="" draggable={false} className="absolute inset-0 w-full h-full select-none" style={style} />
+  );
+  return (
+    <div className="absolute" style={{ left: '50%', top: '46%', width: 0, height: 0 }}>
+      <style>{'@keyframes kmArriveSwap{0%,49.9%{opacity:1}50%,100%{opacity:0}}'}</style>
+      <motion.div className="absolute" style={{ left: -S / 2, top: -S / 2, width: S, height: S, filter: FX_SHADOW, willChange: 'transform' }}
+        initial={{ y: y0, scale: 0.1, opacity: 0 }}
+        animate={{ y: cfg.y.v, scale: cfg.scale.v, opacity: cfg.opacity.v }}
+        transition={{ y: cfg.y.tr, scale: cfg.scale.tr, opacity: cfg.opacity.tr }}>
+        <motion.div className="absolute inset-0" style={{ transformOrigin: '50% 30%' }}
+          initial={{ scaleX: 1, scaleY: 1, rotate: 0 }}
+          animate={{ scaleX: cfg.sx.v, scaleY: cfg.sy.v, rotate: cfg.rot.v }}
+          transition={{ scaleX: cfg.sx.tr, scaleY: cfg.sy.tr, rotate: cfg.rot.tr }}>
+          {/* 달리기 두 장을 0.15초마다 번갈아 */}
+          <motion.div className="absolute inset-0" initial={{ opacity: 1 }} animate={{ opacity: cfg.shows[0].v }} transition={cfg.shows[0].tr}>
+            {pic(poses[0], { animation: 'kmArriveSwap .3s steps(1,end) infinite' })}
+            {pic(poses[1], { animation: 'kmArriveSwap .3s steps(1,end) -.15s infinite' })}
+          </motion.div>
+          {layers.map((pose, i) => (
+            <motion.div key={i} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: cfg.shows[i + 1].v }} transition={cfg.shows[i + 1].tr}>
+              {pic(pose)}
+            </motion.div>
+          ))}
+        </motion.div>
+      </motion.div>
+      {/* 꿀됑 — 코가 떨어진 자리에 김 자국(작은 타원 + 콧구멍 둘), 0.9초 */}
+      {who === 'kkul' && (
+        <motion.svg className="absolute overflow-visible" viewBox="-50 -32 100 64"
+          style={{ left: KKUL_NOSE.x * S - (KKUL_NOSE.w * S) / 2, top: KKUL_NOSE.y * S - (KKUL_NOSE.h * S) / 2, width: KKUL_NOSE.w * S, height: KKUL_NOSE.h * S }}
+          initial={{ opacity: 0 }} animate={{ opacity: [0, 0, 0.75, 0] }}
+          transition={{ duration: D, times: [0, 3.98 / D, 4.08 / D, 4.95 / D], ease: 'linear' }}>
+          <defs>
+            <radialGradient id={`fog-${effect.id}`}>
+              <stop offset="0" stopColor="rgba(255,255,255,0.85)" />
+              <stop offset="0.7" stopColor="rgba(236,242,248,0.6)" />
+              <stop offset="1" stopColor="rgba(236,242,248,0)" />
+            </radialGradient>
+          </defs>
+          <ellipse cx="0" cy="0" rx="50" ry="32" fill={`url(#fog-${effect.id})`} />
+          <ellipse cx="-14" cy="2" rx="7" ry="10" fill="rgba(200,214,228,0.55)" />
+          <ellipse cx="14" cy="2" rx="7" ry="10" fill="rgba(200,214,228,0.55)" />
+        </motion.svg>
+      )}
+      {/* 꼼이 — 앞발이 닿은 자리에 「톡」 물결(왼발 2.65초, 오른발 3.1초) */}
+      {who === 'kkomi' && [[-1, 2.65], [1, 3.1]].map(([side, at]) => (
+        <motion.div key={side} className="absolute rounded-full"
+          style={{ left: side * KKOMI_PAW.x * S * 0.92 - 22, top: KKOMI_PAW.y * S - 22, width: 44, height: 44, border: '2.5px solid rgba(255,255,255,0.95)', boxShadow: '0 0 6px rgba(160,180,210,0.5)' }}
+          initial={{ opacity: 0, scale: 0.3 }} animate={{ opacity: [0, 0.95, 0], scale: [0.3, 0.6, 1.4] }}
+          transition={{ duration: 0.45, delay: at, times: [0, 0.15, 1], ease: 'easeOut', opacity: { duration: 0.45, delay: at, times: [0, 0.15, 1], ease: 'linear' } }} />
+      ))}
+    </div>
+  );
+}
+
+/** 달려오기 그림을 채팅을 열 때 미리 풀어 둔다 — 정면 달리기 두 장이 늦게 뜨면 처음 0.4초가 빈다. */
+function usePreloadArrive() {
+  React.useEffect(() => {
+    (Object.keys(ARRIVE_READY) as ArriveWho[]).filter((w) => ARRIVE_READY[w])
+      .forEach((w) => ARRIVE_POSES[w].forEach((p) => { const im = new Image(); im.src = arriveSrc(w, p); void im.decode?.().catch(() => {}); }));
+  }, []);
+}
+
 /** bottomRef = 입력줄. 효과 층 아래끝을 그 윗선에 맞춘다 — 키보드가 올라와도 웃음판이 입력칸·키보드 뒤로 잘리지 않게
  *  (우댕 12/9 실기기 「여기 약간 잘려 보이네」: 층이 패널 전체라 꿀됑 bottom 30% 가 키보드 밑이었다). */
 /*  topRef = 머리 줄(이름·단추). 「위에서 거꾸로」는 그 아랫선을 잡고 매달린다 — 화면 맨 위면 폰 시계·배터리 밑으로 발이 숨는다. */
@@ -964,18 +1118,14 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
   const reduce = useReducedMotion();
   const hostRef = useRef<HTMLDivElement>(null);
   usePreloadXmasGifts();
+  usePreloadArrive();
   // 눈덩이가 맞는 순간 꼼톡 창 전체가 덜컹 — 효과 층을 품은 창(부모)을 잠깐 흔든다. 끝나면 원래 자리(framer 의 x)로 돌아온다.
-  const shakePanel = React.useCallback(() => {
+  //   power 1 = 눈덩이, 0.45 = 꿀됑 코 쿵(GPT 「눈덩이보다 약하게 한 번」).
+  const shakePanel = React.useCallback((power = 1) => {
     const panel = hostRef.current?.parentElement;
     if (!panel || typeof panel.animate !== 'function') return;
-    panel.animate([
-      { transform: 'translate3d(0,0,0)' },
-      { transform: 'translate3d(-9px,5px,0)' },
-      { transform: 'translate3d(8px,-4px,0)' },
-      { transform: 'translate3d(-5px,3px,0)' },
-      { transform: 'translate3d(3px,-1px,0)' },
-      { transform: 'translate3d(0,0,0)' },
-    ], { duration: 280, easing: 'ease-out' });
+    const k = (x: number, y: number) => ({ transform: `translate3d(${(x * power).toFixed(1)}px,${(y * power).toFixed(1)}px,0)` });
+    panel.animate([k(0, 0), k(-9, 5), k(8, -4), k(-5, 3), k(3, -1), k(0, 0)], { duration: 280, easing: 'ease-out' });
   }, []);
   const [bottom, setBottom] = useState(0);
   const [hangTop, setHangTop] = useState(0);
@@ -1009,7 +1159,7 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
         {effect && (
           <motion.div key={effect.id} className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
             {(effect.kind === 'love' || effect.kind === 'party' || effect.kind === 'snow') && <FallingLayer effect={effect} kind={effect.kind} />}
-            {effect.kind === 'snow' && <SnowballHit effect={effect} onImpact={shakePanel} />}
+            {effect.kind === 'snow' && <SnowballHit effect={effect} onImpact={() => shakePanel(1)} />}
             {effect.kind === 'kiss' && <KissPop effect={effect} />}
             {effect.kind === 'laugh' && (effect.variant === 'bounce' ? <LaughBounce effect={effect} />
               : effect.variant === 'upside'
@@ -1017,6 +1167,7 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
                 : <LaughPeek effect={effect} />)}
             {effect.kind === 'xmas' && (isXmasGifts(effect) ? <XmasGifts effect={effect} /> : <XmasPop effect={effect} />)}
             {effect.kind === 'peekaboo' && <PeekabooPop effect={effect} />}
+            {effect.kind === 'arrive' && <ArriveRun effect={effect} onImpact={shakePanel} />}
           </motion.div>
         )}
       </AnimatePresence>
