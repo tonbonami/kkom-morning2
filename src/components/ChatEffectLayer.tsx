@@ -46,7 +46,7 @@ export const XMAS_GIFTS_GUARD_MS = 2200;
 
 /** 꿀됑온다·꼼이온다(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-coming-answer.md) — 말에 적힌 캐릭터가 달려온다.
  *  ⚠️ 젠스파크 O 그림(public/emo/fx/arrive-{kkul|kkomi}-*.webp)이 우댕 OK 받으면 그 캐릭터만 true. 꿀됑 먼저. */
-export const ARRIVE_READY: Record<ArriveWho, boolean> = { kkul: false, kkomi: false };
+export const ARRIVE_READY: Record<ArriveWho, boolean> = { kkul: true, kkomi: true };
 const ARRIVE_D: Record<ArriveWho, number> = { kkul: 5.6, kkomi: 5.2 };
 const ARRIVE_GUARD_MS: Record<ArriveWho, number> = { kkul: 4700, kkomi: 4300 };
 
