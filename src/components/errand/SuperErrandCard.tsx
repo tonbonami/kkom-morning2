@@ -118,7 +118,7 @@ export default function SuperErrandCard({ me }: { me: string }) {
   return (
     <AnimatePresence initial={false}>
       {visible && (
-        <motion.div key="super-errand" className="mb-4 overflow-visible"
+        <motion.div key="super-errand" className="overflow-visible"
           initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, height: 'auto' }}
           exit={{ opacity: 0, height: 0, marginBottom: 0, transition: { duration: 0.45, ease: 'easeInOut' } }}>
           <div ref={boxRef}

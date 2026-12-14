@@ -1315,6 +1315,11 @@ export default function KkomMorningHome() {
           </div>
         ) : (
           <>
+            {/* 슈퍼 꿀됑 「오늘의 미션」 — 홈 맨 위(꼼이Now·크리스마스·생일보다 위). 미션이 있을 때만 뜬다(lib/errands.ts).
+                우댕 12/15 「슈퍼 꿀댕 카드는, 최상단에 떠야해. 꼼이 나우보다도 위에.」 */}
+            {(userName === '우댕' || userName === '꼼이') && !demoView && (
+              <SuperErrandCard me={userName} />
+            )}
             {/* 크리스마스 — 12/24·25 히어로(거실 장면·눈·편지), 12/10~24 둘 다 편지 미리 쓰기(lib/christmas.ts, 미리보기 ?xmas=eve|day|prep) */}
             {(userName === '우댕' || userName === '꼼이') && (
               <ChristmasHero me={userName} partner={partner} />
@@ -1341,10 +1346,6 @@ export default function KkomMorningHome() {
             {/* 오늘의 조각 — 헤더 바로 아래(옛 위치토글 자리). 오늘 새로 생긴 것부터 */}
             {(userName === '우댕' || userName === '꼼이') && (
               <TodayDigest me={userName as '우댕' | '꼼이'} />
-            )}
-            {/* 슈퍼 꿀됑 「오늘의 미션」 — 꼼이가 맡긴 미션이 있을 때만 격자 맨 위 정사각(lib/errands.ts, 우댕 12/15) */}
-            {(userName === '우댕' || userName === '꼼이') && !demoView && (
-              <SuperErrandCard me={userName} />
             )}
             <div className="grid grid-cols-2 gap-4 auto-rows-min">
               {shownModules.flatMap((m) => {
