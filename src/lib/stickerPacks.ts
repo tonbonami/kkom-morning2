@@ -320,6 +320,9 @@ export const SAI_STICKERS: { word: string; image: string }[] = [
   { word: '보지 마!', image: '/emo/sai/naebok-caught.webp' },  // 웅크려 두 앞발로 얼굴 가렸는데 눈 하나 빼꼼, 땀
   { word: '귀여워!!', image: '/emo/sai/naebok-chase.webp' },   // 얼굴 가리고 도망가는 꼼이, 하트 띄우고 쫓는 꿀됑
   { word: '잡았다!', image: '/emo/sai/naebok-gotcha.webp' },   // 꿀됑 백허그, 꼼이 얼굴 가리고 김 폴폴
+  // 슈퍼꼼이 — 꿀됑 「구해줄게」(27)의 짝, 빨간 망토 세트. GPT 아이디어 4개 중 A·C(우댕 「A랑 C 둘 다 넣어」 2026-12-15, 원본 art/kkomi-super), 글자 없이.
+  { word: '슈퍼꼼이', image: '/emo/sai/super-fly.webp' },        // 망토 휘날리며 앞발 뻗고 날아감
+  { word: '내가 구해줄게', image: '/emo/sai/super-rescue.webp' }, // 작은 꿀됑을 안고 달려감(꿀됑 구해줄게를 거꾸로)
 ];
 
 // 꽉이 탭 — 사이담 오리 「꽉이」 12종 그대로(우댕 2026-11-19 「꽉이 이모티콘도 전부 우리걸로 가져다 줘」).

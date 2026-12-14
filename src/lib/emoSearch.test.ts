@@ -63,6 +63,13 @@ describe('이모티콘 찾기(피클 2편 기준선의 실패를 고침)', () =>
     expect(find('슈퍼')).toContain('/emo/kkuldaeng/27-guhaejulge.webp');
     expect(find('지켜줄게')).toContain('/emo/kkuldaeng/27-guhaejulge.webp');
   });
+  it('슈퍼꼼이 — 슈퍼꼼이·슈퍼꼼슌·슈퍼·구해줄게·지켜줄게로 찾아진다(우댕 12/15)', () => {
+    const fly = '/emo/sai/super-fly.webp';
+    const rescue = '/emo/sai/super-rescue.webp';
+    expect(find('슈퍼꼼이')[0]).toBe(fly);
+    expect(find('슈퍼꼼슌')).toEqual(expect.arrayContaining([fly, rescue]));
+    for (const w of ['슈퍼', '구해줄게', '지켜줄게']) expect(find(w)).toEqual(expect.arrayContaining([fly, rescue]));
+  });
   it('약속 → 손가락 약속 도장만 위에, 파리 쫓는 포차코는 없다', () => {
     const r = find('약속');
     expect(r.slice(0, 2).sort()).toEqual(['/emo/kkuldaeng/21-yaksok.webp', '/emo/sai/yaksok.webp']);
