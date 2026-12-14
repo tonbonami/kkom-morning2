@@ -11,7 +11,7 @@
  * 타임캡슐: 도착 전(createdAt 미래)엔 상대 것은 숨김, 내 예약분만 보임.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchMessagesBefore, subscribeMessages, type ChatMessage } from './chat';
+import { fetchMessagesBefore, flushOutbox, kickFirestore, outboxCount, outboxSince, subscribeMessages, type ChatMessage } from './chat';
 
 export const CHAT_LIVE = 50;
 export const CHAT_PAGE = 60;
@@ -33,11 +33,41 @@ export function useChatMessages(userName: string | null | undefined): {
     setStore(new Map()); setDone(false);
     const unsub = subscribeMessages((msgs) => {
       if (msgs.length === 0) return;                       // 오류·빈 답(아직 못 받음) — 있던 대화는 그대로
-      setStore((prev) => { const next = new Map(prev); msgs.forEach((m) => next.set(m.id, m)); return next; });
+      setStore((prev) => {
+        const next = new Map(prev);
+        msgs.forEach((m) => {
+          // 「보내는 중」은 못 보낸 톡 보관함에 있는 것만 — 반응·별표처럼 이미 간 톡을 고치는 중인 것은 아니다.
+          const since = m.sending ? (prev.get(m.id)?.sendingSince ?? outboxSince(m.id)) : undefined;
+          next.set(m.id, since != null ? { ...m, sendingSince: since } : { ...m, sending: undefined });
+        });
+        return next;
+      });
       if (msgs.length < CHAT_LIVE) setDone(true);            // 대화 전체가 구독 창 안에 다 들어온다
-    }, CHAT_LIVE);
+    }, CHAT_LIVE, { pending: true });
     return () => unsub();
   }, [userName]);
+
+  // 못 보낸 톡(12/15 꼼이 톡 사라짐) — 앱을 켤 때·인터넷이 돌아올 때·앱으로 돌아올 때 보관함에 남은 것을 다시 보낸다.
+  useEffect(() => {
+    if (!userName) return;
+    flushOutbox();
+    const again = () => { flushOutbox(); if (outboxCount() > 0) kickFirestore(); };
+    const onVis = () => { if (document.visibilityState === 'visible') again(); };
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', onVis);
+    return () => { window.removeEventListener('online', again); document.removeEventListener('visibilitychange', onVis); };
+  }, [userName]);
+
+  // 보내는 중이 6초 넘게 안 끝나면 연결을 깨운다(끊긴 줄 모르고 기다리는 연결 — kickFirestore 가 15초에 한 번까지로 막음).
+  const anySending = useMemo(() => [...store.values()].some((m) => m.sending), [store]);
+  useEffect(() => {
+    if (!anySending) return;
+    const t = setInterval(() => {
+      const since = [...storeRef.current.values()].filter((m) => m.sending).map((m) => m.sendingSince ?? Date.now());
+      if (since.length && Date.now() - Math.min(...since) > 6000) kickFirestore();
+    }, 3000);
+    return () => clearInterval(t);
+  }, [anySending]);
 
   const messages = useMemo(() => {
     const now = Date.now();

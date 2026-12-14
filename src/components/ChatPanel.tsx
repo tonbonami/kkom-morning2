@@ -112,6 +112,8 @@ interface Props {
 }
 
 const keyOf = (name: string) => (name === '우댕' ? 'udaeng' : 'kkomi');
+/** 서버가 이 시간 넘게 안 받으면 「보내는 중」 → 「안 갔어요」 + 위쪽 띠(12/15 꼼이 톡 사라짐). */
+const SEND_STUCK_MS = 8000;
 // 얼굴 그림 = 둘의 캐릭터 — 우댕=꿀됑, 꼼이=강아지 꼼이. 포차코를 닮은 옛 /avatars/*_avatar.png 는 안 씀
 //   (2026-11-28 우댕 「자주 보는 포차코 19장 교체」 — 시연 모드에서 먼저 보고 고름).
 const avatarOf = (name: string) => (name === '우댕' ? '/emo/kkuldaeng/mood/happy.png' : '/emo/saidami/happy.webp');
@@ -1451,6 +1453,19 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     return () => window.removeEventListener('kk-practice', on);
   }, []);
   useEffect(() => { try { localStorage.removeItem('kkom-kbdebug'); } catch { /* noop */ } }, []);
+  // 못 보낸 톡(12/15 꼼이 톡 사라짐) — 서버가 아직 안 받은 내 톡은 「보내는 중」, 8초가 넘으면 「안 갔어요」 + 위쪽 띠.
+  //   예전엔 이런 톡이 「1」도 시각도 없이 보통 말풍선처럼 떠 있어서 안 간 줄 몰랐다.
+  const anyMineSending = messages.some((m) => m.sending && m.from === me);
+  const [sendTick, setSendTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (!anyMineSending) return;
+    setSendTick(Date.now());
+    const t = setInterval(() => setSendTick(Date.now()), 2000);
+    return () => clearInterval(t);
+  }, [anyMineSending]);
+  const stuckCount = anyMineSending
+    ? messages.filter((m) => m.sending && m.from === me && sendTick - (m.sendingSince ?? sendTick) >= SEND_STUCK_MS).length
+    : 0;
   const nameTaps = useRef<number[]>([]);
   const onNameTap = () => {
     const now = Date.now();
@@ -2290,6 +2305,11 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               🧪 연습 모드 — 무엇을 눌러도 {partner}에게 안 가요
             </div>
           )}
+          {stuckCount > 0 && (
+            <div role="status" className="mx-4 mb-1.5 rounded-xl bg-amber-100 px-3 py-1.5 text-center text-xs font-bold text-amber-800">
+              연결이 끊겨 톡 {stuckCount}개가 아직 안 갔어요 · 연결되면 저절로 보낼게요
+            </div>
+          )}
 
           {/* 챗 테마 시트 — 제미나이 설계: 미니 챗 미리보기 카드 2단 그리드. 모드별 세트(라이트 5·다크 7), 기기별. */}
           <AnimatePresence>
@@ -2382,7 +2402,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               );
               const mine = m.from === me;
               const pending = m.capsule === true && m.createdAt != null && m.createdAt.getTime() > Date.now();
-              const unread = mine && !m.deleted && !pending && m.createdAt != null && (partnerLastRead == null || m.createdAt > partnerLastRead);
+              const sendingNow = mine && m.sending === true;
+              const sendStuck = sendingNow && sendTick - (m.sendingSince ?? sendTick) >= SEND_STUCK_MS;
+              const unread = mine && !sendingNow && !m.deleted && !pending && m.createdAt != null && (partnerLastRead == null || m.createdAt > partnerLastRead);
               const reactionEmojis = m.reactions ? Object.values(m.reactions) : [];
               return (
                 <div key={m.id} id={`cmsg-${m.id}`}
@@ -2399,7 +2421,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                       : <div className="w-8 shrink-0" />)}
                     {mine && (
                       <div className="flex flex-col items-end mb-0.5 leading-tight">
-                        {unread && <span className="text-[10px] font-bold text-[#FB7BA8]">1</span>}
+                        {sendingNow
+                          ? <span className={`text-[10px] font-bold ${sendStuck ? 'text-amber-600' : 'text-slate-400'}`}>{sendStuck ? '안 갔어요' : '보내는 중'}</span>
+                          : unread && <span className="text-[10px] font-bold text-[#FB7BA8]">1</span>}
                         <span className="text-[10px] text-slate-400">{timeText(m.createdAt)}</span>
                       </div>
                     )}

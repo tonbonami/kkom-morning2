@@ -1,9 +1,10 @@
 // 우리 둘 실시간 채팅 — Firestore 'messages' 컬렉션. 기록 영구 저장 + onSnapshot 실시간.
 // 입력중은 RTDB(chatTyping, 휘발성), 읽음은 Firestore(chatReads), 사진은 Storage.
-import { db, rtdb, storage } from './firebase';
+import { db, rtdb, storage, usingEmulator } from './firebase';
 import {
   collection, addDoc, doc, setDoc, getDoc, getDocs, updateDoc, deleteField,
   query, orderBy, limit, onSnapshot, serverTimestamp, Timestamp, where, startAfter, documentId, getCountFromServer,
+  getDocFromServer, disableNetwork, enableNetwork,
 } from 'firebase/firestore';
 import { ref as dbRef, set as dbSet, onValue, onDisconnect } from 'firebase/database';
 import { firstUrl, youTubeId } from './links';
@@ -37,6 +38,10 @@ export interface ChatMessage {
   kind?: 'calendar';  // 꼼모닝이 넣는 안내 카드(from '꼼모닝') — 달력 하루 전 알림 등. 가운데 작은 카드로 그린다
   calendarDate?: string; calendarEventId?: string;  // 일정 카드가 가리키는 날짜·일정(2026-11-17 뒤 카드부터) — 있으면 눌러서 그 날짜의 달력으로
   createdAt: Date | null;
+  /** 내가 보냈는데 서버가 아직 안 받은 톡(Firestore 대기 중인 쓰기) — subscribeMessages(…, { pending: true }) 에서만 채운다. */
+  sending?: boolean;
+  /** sending 인 톡을 처음 보낸 시각(ms) — useChatMessages 가 채운다(보관함 시각 우선, 앱을 다시 켜도 이어진다). */
+  sendingSince?: number;
 }
 
 // 메시지 전송 — Firestore 저장(실시간) + 상대가 접속 안 했으면 푸시(잠긴 폰).
@@ -47,22 +52,36 @@ export async function sendMessage(
   video?: { url: string; dur?: number },
 ): Promise<void> {
   if (isPractice()) { practiceBlocked(sticker ? (text.trim() ? `이모티콘 + 「${text.trim().slice(0, 20)}」` : '이모티콘') : imageUrl ? '사진' : audio ? '음성' : video ? '동영상' : `「${text.trim().slice(0, 20)}」`); return; }
-  const t = text.trim();
-  if (!t && !imageUrl && !sticker && !audio && !video) return;
-  const clipped = t.slice(0, 2000);
-  const payload: Record<string, unknown> = { from, text: clipped, createdAt: isDemo() ? Timestamp.now() : serverTimestamp() };
-  if (imageUrl) payload.imageUrl = imageUrl;
-  if (sticker) payload.sticker = sticker;
-  if (audio) { payload.audioUrl = audio.url; payload.audioDur = audio.dur; }
-  if (video) { payload.videoUrl = video.url; if (video.dur != null) payload.videoDur = video.dur; }
-  if (replyTo) payload.replyTo = { id: replyTo.id, from: replyTo.from, text: replyTo.text.slice(0, 80) };
-  await settleDemoWrite(addDoc(collection(db, 'messages'), payload));
   // 잠금화면 알림 — 항상 서버로 보내고, 서버가 받는 사람의 '최신 presence'로 판단한다
   //   (진짜 앱 보고 있으면 스킵 / 아니면 무조건 푸시).
   // ⚠️ 예전엔 여기(클라)서 partnerOnline이면 아예 안 보냈다. presence가 '지금 함께'로 오탐되면
   //    꼼이 톡이 우댕 잠금화면에 통째로 안 뜨던 원인. 이제 클라 판단에 안 맡기고 서버가 authoritative하게 결정.
   void partnerOnline;
-  const to = from === '우댕' ? '꼼이' : '우댕';
+  await queueMessage(from, text, imageUrl, sticker, replyTo, audio, video);
+}
+
+/** 에뮬레이터 시험 화면(/chat/test?emu=1&practice=1) 전용 — 연습 모드(입력 중·읽음 막음)는 켠 채, 보내기만 에뮬레이터로 간다.
+ *  진짜 Firestore 에 붙어 있으면 아무것도 안 한다. 알림도 안 간다(pushFor). */
+export async function sendMessageOnEmulator(from: string, text: string, sticker?: string): Promise<void> {
+  if (!usingEmulator) return;
+  await queueMessage(from, text, undefined, sticker);
+}
+
+async function queueMessage(
+  from: string, text: string,
+  imageUrl?: string, sticker?: string, replyTo?: ReplyRef,
+  audio?: { url: string; dur: number },
+  video?: { url: string; dur?: number },
+): Promise<void> {
+  const t = text.trim();
+  if (!t && !imageUrl && !sticker && !audio && !video) return;
+  const clipped = t.slice(0, 2000);
+  const payload: Record<string, unknown> = { from, text: clipped };
+  if (imageUrl) payload.imageUrl = imageUrl;
+  if (sticker) payload.sticker = sticker;
+  if (audio) { payload.audioUrl = audio.url; payload.audioDur = audio.dur; }
+  if (video) { payload.videoUrl = video.url; if (video.dur != null) payload.videoDur = video.dur; }
+  if (replyTo) payload.replyTo = { id: replyTo.id, from: replyTo.from, text: replyTo.text.slice(0, 80) };
   // 링크는 잠금화면에도 주소 대신 종류 라벨로.
   const linkUrl = firstUrl(clipped);
   const withLinkLabel = linkUrl
@@ -78,11 +97,107 @@ export async function sendMessage(
     : sticker ? (plain ? `${plain} 🐶` : '이모티콘을 보냈어 🐶')
     : imageUrl ? (plain || '사진을 보냈어 📷')
     : plain;
+  await enqueue(from, payload, pushText);
+}
+
+// ── 못 보낸 톡 보관함(outbox) ───────────────────────────────────────────────
+// 2026-12-15 사고: 7:52~7:57 꼼이 톡 여러 개가 꼼이 화면에만 떠 있다가, 7:57 앱이 새로 켜지면서 사라졌다.
+//   그동안 꼼이 폰의 Firestore 실시간 연결이 조용히 끊겨(날씨 같은 보통 요청은 오갔다) 쓰기가 폰 메모리 줄에만 쌓였고,
+//   우리 Firestore 는 메모리 캐시(기본값)라 앱을 다시 켜면 그 줄이 통째로 날아간다. 서버엔 한 번도 닿지 않아 되살릴 수 없었다.
+//   꼼이 화면엔 그 톡들이 「1」도 시각도 없이 떠 있어서 안 간 줄 몰랐다.
+// → 보내기 전에 localStorage 에 먼저 적고(문서 id 를 미리 정해 두 번 가도 한 통), 서버가 받았다고 답하면 지운다.
+//   앱을 다시 켜거나 인터넷·앱으로 돌아오면 남은 것을 다시 보낸다(서버에 이미 있으면 안 보냄). 알림은 서버가 받은 뒤에만.
+//   오래 안 가면 연결을 한 번 끊었다 다시 붙인다(kickFirestore) — 끊긴 줄 모르고 기다리는 연결을 깨운다.
+const OUTBOX_KEY = 'kk-chat-outbox-v1';
+const OUTBOX_MAX_AGE = 7 * 24 * 3600e3;   // 일주일 넘은 것은 버린다(그 사이 앱을 한 번도 안 켠 경우뿐)
+interface OutboxItem { id: string; from: string; payload: Record<string, unknown>; pushText: string; at: number }
+
+function readOutbox(): OutboxItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
+    return Array.isArray(v) ? v.filter((x): x is OutboxItem => !!x && typeof x.id === 'string' && typeof x.at === 'number' && !!x.payload) : [];
+  } catch { return []; }
+}
+function writeOutbox(items: OutboxItem[]): void {
+  try {
+    if (items.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(items));
+    else localStorage.removeItem(OUTBOX_KEY);
+  } catch { /* 저장소가 꽉 찼거나 막힘 — 보내기 자체는 계속 */ }
+}
+function dropOutbox(id: string): void { writeOutbox(readOutbox().filter((x) => x.id !== id)); }
+/** 아직 서버가 받지 않은 이 톡을 처음 보낸 시각(앱을 다시 켜도 남아 있다). 없으면 undefined. */
+export function outboxSince(id: string): number | undefined { return readOutbox().find((x) => x.id === id)?.at; }
+export function outboxCount(): number { return readOutbox().length; }
+
+const inFlight = new Set<string>();
+
+function pushFor(it: OutboxItem): void {
+  if (usingEmulator) return;   // 에뮬레이터 시험에서 진짜 알림이 가지 않게
+  const to = it.from === '우댕' ? '꼼이' : '우댕';
   fetch('/api/message', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to, text: pushText }),
+    body: JSON.stringify({ from: it.from, to, text: it.pushText }),
   }).catch(() => {});
+}
+
+async function deliver(it: OutboxItem): Promise<void> {
+  inFlight.add(it.id);
+  try {
+    // setDoc 은 서버가 받았다고 답할 때 끝난다(끊긴 동안엔 계속 기다림 — 그동안 보관함에 남아 있다).
+    await setDoc(doc(db, 'messages', it.id), { ...it.payload, createdAt: serverTimestamp() });
+    dropOutbox(it.id);
+    pushFor(it);
+  } finally {
+    inFlight.delete(it.id);
+  }
+}
+
+async function enqueue(from: string, payload: Record<string, unknown>, pushText: string): Promise<void> {
+  if (isDemo()) {
+    await settleDemoWrite(addDoc(collection(db, 'messages'), { ...payload, createdAt: Timestamp.now() }));
+    pushFor({ id: '', from, payload, pushText, at: Date.now() });
+    return;
+  }
+  const it: OutboxItem = { id: doc(collection(db, 'messages')).id, from, payload, pushText, at: Date.now() };
+  writeOutbox([...readOutbox(), it]);
+  await deliver(it);
+}
+
+/** 보관함에 남은 톡을 다시 보낸다 — 앱을 켤 때·인터넷이 돌아올 때·앱으로 돌아올 때. 이미 가는 중인 것은 건너뛴다. */
+export function flushOutbox(): void {
+  if (typeof window === 'undefined' || isDemo()) return;
+  if (isPractice() && !usingEmulator) return;   // 연습 모드는 진짜로 안 쓴다(에뮬레이터 시험만 예외)
+  const now = Date.now();
+  const all = readOutbox();
+  const fresh = all.filter((x) => now - x.at < OUTBOX_MAX_AGE);
+  if (fresh.length !== all.length) writeOutbox(fresh);
+  for (const it of fresh) {
+    if (inFlight.has(it.id)) continue;
+    inFlight.add(it.id);
+    void (async () => {
+      try {
+        // 서버가 받았는데 답을 못 듣고 앱이 꺼졌을 수 있다 — 이미 있으면 다시 쓰지 않는다(반응·시각을 덮지 않게).
+        const snap = await Promise.race([
+          getDocFromServer(doc(db, 'messages', it.id)),
+          new Promise<null>((r) => setTimeout(() => r(null), 4000)),
+        ]);
+        if (snap && snap.exists()) { dropOutbox(it.id); return; }
+      } catch { /* 오프라인 — 아래에서 줄에 세운다 */ }
+      await deliver(it);
+    })().catch(() => {}).finally(() => inFlight.delete(it.id));
+  }
+}
+
+let lastKick = 0;
+/** 끊긴 줄 모르고 기다리는 Firestore 연결을 깨운다(네트워크 껐다 켜기). 쌓인 쓰기는 그대로 남아 다시 나간다. 15초에 한 번까지. */
+export function kickFirestore(): void {
+  if (typeof window === 'undefined' || isDemo()) return;
+  const now = Date.now();
+  if (now - lastKick < 15_000) return;
+  lastKick = now;
+  void disableNetwork(db).catch(() => {}).then(() => enableNetwork(db)).catch(() => {});
 }
 
 // 사진 업로드 → 다운로드 URL. Storage chat/ 아래.
@@ -173,19 +288,14 @@ export async function sendPhotos(
   if (!list.length) return;
   if (isPractice()) { practiceBlocked(`사진 ${list.length}장`); return; }
   const payload: Record<string, unknown> = {
-    from, text: '', createdAt: isDemo() ? Timestamp.now() : serverTimestamp(),
+    from, text: '',
     imageUrl: list[0].url,
     imageThumbs: list.map((x) => x.thumbUrl || x.url),
   };
   if (list.length > 1) payload.imageUrls = list.map((x) => x.url);
   if (replyTo) payload.replyTo = { id: replyTo.id, from: replyTo.from, text: replyTo.text.slice(0, 80) };
-  await settleDemoWrite(addDoc(collection(db, 'messages'), payload));
-  const to = from === '우댕' ? '꼼이' : '우댕';
-  fetch('/api/message', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to, text: list.length > 1 ? `사진 ${list.length}장을 보냈어 📷` : '사진을 보냈어 📷' }),
-  }).catch(() => {});
+  // 못 보낸 톡 보관함을 거친다(아래 enqueue) — 끊긴 동안 앱을 다시 켜도 사진 톡이 사라지지 않게.
+  await enqueue(from, payload, list.length > 1 ? `사진 ${list.length}장을 보냈어 📷` : '사진을 보냈어 📷');
 }
 
 /** 이 메시지의 사진 전부(큰 판). 한 장짜리·옛 메시지도 같은 모양으로. */
@@ -399,14 +509,18 @@ export async function fetchMessageCount(): Promise<number> {
 }
 
 // 최근 max개 실시간 구독 (오래된→최신 순으로 콜백).
-export function subscribeMessages(cb: (msgs: ChatMessage[]) => void, max = 60): () => void {
+/** opts.pending — 서버가 아직 안 받은 내 톡도 「보내는 중」(sending)으로 알려 준다(대기 중 시각은 폰 시계로 어림).
+ *  꼼톡 화면만 켠다(useChatMessages). 다른 곳은 받은 것만 보면 된다. */
+export function subscribeMessages(cb: (msgs: ChatMessage[]) => void, max = 60, opts?: { pending?: boolean }): () => void {
   const q = query(collection(db, 'messages'), orderBy('createdAt', 'desc'), orderBy(documentId(), 'desc'), limit(max));
+  const pending = opts?.pending === true;
   return onSnapshot(
     q,
+    { includeMetadataChanges: pending },
     (snap) => {
       const msgs: ChatMessage[] = snap.docs
         .map((d) => {
-          const data = d.data() as {
+          const data = (pending ? d.data({ serverTimestamps: 'estimate' }) : d.data()) as {
             from?: string; text?: string; imageUrl?: string; imageUrls?: string[]; imageThumbs?: string[]; sticker?: string;
             audioUrl?: string; audioDur?: number; videoUrl?: string; videoDur?: number;
             replyTo?: ReplyRef; reactions?: Record<string, string>; deleted?: boolean; starred?: boolean; capsule?: boolean; kind?: 'calendar'; calendarDate?: unknown; calendarEventId?: unknown; createdAt?: Timestamp; editedAt?: Timestamp;
@@ -422,6 +536,7 @@ export function subscribeMessages(cb: (msgs: ChatMessage[]) => void, max = 60): 
             calendarDate: typeof data.calendarDate === 'string' ? data.calendarDate : undefined, calendarEventId: typeof data.calendarEventId === 'string' ? data.calendarEventId : undefined,
             createdAt: data.createdAt?.toDate?.() ?? null,
             editedAt: data.editedAt?.toDate?.() ?? null,
+            ...(pending && d.metadata.hasPendingWrites ? { sending: true } : {}),
           };
         })
         .reverse();
