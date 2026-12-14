@@ -183,8 +183,8 @@ export default function ChatHistorySheet({ open, onClose, me, renderText, initia
                       <span className="rounded-full bg-black/5 px-4 py-1.5 text-xs font-bold text-[#64748B]">{day}</span>
                     </div>
                   )}
-                  {m.kind === 'calendar' ? (
-                    <div className="my-2 flex justify-center"><div className="max-w-[86%] rounded-2xl px-4 py-2 text-center text-[13px] font-bold" style={{ background: 'var(--ct-partner-bg)', color: 'var(--ct-chip-text)' }}>{m.text}</div></div>
+                  {m.kind === 'calendar' || m.kind === 'errand' ? (
+                    <div className="my-2 flex justify-center"><div className="max-w-[86%] rounded-2xl px-4 py-2 text-center text-[13px] font-bold" style={{ background: 'var(--ct-partner-bg)', color: 'var(--ct-chip-text)' }}>{m.kind === 'errand' ? `🦸 ${m.text}` : m.text}</div></div>
                   ) : (
                     <div className={`flex items-end gap-1.5 ${mine ? 'justify-end' : 'justify-start'}`}>
                       {mine && <span className="text-[10px] text-slate-400 shrink-0 mb-0.5">{timeOf(d)}</span>}

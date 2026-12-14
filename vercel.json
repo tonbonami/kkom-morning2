@@ -32,6 +32,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/notify-errands",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/skin/backup",
       "schedule": "55 14 * * *"
     },

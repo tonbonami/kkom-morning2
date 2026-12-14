@@ -13,7 +13,7 @@ export interface ChatSearchRow {
   editedAt?: number;
   deleted?: boolean;
   capsule?: boolean;
-  kind?: 'calendar';
+  kind?: 'calendar' | 'errand';
   links: string[];
 }
 

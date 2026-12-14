@@ -13,6 +13,8 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X, Send, ImagePlus, Smile, CornerDownRight, Copy, Trash2, Pencil, Mic, Play, Pause, Bookmark, BookmarkCheck, Hourglass, Download, Loader2, Palette, Check, Sparkles, Plus, Keyboard, Search, ChevronLeft, ChevronRight, History, ChevronDown, ChevronUp, Tags, StickyNote } from 'lucide-react';
 import ChatHistorySheet from './ChatHistorySheet';
 import ChatSearchSheet from './ChatSearchSheet';
+import { ErrandChatCard, ErrandCallStrip } from './errand/ErrandChat';
+import { isErrandCallWord, openErrandSheet, SUPER_KKUL_IMG } from '@/lib/errands';
 import { linkKindOf, linkSubline, normalizePreview } from '@/lib/linkPreview';
 import { saveMedia, saveMediaMany, saveToastText } from '@/lib/saveMedia';
 import { firstUrl, youTubeId } from '@/lib/links';
@@ -969,6 +971,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   // 내 말풍선에 답장하면 「우댕에게 답장」처럼 나한테 답하는 것처럼 읽혔다(피클 검수 11/29).
   const replyLabel = (from: string) => (from === me ? '내 메시지에 답장' : `${from}에게 답장`);
   const [draft, setDraft] = useState('');
+  // 슈퍼 꿀됑 호출 띠 — 꼼이가 「도와줘요」「슈퍼꿀됑」만 쳤을 때만(✕ 누른 그 글자엔 다시 안 뜸)
+  const [errandStripOff, setErrandStripOff] = useState('');
+  const showErrandStrip = me === '꼼이' && isErrandCallWord(draft) && errandStripOff !== draft;
   // 연습 모드(?practice=1)에서 보낸 묶음 사진 — 내 화면에만 잠깐 보인다(격자·넘겨 보기·지우기를 진짜 대화방 없이 확인).
   const [practiceEcho, setPracticeEcho] = useState<ChatMessage[]>([]);
   const messages = useMemo(() => (practiceEcho.length ? [...messagesIn, ...practiceEcho] : messagesIn), [messagesIn, practiceEcho]);
@@ -2383,6 +2388,16 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
             {withDays.map(({ m, showDay, day, showAvatar }) => {
               // 꼼모닝이 넣는 안내 카드(달력 하루 전 등) — 누구 말풍선도 아니라 가운데 작은 카드. 눌러도 메뉴 없음.
               //   날짜가 적힌 카드(새 카드)는 누르면 그 날짜의 달력으로 간다. 옛 카드는 그대로 읽기만.
+              if (m.kind === 'errand') return (
+                <div key={m.id} id={`cmsg-${m.id}`}>
+                  {showDay && (
+                    <div className="flex justify-center my-6">
+                      <span className="rounded-full bg-black/5 dark:bg-white/10 px-4 py-1.5 text-xs font-bold text-[#64748B] dark:text-[#B4AA9A]">{day}</span>
+                    </div>
+                  )}
+                  <ErrandChatCard m={m} me={me} />
+                </div>
+              );
               if (m.kind === 'calendar') return (
                 <div key={m.id} id={`cmsg-${m.id}`}>
                   {showDay && (
@@ -2795,6 +2810,14 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               )}
             </AnimatePresence>
 
+            <AnimatePresence>
+              {showErrandStrip && !recording && (
+                <ErrandCallStrip key="errand-strip"
+                  onAssign={() => { setDraft(''); setErrandStripOff(''); taRef.current?.blur(); openErrandSheet({ kind: 'new' }); }}
+                  onDismiss={() => setErrandStripOff(draft)} />
+              )}
+            </AnimatePresence>
+
             {/* ＋ 첨부 패널 — 사진·음성·타임캡슐. ⚠️ 파일 input은 이 패널이 아니라 아래 입력줄(pill) 안에 둔다.
                 패널 버튼이 닫힌 직후 .click() 하는데, input이 패널 안이면 화면에서 사라져 사진을 골라도
                 change를 받을 자리가 없어 '조용히' 안 올라간다(사이담 교훈). */}
@@ -2804,7 +2827,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                   initial={{ opacity: 0, y: 8, height: 0 }}
                   animate={{ opacity: 1, y: 0, height: 'auto' }}
                   exit={{ opacity: 0, y: 8, height: 0 }}
-                  className="mb-2 flex items-center gap-2 overflow-hidden"
+                  className="mb-2 flex flex-wrap items-center gap-2 overflow-hidden"
                 >
                   <button onClick={() => { setAttachOpen(false); fileRef.current?.click(); }} disabled={uploading}
                     className="flex items-center gap-1.5 rounded-full bg-white ring-1 ring-black/[0.06] shadow-sm px-3.5 py-2 text-[13px] font-bold text-slate-600 active:scale-95 disabled:opacity-40 transition">
@@ -2818,6 +2841,13 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                     className="flex items-center gap-1.5 rounded-full bg-white ring-1 ring-black/[0.06] shadow-sm px-3.5 py-2 text-[13px] font-bold text-slate-600 active:scale-95 transition">
                     <Hourglass size={16} className="text-[#FB7BA8]" /> 타임캡슐
                   </button>
+                  {me === '꼼이' && (
+                    <button onClick={() => { setAttachOpen(false); taRef.current?.blur(); openErrandSheet({ kind: 'new' }); }}
+                      className="flex items-center gap-1 rounded-full bg-white ring-1 ring-black/[0.06] shadow-sm pl-1.5 pr-3.5 py-1 text-[13px] font-bold text-slate-600 active:scale-95 transition">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={SUPER_KKUL_IMG} alt="" className="h-7 w-7 object-contain" /> 슈퍼꿀됑
+                    </button>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>

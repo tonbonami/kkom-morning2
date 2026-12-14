@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, useAnimationControls, useReducedMotion } from 'framer-motion';
 import { Camera } from 'lucide-react';
+import { openErrandSheet, SUPER_KKUL_IMG } from '@/lib/errands';
 import { isTogetherNow, serverNow, type Presence } from '@/lib/presence';
 import { throwHeart } from '@/lib/liveHearts';
 import { giveGifts, giftSummary, subscribeGifts, clearGifts, giftsFor, giftById, giftImg, GIFT_STORAGES, MAX_GIFTS, giftPicksFor, type Gift, type GiftCat } from '@/lib/gifts';
@@ -256,6 +257,15 @@ export default function LivingKkom({ presence, partner, me, tick, onOpenDoodle }
         </AnimatePresence>
 
         <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
+          {/* 슈퍼 꿀됑에게 미션 맡기기 — 꼼이 홈(우댕Now)에서만. 꿀됑 카드 안에서 꿀됑에게 맡기는 자리(우댕 12/15 「카메라 옆에 넣어줘」) */}
+          {me === '꼼이' && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); openErrandSheet({ kind: 'new' }); }}
+              aria-label="슈퍼 꿀됑에게 미션 맡기기" title="슈퍼 꿀됑에게 미션 맡기기"
+              className="w-11 h-11 rounded-full inline-flex items-center justify-center overflow-visible bg-[var(--sd-rel-soft)] border border-[var(--sd-faint)] active:scale-95 transition">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={SUPER_KKUL_IMG} alt="" className="h-10 w-10 max-w-none object-contain" draggable={false} />
+            </button>
+          )}
           <button type="button" onClick={(e) => { e.stopPropagation(); setWidgetSheetOpen(true); }}
             aria-label="우리 사진 위젯에 보내기"
             className="w-11 h-11 rounded-full inline-flex items-center justify-center bg-[var(--sd-rel-soft)] text-[var(--sd-rel)] border border-[var(--sd-faint)] active:scale-95 transition">

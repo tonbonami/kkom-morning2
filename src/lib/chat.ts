@@ -35,13 +35,28 @@ export interface ChatMessage {
   editedAt?: Date | null;  // 수정 시각(있으면 '수정됨' 표시)
   starred?: boolean;  // 추억 보관함(별표)
   capsule?: boolean;  // 타임캡슐 (createdAt = 미래 도착 시각)
-  kind?: 'calendar';  // 꼼모닝이 넣는 안내 카드(from '꼼모닝') — 달력 하루 전 알림 등. 가운데 작은 카드로 그린다
+  kind?: 'calendar' | 'errand';  // calendar: 꼼모닝이 넣는 안내 카드(from '꼼모닝') — 달력 하루 전 알림 등. 가운데 작은 카드로 그린다
+                                 // errand: 슈퍼 꿀됑 심부름 카드(lib/errands.ts) — 맡김(from 꼼이)·완료(from 우댕)
+  errandEvent?: 'assigned' | 'done'; errandId?: string; errandTitle?: string; deadlineLabel?: string;
   calendarDate?: string; calendarEventId?: string;  // 일정 카드가 가리키는 날짜·일정(2026-11-17 뒤 카드부터) — 있으면 눌러서 그 날짜의 달력으로
   createdAt: Date | null;
   /** 내가 보냈는데 서버가 아직 안 받은 톡(Firestore 대기 중인 쓰기) — subscribeMessages(…, { pending: true }) 에서만 채운다. */
   sending?: boolean;
   /** sending 인 톡을 처음 보낸 시각(ms) — useChatMessages 가 채운다(보관함 시각 우선, 앱을 다시 켜도 이어진다). */
   sendingSince?: number;
+}
+
+function errandKind(k: unknown): ChatMessage['kind'] {
+  return k === 'calendar' || k === 'errand' ? k : undefined;
+}
+function errandFields(d: Record<string, unknown>): Pick<ChatMessage, 'errandEvent' | 'errandId' | 'errandTitle' | 'deadlineLabel'> {
+  if (d.kind !== 'errand') return {};
+  return {
+    errandEvent: d.errandEvent === 'done' ? 'done' : 'assigned',
+    errandId: typeof d.errandId === 'string' ? d.errandId : undefined,
+    errandTitle: typeof d.errandTitle === 'string' ? d.errandTitle : undefined,
+    deadlineLabel: typeof d.deadlineLabel === 'string' ? d.deadlineLabel : undefined,
+  };
 }
 
 // 메시지 전송 — Firestore 저장(실시간) + 상대가 접속 안 했으면 푸시(잠긴 폰).
@@ -445,7 +460,7 @@ export async function fetchRecentMessages(max = 300): Promise<ChatMessage[]> {
         videoUrl: data.videoUrl as string | undefined, videoDur: data.videoDur as number | undefined,
         replyTo: data.replyTo as ReplyRef | undefined, reactions: data.reactions as Record<string, string> | undefined,
         deleted: data.deleted as boolean | undefined, starred: data.starred as boolean | undefined,
-        capsule: data.capsule as boolean | undefined, kind: data.kind as 'calendar' | undefined,
+        capsule: data.capsule as boolean | undefined, kind: errandKind(data.kind), ...errandFields(data),
         calendarDate: typeof data.calendarDate === 'string' ? data.calendarDate : undefined, calendarEventId: typeof data.calendarEventId === 'string' ? data.calendarEventId : undefined,
         createdAt: data.createdAt?.toDate?.() ?? null,
       } as ChatMessage;
@@ -465,7 +480,7 @@ function toChatMessage(id: string, data: Record<string, unknown> & { createdAt?:
     videoUrl: data.videoUrl as string | undefined, videoDur: data.videoDur as number | undefined,
     replyTo: data.replyTo as ReplyRef | undefined, reactions: data.reactions as Record<string, string> | undefined,
     deleted: data.deleted as boolean | undefined, starred: data.starred as boolean | undefined,
-    capsule: data.capsule as boolean | undefined, kind: data.kind as 'calendar' | undefined,
+    capsule: data.capsule as boolean | undefined, kind: errandKind(data.kind), ...errandFields(data),
     calendarDate: typeof data.calendarDate === 'string' ? data.calendarDate : undefined,
     calendarEventId: typeof data.calendarEventId === 'string' ? data.calendarEventId : undefined,
     createdAt: data.createdAt?.toDate?.() ?? null,
@@ -523,7 +538,7 @@ export function subscribeMessages(cb: (msgs: ChatMessage[]) => void, max = 60, o
           const data = (pending ? d.data({ serverTimestamps: 'estimate' }) : d.data()) as {
             from?: string; text?: string; imageUrl?: string; imageUrls?: string[]; imageThumbs?: string[]; sticker?: string;
             audioUrl?: string; audioDur?: number; videoUrl?: string; videoDur?: number;
-            replyTo?: ReplyRef; reactions?: Record<string, string>; deleted?: boolean; starred?: boolean; capsule?: boolean; kind?: 'calendar'; calendarDate?: unknown; calendarEventId?: unknown; createdAt?: Timestamp; editedAt?: Timestamp;
+            replyTo?: ReplyRef; reactions?: Record<string, string>; deleted?: boolean; starred?: boolean; capsule?: boolean; kind?: unknown; calendarDate?: unknown; calendarEventId?: unknown; createdAt?: Timestamp; editedAt?: Timestamp;
           };
           return {
             id: d.id, from: data.from ?? '', text: data.text ?? '',
@@ -532,7 +547,7 @@ export function subscribeMessages(cb: (msgs: ChatMessage[]) => void, max = 60, o
             imageThumbs: Array.isArray(data.imageThumbs) ? data.imageThumbs : undefined,
             audioUrl: data.audioUrl, audioDur: data.audioDur,
             videoUrl: data.videoUrl, videoDur: data.videoDur, replyTo: data.replyTo,
-            reactions: data.reactions, deleted: data.deleted, starred: data.starred, capsule: data.capsule, kind: data.kind,
+            reactions: data.reactions, deleted: data.deleted, starred: data.starred, capsule: data.capsule, kind: errandKind(data.kind), ...errandFields(data as Record<string, unknown>),
             calendarDate: typeof data.calendarDate === 'string' ? data.calendarDate : undefined, calendarEventId: typeof data.calendarEventId === 'string' ? data.calendarEventId : undefined,
             createdAt: data.createdAt?.toDate?.() ?? null,
             editedAt: data.editedAt?.toDate?.() ?? null,

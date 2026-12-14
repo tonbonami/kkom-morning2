@@ -425,3 +425,13 @@
 
 /* 피부 일지: 크롬은 시각 칸에 시계 아이콘 자리를 따로 둬서 좁은 칸(약 시각)에서 「오후 10:00」이 잘린다 → 아이콘만 숨김(아이폰엔 원래 없음, 숫자는 눌러서 바꿈) */
 .skin-screen input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+
+/* 슈퍼 꿀됑 미션(components/errand) — 제목 도현체 · 둥실 · 작별 별 · RPG ▼ 깜빡 */
+.font-dohyeon { font-family: "Do Hyeon", "IBM Plex Sans KR", sans-serif; font-weight: 400; }
+@keyframes kk-superfly { 0%,100% { transform: translateY(0) rotate(5deg); } 50% { transform: translateY(-4px) rotate(8deg); } }
+.kk-superfly { animation: kk-superfly 3s ease-in-out infinite; transform: rotate(5deg); }
+@keyframes kk-genie-star { 0% { transform: scale(0); opacity: 1; } 100% { transform: scale(1.6) translateY(-35px); opacity: 0; } }
+.kk-genie-star { animation: kk-genie-star .7s forwards; }
+@keyframes kk-rpg-blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+.kk-rpg-blink { animation: kk-rpg-blink .8s infinite; }
+@media (prefers-reduced-motion: reduce) { .kk-superfly, .kk-rpg-blink { animation: none; } }

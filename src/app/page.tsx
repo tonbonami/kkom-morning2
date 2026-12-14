@@ -64,6 +64,8 @@ import { metroTomorrowLine } from '@/lib/airTomorrow';
 import { subscribeHomeLayout, saveHomeLayout, type HomeLayout } from '@/lib/homeLayout';
 import { Bell, BellOff, MessageCircle } from 'lucide-react';
 import ChatPanel, { preview } from '@/components/ChatPanel';
+import SuperErrandCard from '@/components/errand/SuperErrandCard';
+import SuperErrandSheetHost from '@/components/errand/SuperErrandSheet';
 import { sendMessage, sendCapsule } from '@/lib/chat';
 import { useChatMessages } from '@/lib/useChatMessages';
 import { noteSnowSaid, saysSnowing } from '@/lib/snowNow';
@@ -1340,6 +1342,10 @@ export default function KkomMorningHome() {
             {(userName === '우댕' || userName === '꼼이') && (
               <TodayDigest me={userName as '우댕' | '꼼이'} />
             )}
+            {/* 슈퍼 꿀됑 「오늘의 미션」 — 꼼이가 맡긴 미션이 있을 때만 격자 맨 위 정사각(lib/errands.ts, 우댕 12/15) */}
+            {(userName === '우댕' || userName === '꼼이') && !demoView && (
+              <SuperErrandCard me={userName} />
+            )}
             <div className="grid grid-cols-2 gap-4 auto-rows-min">
               {shownModules.flatMap((m) => {
                 if (airWeatherMerged && (m.id === 'air' || m.id === 'weather')) {
@@ -1453,6 +1459,9 @@ export default function KkomMorningHome() {
 
       {/* 하단 고정 퀵메세지 바 — 한 탭 푸시 (보고싶어/사랑해/뽀뽀/잘 자) */}
       <QuickReplyBar me={userName} partner={partner} />
+
+      {/* 슈퍼 꿀됑 맡기기·고치기·목록 창 — openErrandSheet() 로 어디서든 연다(꼼톡 위에도 뜸) */}
+      {(userName === '우댕' || userName === '꼼이') && <SuperErrandSheetHost me={userName} />}
 
       {/* 실시간 대화창 — 둘 다 접속하면 자동으로 뜸. 기록은 Firestore에 쌓임 */}
       {(userName === '우댕' || userName === '꼼이') && (
