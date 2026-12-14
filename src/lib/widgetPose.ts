@@ -19,7 +19,9 @@ export const POSE_SIZE = '1024x1024';
 export const POSE_CHAR: Record<PosePerson, { name: string; ref: string; desc: string }> = {
   우댕: {
     name: '꿀됑',
-    ref: '/emo/vpose/kkul-v.webp',
+    // 12/14 우댕 「꿀됑이 너무 뚱뚱하게 나와」 → 브이 그림(윙크·큰 머리·공 배)을 그대로 베껴서, 포즈 전용으로 서 있는 담담한 꿀됑을 따로 그림
+    //   (헐·꼼이 해방 비율, 원본 art/kkuldaeng/poseref). 브이 그림 kkul-v 는 보내기 화면·앨범 아이콘으로 계속 쓴다.
+    ref: '/emo/vpose/kkul-ref.webp',
     desc: 'a baby pig wearing a yellow-and-brown striped bee vest with little wings and a bee antenna headband',
   },
   꼼이: {
@@ -54,7 +56,10 @@ export function posePrompt(from: PosePerson): string {
   const c = POSE_CHAR[from];
   return [
     'Redraw the attached phone photo (image 1) as a cute illustration for a private couple app, and put the character from image 2 inside the scene.',
-    `Image 2 is "${c.name}": ${c.desc}. Match this exact character design — face, colors, outfit, proportions. Image 2 shows the design only: do not copy its pose, and do not add accessories that are not in it (no bows or ribbons).`,
+    `Image 2 is "${c.name}": ${c.desc}. Match this exact character design — face, colors, outfit, proportions. Image 2 shows the design only: do not copy its pose or facial expression, and do not add accessories that are not in it (no bows or ribbons).`,
+    // 12/14 우댕 「꿀됑이 너무 뚱뚱하게 나와」 — 머리를 키우고 배를 공처럼 부풀리는 쪽으로 흘러서, 비율을 따로 못 박는다.
+    `- Keep ${c.name}'s body proportions exactly as in image 2: do not make the head bigger or the body rounder, chubbier or wider than image 2.`,
+    '- Show the character\'s whole body, or at least down to the hips — never hide most of the body behind a counter, table or frame so that only a round head and belly show.',
     '',
     '- Keep the photo\'s composition, camera angle, objects and lighting recognizable, so the partner thinks "that\'s exactly where you are". Simplify details, but don\'t invent a different place.',
     '- Redraw the whole scene in the character\'s style: soft pastel digital illustration, gentle shading, warm and cozy, clean edges — like premium Korean emoticon art. Not photorealistic, not a 3D render.',
