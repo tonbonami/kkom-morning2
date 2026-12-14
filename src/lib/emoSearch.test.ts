@@ -55,6 +55,10 @@ describe('이모티콘 찾기(피클 2편 기준선의 실패를 고침)', () =>
     expect(tired).toContain('/emo/kkom/office/r11-bangjeon.webp');
     expect(tired).toContain('/emo/kkom/office/r10-melting.webp');
   });
+  it('우댕 말버릇 「꼼이야 구해줄게」 → 꼼이 안고 달리는 꿀됑이 맨 위', () => {
+    expect(find('꼼이야 구해줄게')[0]).toBe('/emo/kkuldaeng/27-guhaejulge.webp');
+    expect(find('구해줄게')[0]).toBe('/emo/kkuldaeng/27-guhaejulge.webp');
+  });
   it('약속 → 손가락 약속 도장만 위에, 파리 쫓는 포차코는 없다', () => {
     const r = find('약속');
     expect(r.slice(0, 2).sort()).toEqual(['/emo/kkuldaeng/21-yaksok.webp', '/emo/sai/yaksok.webp']);
