@@ -8,7 +8,7 @@ import { db } from '@/lib/firebase';
 import { adminRtdb } from '@/lib/firebaseAdmin';
 import { deliverLiveActivity, type LiveActivityAlert } from '@/lib/apns';
 import { pushTo } from '@/lib/errandPush.server';
-import { hasNonMissionContent, loadMergedLiveActivityState } from '@/lib/liveActivity';
+import { hasNonMissionContent, LIVE_ACTIVITY_UPDATE_MAX_AGE_MS, loadMergedLiveActivityState } from '@/lib/liveActivity';
 import { deadlineLabel, errandBoard, errandFromDoc, kstYmd } from '@/lib/errands';
 
 const KEY = 'udaeng' as const;
@@ -55,7 +55,7 @@ const sigOf = (x: Record<string, unknown>) => JSON.stringify(x);
  *   마지막 미션이 끝나면: 다른 볼거리(낙서·선물·날씨 칸)가 없으면 칸을 닫고, 있으면 미션 줄만 뺀다.
  */
 export async function syncMissionLive(
-  opts: { alert?: LiveActivityAlert; onlyIfChanged?: boolean; dry?: boolean } = {},
+  opts: { alert?: LiveActivityAlert; quiet?: boolean; onlyIfChanged?: boolean; dry?: boolean } = {},
 ): Promise<MissionLiveResult> {
   const root = adminRtdb();
   if (!root) return { delivered: false, skipped: 'no admin' };
@@ -85,7 +85,7 @@ export async function syncMissionLive(
   let res: MissionLiveResult;
   if (m.left > 0) {
     const ok = await deliverLiveActivity(KEY, state, opts.alert
-      ? { alert: opts.alert, startAlert: opts.alert }
+      ? { alert: opts.alert, startAlert: opts.alert, alertSound: !opts.quiet }
       : { allowStart: false });
     res = { delivered: ok, left: m.left };
   } else if (hasNonMissionContent(state)) {
@@ -96,6 +96,26 @@ export async function syncMissionLive(
   }
   if (res.delivered) await sigRef.set(sig).catch(() => {});
   return res;
+}
+
+/**
+ * 앱을 열었을 때(새 빌드가 보내는 caps) 남은 미션이 있는데 칸이 없으면 띄운다 — 12/15 우댕 「업데이트하고 설정도 했는데 왜 안 뜨지?」.
+ *   92 전에 맡긴 미션, 밀어서 지운 칸, 8시간이 지나 iOS 가 내린 칸이 여기서 다시 뜬다. 소리 없이, 2시간에 한 번만.
+ */
+export async function ensureMissionLive(): Promise<MissionLiveResult> {
+  const root = adminRtdb();
+  if (!root) return { delivered: false, skipped: 'no admin' };
+  const tok = (await root.ref(`liveActivityTokens/${KEY}`).get()).val() as { token?: string; startedAt?: number } | null;
+  if (tok?.token && tok.startedAt && Date.now() - tok.startedAt < LIVE_ACTIVITY_UPDATE_MAX_AGE_MS) {
+    return { delivered: false, skipped: 'live' };
+  }
+  const m = await loadMissionSummary();
+  if (m.left <= 0 || !m.title) return { delivered: false, skipped: 'none', left: 0 };
+  const tx = await root.ref(`pushMeta/${KEY}/msnEnsureAt`).transaction((last) =>
+    typeof last === 'number' && Date.now() - last < 2 * 3600_000 ? undefined : Date.now());
+  if (!tx.committed) return { delivered: false, skipped: 'recent', left: m.left };
+  const body = `${m.title}${m.left > 1 ? ` 외 ${m.left - 1}개` : ''}${m.due ? ` · ${m.due}` : ''}`;
+  return syncMissionLive({ alert: { title: '슈퍼 꿀됑, 남은 미션이 있어요 🦸', body }, quiet: true });
 }
 
 /**

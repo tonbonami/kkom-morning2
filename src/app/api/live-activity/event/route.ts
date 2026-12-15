@@ -4,6 +4,8 @@ import { adminDb, adminRtdb } from '@/lib/firebaseAdmin';
 import { GIFT_ITEMS } from '@/lib/gifts';
 import { applyLiveActivitySeen, loadMergedLiveActivityState } from '@/lib/liveActivity';
 import { writeWidgetDoodle } from '@/lib/widgetPhotoServer';
+import { ensureMissionLive } from '@/lib/errandLive.server';
+import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 
 type EventBody = {
   from?: string;
@@ -88,8 +90,15 @@ export async function POST(req: NextRequest) {
   if (body.kind === 'caps') {
     // 새 빌드가 「미션 칸을 그릴 줄 안다」고 알린다 — 옛 빌드엔 미션 칸을 안 보낸다(lib/errandLive.server.ts).
     const caps = (body.caps ?? []).filter((c): c is string => c === 'mission');
-    await root.ref(`liveActivityCaps/${keyForName(body.from)}`).set({ mission: caps.includes('mission'), at: now });
-    return NextResponse.json({ ok: true });
+    const capKey = keyForName(body.from);
+    await root.ref(`liveActivityCaps/${capKey}`).set({ mission: caps.includes('mission'), at: now });
+    // 우댕 폰을 열었는데 남은 미션이 있고 칸이 없으면 띄운다(소리 없이, 2시간에 한 번) — lib/errandLive.server.ts
+    let live: unknown = null;
+    if (capKey === 'udaeng' && caps.includes('mission')) {
+      await ensureServerFirebaseAuth().catch(() => {});
+      live = await ensureMissionLive().catch((e) => ({ error: String(e).slice(0, 80) }));
+    }
+    return NextResponse.json({ ok: true, live });
   }
 
   if (body.kind === 'seen') {
