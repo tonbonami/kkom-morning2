@@ -70,6 +70,7 @@ export default function SuperErrandCard({ me }: { me: string }) {
   //   ⚠️ 보임 여부를 상태로 들고, 앱이 앞으로 올 때(visibilitychange) 다시 본다 — 켜지는 순간 한 번만 재면 놓친다.
   const boxRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
+  const [farewellH, setFarewellH] = useState(300);
   const [fg, setFg] = useState(true);
   useEffect(() => {
     const up = () => setFg(document.visibilityState === 'visible');
@@ -92,6 +93,7 @@ export default function SuperErrandCard({ me }: { me: string }) {
     if (!celReady || farewell || !inView || !fg) return;
     const t = setTimeout(() => {   // 카드가 먼저 「2/2 완료」를 잠깐 보여 준 뒤 시작
       played.add(celReady.id);
+      setFarewellH(Math.max(boxRef.current?.offsetHeight ?? 0, 300));
       setFarewell(celReady);
     }, 700);
     return () => clearTimeout(t);
@@ -121,15 +123,16 @@ export default function SuperErrandCard({ me }: { me: string }) {
         <motion.div key="super-errand" className="overflow-visible"
           initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, height: 'auto' }}
           exit={{ opacity: 0, height: 0, marginBottom: 0, transition: { duration: 0.45, ease: 'easeInOut' } }}>
+          {/* 높이는 내용만큼 — 정사각 고정이던 때 미션 둘이면 아래 1/3이 비었다(우댕 12/15 「하단에 이 버려진 공간은 뭐야?」) */}
           <div ref={boxRef}
-            className="relative aspect-square w-full overflow-hidden rounded-[26px] border border-[#E4D2D2] bg-white/75 backdrop-blur-md"
-            style={{ boxShadow: 'var(--sd-shadow-card)' }}>
+            className="relative w-full overflow-hidden rounded-[26px] border border-[#E4D2D2] bg-white/75 backdrop-blur-md"
+            style={{ boxShadow: 'var(--sd-shadow-card)', height: farewell ? farewellH : undefined }}>
             {farewell ? (
               <Farewell onDone={endFarewell} />
             ) : (
-              <div className="flex h-full flex-col">
-                {/* 위 40% — 하늘 + 날아가는 슈퍼 꿀됑 */}
-                <div className="relative h-[40%] shrink-0 border-b border-[#E4D2D2]"
+              <div className="flex flex-col">
+                {/* 위 — 하늘 + 날아가는 슈퍼 꿀됑 */}
+                <div className={`relative ${isKkomi ? 'h-[148px]' : 'h-[128px]'} shrink-0 border-b border-[#E4D2D2]`}
                   style={{ background: 'linear-gradient(180deg,#E6F3FF 0%,#F8FBFF 60%,rgba(255,255,255,.9) 100%)' }}>
                   <span aria-hidden className="absolute left-[7%] top-[16%] h-4 w-12 rounded-full bg-white/85" />
                   <span aria-hidden className="absolute left-[38%] top-[36%] h-3 w-9 rounded-full bg-white/85" />
@@ -154,8 +157,8 @@ export default function SuperErrandCard({ me }: { me: string }) {
                     className="kk-superfly pointer-events-none absolute -right-[3%] -top-[4%] z-[1] h-[112%] w-auto max-w-[52%] object-contain"
                     style={{ filter: 'drop-shadow(0 6px 12px rgba(70,55,60,.22))' }} />
                 </div>
-                {/* 아래 60% — 체크 목록 */}
-                <div className="flex min-h-0 flex-1 flex-col gap-[6px] px-4 pb-3 pt-3">
+                {/* 아래 — 체크 목록 */}
+                <div className="flex flex-col gap-[6px] px-4 pb-3.5 pt-3">
                   {total > 0 && (
                     <div className="h-[3px] w-full shrink-0 overflow-hidden rounded bg-[#E4D2D2]" aria-hidden>
                       <div className="h-full bg-[#E4685E] transition-[width] duration-500" style={{ width: `${pct * 100}%` }} />
@@ -168,22 +171,24 @@ export default function SuperErrandCard({ me }: { me: string }) {
                   ))}
                   {more > 0 && (
                     <button type="button" onClick={() => openErrandSheet({ kind: 'list' })}
-                      className="mt-auto py-0.5 text-center text-[12px] font-semibold text-[#9C8A8C]">외 {more}개 더</button>
+                      className="py-0.5 text-center text-[12px] font-semibold text-[#9C8A8C]">외 {more}개 더</button>
                   )}
+                  {/* 8초 되돌리기 띠 — 목록 아래에 끼워 넣는다(겹쳐 띄우면 내용 높이 카드에선 방금 체크한 줄을 가린다) */}
+                  <AnimatePresence initial={false}>
+                    {pendingOne && (
+                      <motion.div key="undo" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
+                        <div className="mt-1 flex items-center justify-between rounded-2xl bg-[#2E1D26] py-2 pl-4 pr-2 text-[13.5px] text-white">
+                          <span className="font-medium">완료했어요</span>
+                          <button type="button" onClick={() => undoPendingDone(pendingOne)}
+                            className="h-9 rounded-xl bg-[#EE7C6C] px-3.5 text-[13px] font-bold">되돌리기</button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               </div>
             )}
-            {/* 8초 되돌리기 띠 */}
-            <AnimatePresence>
-              {pendingOne && !farewell && (
-                <motion.div key="undo" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 12, opacity: 0 }}
-                  className="absolute inset-x-3 bottom-3 z-[5] flex items-center justify-between rounded-2xl bg-[#2E1D26] py-2 pl-4 pr-2 text-[13.5px] text-white shadow-lg">
-                  <span className="font-medium">완료했어요</span>
-                  <button type="button" onClick={() => undoPendingDone(pendingOne)}
-                    className="h-9 rounded-xl bg-[#EE7C6C] px-3.5 text-[13px] font-bold">되돌리기</button>
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
         </motion.div>
       )}
@@ -225,10 +230,10 @@ function Farewell({ onDone }: { onDone: () => void }) {
       className="flex h-full flex-col items-center justify-between p-4"
       animate={{ y: lift ? -8 : 0 }} transition={{ duration: 0.25, ease: 'easeOut' }}
       style={{ background: 'linear-gradient(180deg,#E6F3FF 0%,#F8FBFF 45%,#FFFFFF 100%)' }}>
-      <div className="relative flex w-full flex-1 items-center justify-center">
+      <div className="relative flex min-h-0 w-full flex-1 items-center justify-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={SUPER_KKUL_IMG} alt="" draggable={false}
-          className="h-[78%] max-h-[190px] w-auto object-contain"
+          className="h-full max-h-[170px] w-auto object-contain"
           style={{
             transformOrigin: '50% 100%',
             transition: 'transform .7s cubic-bezier(.4,0,.2,1), opacity .7s, filter .7s',

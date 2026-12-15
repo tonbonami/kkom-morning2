@@ -1277,7 +1277,7 @@ export default function KkomMorningHome() {
         return (
           <button
             onClick={() => router.push('/share')}
-            className="relative z-10 mx-6 mt-2 w-[calc(100%-3rem)] bg-[#FCD34D]/95 hover:bg-[#FCD34D] text-yellow-900 rounded-full px-4 py-2.5 flex items-center justify-between gap-2 shadow-[0_4px_16px_rgba(252,211,77,0.35)] active:scale-[0.98] transition-all"
+            className="relative z-10 mx-6 mt-2 mb-4 w-[calc(100%-3rem)] bg-[#FCD34D]/95 hover:bg-[#FCD34D] text-yellow-900 rounded-full px-4 py-2.5 flex items-center justify-between gap-2 shadow-[0_4px_16px_rgba(252,211,77,0.35)] active:scale-[0.98] transition-all"
           >
             <span className="flex items-center gap-1.5 text-[13px] font-bold">
               <Sparkles size={14} fill="currentColor" /> 새로운 Share List {unseen}개 있어요
