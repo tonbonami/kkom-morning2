@@ -70,6 +70,9 @@ describe('이모티콘 찾기(피클 2편 기준선의 실패를 고침)', () =>
     expect(find('슈퍼꼼슌')).toEqual(expect.arrayContaining([fly, rescue]));
     for (const w of ['슈퍼', '구해줄게', '지켜줄게']) expect(find(w)).toEqual(expect.arrayContaining([fly, rescue]));
   });
+  it('「꿀랑이」「어흥」「호랑이」 → 호랑이인 척하는 꿀됑이 맨 위', () => {
+    for (const w of ['꿀랑이', '어흥', '호랑이', '무섭지']) expect(find(w)[0]).toBe('/emo/kkuldaeng/29-kkulrang.webp');
+  });
   it('「슈퍼꿀됑」「출동」 → 혼자 날아가는 슈퍼 꿀됑이 맨 위(구해줄게는 꼼이를 안은 짝)', () => {
     expect(find('슈퍼꿀됑')[0]).toBe('/emo/kkuldaeng/28-super-errand.webp');
     expect(find('출동')[0]).toBe('/emo/kkuldaeng/28-super-errand.webp');

@@ -87,6 +87,7 @@ export const KKUL_STICKERS: { word: string; image: string }[] = [
   { word: '배불러',   image: '/emo/kkuldaeng/26-baebulleo.webp' }, // 꼼이 「배불러」의 짝 — 털썩 앉아 빵빵한 배를 앞발로 두드림, 조끼 위로 분홍 배, 더듬이 축, 글자는 주아체로 얹음(Codex 3안 중 우댕 A안 「글자 넣은 버전으로 지금 넣어」 2026-12-04, 원본 art/kkuldaeng/full)
   { word: '구해줄게', image: '/emo/kkuldaeng/27-guhaejulge.webp' }, // 우댕 말버릇 「꼼이야 구해줄게!」 — 빨간 망토 꿀됑이 꼼이를 안고 달려감, 반짝 눈 씩씩한 웃음, 글자 없음(GPT 시안 C를 웃는 얼굴·꼼이로 고친 C2, 우댕 「C2로 하자」 2026-12-14, 원본 art/kkuldaeng/rescue)
   { word: '슈퍼꿀됑', image: '/emo/kkuldaeng/28-super-errand.webp' }, // 슈퍼 꿀됑 미션 그림 — 빨간 망토·하트 가방, 앞발 번쩍 들고 날아감, 글자 없음(우댕 「A로 하자」 12/15, 서랍엔 우댕 「왜 이모티콘에 새로 그린거 안넣었어」 12/15). 둘레 옅은 흰 안개는 지움
+  { word: '꿀랑이', image: '/emo/kkuldaeng/29-kkulrang.webp' }, // 꿀됑이 호랑이인 척 「어흥!」 — 테이프로 붙인 종이 호랑이 귀·볼에 마커 줄무늬·호랑이 수건 망토, 앞발 발톱으로 어흥, 돼지 코·꼬불 꼬리는 그대로, 글자 없음(GPT 회의 → 2차 A, 우댕 「A로 넣어줘」 2026-12-16, 원본 art/kkuldaeng/kkulrang)
   { word: '공기 나빠', image: '/emo/kkuldaeng/air-bad.webp' },  // 창밖 먼지 보고 놀라 공기청정기 가리킴 — 글자 없음(2026-11-29)
   { word: '귀여워', image: '/emo/kkuldaeng/cute2.webp' },   // 하트 눈, 두 볼 감싸고 꺅 — 포차코 앙 귀여워 대신(글자 없음, 2026-11-29)
   { word: '졸려', image: '/emo/kkuldaeng/sleepy.webp' },     // 잠옷·고깔모자, 베개 안고 하품 — 포차코 푸데데 대신
