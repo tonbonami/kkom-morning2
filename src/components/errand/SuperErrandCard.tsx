@@ -40,6 +40,24 @@ export function useMinuteNow(): Date {
 const played = new Set<string>();   // 같은 실행 안에서 작별을 두 번 틀지 않게(시연·연습은 seenBy 를 못 씀)
 const FAREWELL_TEXT = '슈퍼 꿀됑이 오늘 할 일을 모두 완료했습니다.';
 
+/** 카드가 다른 화면(꼼톡·편지·창·앱 잠금)에 덮여 있나.
+ *  ⚠️ 꼼톡은 홈 위에 덮이는 창이라 홈이 그대로 살아 있고, IntersectionObserver 는 덮여도 「보임」이라 한다
+ *     → 12/15 꼼이가 꼼톡을 보던 사이 작별이 홈 뒤에서 혼자 끝나 「봤음」으로 찍혔다.
+ *     카드의 보이는 부분에서 세 점을 찍어 맨 위에 있는 게 카드 안 것인지 직접 본다(둘 이상 덮이면 덮임 — 떠다니는 하트 하나에 안 흔들리게). */
+function coveredNow(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  const x0 = Math.max(r.left, 0), x1 = Math.min(r.right, window.innerWidth);
+  const y0 = Math.max(r.top, 0), y1 = Math.min(r.bottom, window.innerHeight);
+  if (x1 - x0 < 8 || y1 - y0 < 8) return true;
+  const cx = (x0 + x1) / 2;
+  let hidden = 0;
+  for (const fy of [0.3, 0.5, 0.7]) {
+    const hit = document.elementFromPoint(cx, y0 + (y1 - y0) * fy);
+    if (hit && !el.contains(hit) && hit !== document.body && hit !== document.documentElement) hidden++;
+  }
+  return hidden >= 2;
+}
+
 export default function SuperErrandCard({ me }: { me: string }) {
   const [list, setList] = useState<Errand[]>([]);
   const [cel, setCel] = useState<ErrandCelebration | null>(null);
@@ -89,15 +107,31 @@ export default function SuperErrandCard({ me }: { me: string }) {
     io.observe(el);
     return () => io.disconnect();
   }, [visible]);
+  // 덮임 — 볼 장면이 있을 때만 0.5초마다 잰다(평소엔 안 돈다).
+  const [clear, setClear] = useState(false);
+  const watching = (!!celReady || !!farewell) && inView && fg;
   useEffect(() => {
-    if (!celReady || farewell || !inView || !fg) return;
+    if (!watching) { setClear(false); return; }
+    const check = () => { const el = boxRef.current; setClear(!!el && !coveredNow(el)); };
+    check();
+    const t = setInterval(check, 500);
+    return () => clearInterval(t);
+  }, [watching]);
+  useEffect(() => {
+    if (!celReady || farewell || !inView || !fg || !clear) return;
     const t = setTimeout(() => {   // 카드가 먼저 「2/2 완료」를 잠깐 보여 준 뒤 시작
       played.add(celReady.id);
       setFarewellH(Math.max(boxRef.current?.offsetHeight ?? 0, 300));
       setFarewell(celReady);
     }, 700);
     return () => clearTimeout(t);
-  }, [celReady, farewell, inView, fg]);
+  }, [celReady, farewell, inView, fg, clear]);
+  // 보는 도중 덮이거나(꼼톡 열기) 앱을 내리거나 카드를 밀어 올리면 멈추고 「봤음」을 찍지 않는다 → 다시 홈을 볼 때 처음부터.
+  useEffect(() => {
+    if (!farewell || (inView && fg && clear)) return;
+    played.delete(farewell.id);
+    setFarewell(null);
+  }, [farewell, inView, fg, clear]);
 
   const endFarewell = () => {
     const c = farewell;

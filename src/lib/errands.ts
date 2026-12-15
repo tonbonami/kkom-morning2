@@ -12,7 +12,7 @@
 import { db, usingEmulator } from './firebase';
 import {
   collection, doc, onSnapshot, query, orderBy, limit, serverTimestamp, Timestamp,
-  writeBatch, runTransaction, updateDoc, arrayUnion, getDocs, where,
+  writeBatch, runTransaction, updateDoc, arrayUnion, arrayRemove, getDocs, where,
 } from 'firebase/firestore';
 import { kstParts, formatKstTime } from './kst';
 import { isPractice, practiceBlocked } from './practice';
@@ -34,7 +34,8 @@ export interface Errand {
   completedAt: Date | null;
 }
 
-export interface ErrandCelebration { id: string; dayKey: string; titles: string[]; seenBy: string[]; createdAt: Date | null }
+/** replay = 「봤다」로 찍혔지만 다시 보여 줄 사람(12/15 꼼이가 꼼톡 보던 사이 작별이 홈 뒤에서 혼자 끝나 seenBy 에 찍힘 → 우댕 「첫화면에서 볼 수 있게」). */
+export interface ErrandCelebration { id: string; dayKey: string; titles: string[]; seenBy: string[]; replay: string[]; createdAt: Date | null }
 
 export const ERRAND_TITLE_MAX = 60;
 /** 홈 카드·시트·꼼톡 카드가 같이 쓰는 그림 */
@@ -153,10 +154,12 @@ export function subscribeCelebrations(me: string, cb: (c: ErrandCelebration | nu
         id: d.id, dayKey: String(x.dayKey ?? d.id),
         titles: Array.isArray(x.titles) ? x.titles.filter((t: unknown): t is string => typeof t === 'string') : [],
         seenBy: Array.isArray(x.seenBy) ? x.seenBy.filter((t: unknown): t is string => typeof t === 'string') : [],
+        replay: Array.isArray(x.replay) ? x.replay.filter((t: unknown): t is string => typeof t === 'string') : [],
         createdAt: toDate(x.createdAt),
       };
     });
-    cb(list.find((c) => !c.seenBy.includes(me) && c.createdAt != null && now - c.createdAt.getTime() < 3 * 24 * 3600e3) ?? null);
+    cb(list.find((c) => (!c.seenBy.includes(me) || c.replay.includes(me))
+      && c.createdAt != null && now - c.createdAt.getTime() < 3 * 24 * 3600e3) ?? null);
   }, () => cb(null));
 }
 
@@ -273,7 +276,7 @@ export async function completeErrand(id: string, by: string): Promise<'done' | '
 
 export async function markCelebrationSeen(id: string, me: string): Promise<void> {
   if (blocked() || isDemo()) return;
-  await updateDoc(doc(db, 'errandCelebrations', id), { seenBy: arrayUnion(me) }).catch(() => {});
+  await updateDoc(doc(db, 'errandCelebrations', id), { seenBy: arrayUnion(me), replay: arrayRemove(me) }).catch(() => {});
 }
 
 // ── 꼼톡 호출어 ───────────────────────────────────────────────────────────
