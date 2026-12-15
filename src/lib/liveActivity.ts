@@ -35,6 +35,19 @@ export function applyLiveActivitySeen(
 /** 아침 7:10·저녁 5:50 날씨 칸(우댕 11/30 시안)이 extra 에 남기는 키 — notify-morning·notify-air-commute 가 쓴다. */
 export const WX_KEYS = ['wxMain', 'wxSub', 'wxLoc', 'wxScene', 'wxCaption', 'wxUntil'] as const;
 
+/** 슈퍼 꿀됑 미션 칸(우댕 폰에만, lib/errandLive.server.ts) — 앱을 열어도 지우지 않는다(마지막 미션이 끝나면 서버가 지움). */
+export const MSN_KEYS = ['msnLeft', 'msnDone', 'msnTitle', 'msnDue'] as const;
+
+/** 미션을 빼고도 칸에 보여 줄 게 남아 있나(낙서 12시간·선물·날씨 칸·공기 회복). 없으면 칸을 닫는다. */
+export function hasNonMissionContent(state: Record<string, unknown> | null | undefined, now = Date.now()): boolean {
+  if (!state) return false;
+  const doodle = typeof state.doodle === 'string' && typeof state.doodleAt === 'number' && state.doodleAt >= now - 12 * 60 * 60 * 1000;
+  const gift = Array.isArray(state.giftIds) && state.giftIds.length > 0;
+  const wx = typeof state.wxUntil === 'number' && state.wxUntil > now;
+  const better = typeof state.airBetterUntil === 'number' && state.airBetterUntil > now;
+  return doodle || gift || wx || better;
+}
+
 /** 공기 회복만 보여 주는 칸은 종료해도 되는지 판단한다. */
 export function shouldEndAirBetterActivity(
   state: Record<string, unknown> | null | undefined,
@@ -45,7 +58,8 @@ export function shouldEndAirBetterActivity(
     && typeof state.doodleAt === 'number'
     && state.doodleAt >= now - 12 * 60 * 60 * 1000;
   const hasGift = Array.isArray(state.giftIds) && state.giftIds.length > 0;
-  return !hasFreshDoodle && !hasGift;
+  const hasMission = typeof state.msnLeft === 'number' && state.msnLeft > 0;   // 미션 칸은 공기 회복 30분 뒤에도 남아야 한다
+  return !hasFreshDoodle && !hasGift && !hasMission;
 }
 
 export function mergeLiveActivityState(

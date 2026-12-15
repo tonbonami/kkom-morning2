@@ -32,5 +32,11 @@ struct KkomActivityAttributes: ActivityAttributes {
         var wxScene: String? = nil     // clear | rain | mask
         var wxCaption: String? = nil   // 그림 아래 한 줄
         var wxUntil: Double? = nil
+        // 슈퍼 꿀됑 미션(우댕 폰에만, 12/15 「잠금화면에도 뜨게… 꿀됑이는 깜빡하면 안되니까」) — 서버 lib/errandLive.server.ts 가 채운다.
+        //   msnLeft > 0 이면 앱을 열어도 칸을 끄지 않는다(LiveActivityBridge.endOnAppOpen). 옛 서버·옛 빌드와는 기본값 nil 로 맞는다.
+        var msnLeft: Int? = nil        // 남은 미션 수
+        var msnDone: Int? = nil        // 오늘 끝낸 수
+        var msnTitle: String? = nil    // 가장 급한 미션 제목
+        var msnDue: String? = nil      // 「오늘 안에」「오후 6:00까지」「기한 지남 · …」
     }
 }

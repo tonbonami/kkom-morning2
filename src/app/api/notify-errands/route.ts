@@ -2,12 +2,15 @@
 //   ① 「몇 시까지」 미션: 마감 1시간 전 한 번(reminderSentAt 도장). 꼼이가 기한을 고치면 updateErrand 가 도장을 비워 다시 알린다.
 //   ② 「오늘 안에」 미션이 저녁 8시(~10시59분)까지 남아 있으면 하루 한 번 묶어서(eveningNudgeDay 도장). 맡긴 지 1시간 안 된 건 뺀다.
 //   ③ 기한이 어제까지였던 미션이 남아 있으면 다음 날 아침 9시(~11시59분)에 하루 한 번 묶어서(overdueNudgeDay 도장).
+//   ④ 우댕 잠금화면 미션 칸(빌드 92~): 위 알림은 칸이 같이 울리고(alertUdaengMission), 알림이 없을 때도
+//      칸 내용이 바뀌었으면(마감이 지나 「기한 지남」, 자정에 「오늘 안에」→ 날짜) 조용히 고친다(syncMissionLive onlyIfChanged).
 //   「기한 없음」은 독촉하지 않는다. 우댕 12/15 「꿀됑이는 깜빡하면 안되니까」 → GPT 상의(scratchpad lock-consult) C안.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, getDocs, query, where, doc, runTransaction, Timestamp } from 'firebase/firestore';
 import { pushTo } from '@/lib/errandPush.server';
+import { alertUdaengMission, syncMissionLive } from '@/lib/errandLive.server';
 import { formatKstTime } from '@/lib/kst';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
@@ -60,7 +63,9 @@ export async function GET(req: NextRequest) {
     }).catch(() => false);
     if (!ok) continue;
     const title = String(x.title ?? '');
-    await pushTo(String(x.assignee ?? '우댕'), '슈퍼 꿀됑, 마감 1시간 전! ⏰', `"${title}" · ${formatKstTime(new Date(due))}까지`);
+    const to = String(x.assignee ?? '우댕');
+    const t = '슈퍼 꿀됑, 마감 1시간 전! ⏰', b = `"${title}" · ${formatKstTime(new Date(due))}까지`;
+    if (to === '우댕') await alertUdaengMission(t, b); else await pushTo(to, t, b);
     sent.push(d.id);
   }
 
@@ -81,7 +86,7 @@ export async function GET(req: NextRequest) {
     }).map((d) => d.id);
     const ids = await stampOnce(cand, 'eveningNudgeDay', today);
     if (ids.length) {
-      await pushTo('우댕', `슈퍼 꿀됑, 오늘의 미션 ${ids.length}개 남았어요 ⏰`, `${sumUp(ids)} · 오늘 안에`);
+      await alertUdaengMission(`슈퍼 꿀됑, 오늘의 미션 ${ids.length}개 남았어요 ⏰`, `${sumUp(ids)} · 오늘 안에`);
       evening = ids.length;
     }
   }
@@ -95,9 +100,12 @@ export async function GET(req: NextRequest) {
     }).map((d) => d.id);
     const ids = await stampOnce(cand, 'overdueNudgeDay', today);
     if (ids.length) {
-      await pushTo('우댕', `슈퍼 꿀됑, 기한 지난 미션 ${ids.length}개 있어요`, `${sumUp(ids)} · 꼼이가 기다려요`);
+      await alertUdaengMission(`슈퍼 꿀됑, 기한 지난 미션 ${ids.length}개 있어요`, `${sumUp(ids)} · 꼼이가 기다려요`);
       overdue = ids.length;
     }
   }
-  return NextResponse.json({ ok: true, open: snap.size, sent: sent.length, evening, overdue });
+  // ④ 알림이 없던 차례 — 칸 내용이 바뀌었으면 조용히 고친다(같으면 아무것도 안 함)
+  let live: unknown = null;
+  if (!sent.length && !evening && !overdue) live = await syncMissionLive({ onlyIfChanged: true }).catch(() => null);
+  return NextResponse.json({ ok: true, open: snap.size, sent: sent.length, evening, overdue, live });
 }

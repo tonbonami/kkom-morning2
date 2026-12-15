@@ -54,6 +54,7 @@ final class LiveActivityManager {
 
     func refreshTokenOwner() {
         if let token = lastStartToken { saveStartToken(token) }
+        reportCaps()   // 웹이 로그인 뒤 매 실행마다 register 를 부른다 → 사용자 키가 정해진 뒤 한 번씩
     }
 
     @available(iOS 16.2, *)
@@ -185,17 +186,49 @@ final class LiveActivityManager {
             $0.activityState == .active || $0.activityState == .stale
         }
         guard !visible.isEmpty else { return }
+        // 슈퍼 꿀됑 미션이 남아 있는 칸은 끄지 않는다(우댕 12/15 「꿀됑이는 깜빡하면 안되니까」).
+        //   봤으면 끝나는 것(낙서·날씨 칸·공기 회복)만 칸에서 지우고, 미션·선물은 남긴다. 마지막 미션을 끝내면 서버가 칸을 닫는다.
+        let keep = visible.filter { ($0.content.state.msnLeft ?? 0) > 0 }
+        let drop = visible.filter { ($0.content.state.msnLeft ?? 0) <= 0 }
+        let needClean = keep.contains { Self.hasSeenOnlyInfo($0.content.state) }
+        guard !drop.isEmpty || needClean else { return }   // 미션 칸만 떠 있고 지울 게 없으면 아무것도 안 한다(웹이 자주 부른다)
         endingOnOpen = true
-        tokenTask?.cancel()
-        activityStateTask?.cancel()
-        current = nil
+        if keep.isEmpty {
+            tokenTask?.cancel()
+            activityStateTask?.cancel()
+            current = nil
+        }
         Task { [weak self] in
-            for activity in visible {
+            for activity in drop {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
+            for activity in keep where Self.hasSeenOnlyInfo(activity.content.state) {
+                var s = activity.content.state
+                s.doodle = nil; s.doodleFrom = nil; s.doodleAt = nil; s.airBetterUntil = nil
+                s.wxMain = nil; s.wxSub = nil; s.wxLoc = nil; s.wxScene = nil; s.wxCaption = nil; s.wxUntil = nil
+                await activity.update(ActivityContent(state: s, staleDate: nil))
+            }
             await MainActor.run { self?.endingOnOpen = false }
-            self?.notifySeen()
+            self?.notifySeen(keepToken: !keep.isEmpty)
         }
+    }
+
+    /// 앱을 열어 봤으면 끝나는 정보가 칸에 있나(낙서·공기 회복·아침/저녁 날씨 칸).
+    @available(iOS 16.2, *)
+    private static func hasSeenOnlyInfo(_ s: KkomActivityAttributes.ContentState) -> Bool {
+        s.doodle != nil || s.airBetterUntil != nil || s.wxMain != nil || s.wxSub != nil || s.wxUntil != nil
+    }
+
+    /// 서버에 「이 폰은 미션 칸을 그릴 줄 안다」고 알린다 — 옛 빌드엔 미션 칸을 보내지 않게(서버 liveActivityCaps).
+    func reportCaps() {
+        let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
+        guard userKey == "udaeng" || userKey == "kkomi",
+              let url = URL(string: "https://kkommorning-v2.vercel.app/api/live-activity/event") else { return }
+        let from = userKey == "udaeng" ? "우댕" : "꼼이"
+        var req = URLRequest(url: url); req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "kind": "caps", "caps": ["mission"]])
+        URLSession.shared.dataTask(with: req).resume()
     }
 
     @available(iOS 16.2, *)
@@ -238,14 +271,15 @@ final class LiveActivityManager {
         }
     }
 
-    private func notifySeen() {
+    private func notifySeen(keepToken: Bool = false) {
         let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
         guard userKey == "udaeng" || userKey == "kkomi",
               let url = URL(string: "https://kkommorning-v2.vercel.app/api/live-activity/event") else { return }
         let from = userKey == "udaeng" ? "우댕" : "꼼이"
         var req = URLRequest(url: url); req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "kind": "seen"])
+        // keepToken: 미션 칸이 남아 있으니 서버가 update 토큰을 지우면 안 된다(지우면 체크해도 칸이 안 바뀜).
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "kind": "seen", "keep": keepToken])
         URLSession.shared.dataTask(with: req).resume()
     }
 
@@ -324,6 +358,14 @@ final class LiveActivityManager {
             case "wx-mask":
                 s.airLoc = "호평동"; s.airGrade = "나쁨"; s.pm10 = 95; s.pm25 = 40; s.temp = 6; s.skyEmoji = "☁️"
                 s.wxMain = "낮 12°"; s.wxSub = "오후 2시 · 비 소식 없음"; s.wxLoc = "호평동"; s.wxScene = "mask"; s.wxCaption = "마스크 꼭 챙겨"; s.wxUntil = now + 3600 * 1000
+            case "mission", "mission-one", "mission-wx", "mission-late":
+                // 슈퍼 꿀됑 미션 칸(우댕 폰) — 견본 제목은 일반 예시
+                s.partnerName = "꼼이"
+                s.msnLeft = scene == "mission-one" ? 1 : 2; s.msnDone = scene == "mission-one" ? 1 : 0
+                s.msnTitle = "세탁소에 겨울 코트 맡기기"; s.msnDue = scene == "mission-late" ? "기한 지남 · 12월 14일" : "오늘 안에"
+                if scene == "mission-wx" {
+                    s.wxMain = "낮 7°"; s.wxSub = "오후 3시 · 비 소식 없음"; s.wxLoc = "호평동"; s.wxScene = "clear"; s.wxCaption = "숨 쉬기 좋은 날"; s.wxUntil = now + 3600 * 1000
+                }
             default: break
             }
             do {

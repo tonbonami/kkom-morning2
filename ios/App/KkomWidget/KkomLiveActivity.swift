@@ -58,6 +58,8 @@ private struct KkomPresentation {
     /// 아침 7:10·저녁 5:50 날씨 칸(우댕 11/30 시안) — 굵은 줄·작은 줄·동네 줄. wxUntil 지나면 nil.
     let weatherLine: (main: String?, sub: String?, loc: String?)?
     let weatherAsset: (name: String, caption: String, tint: Color)?
+    /// 슈퍼 꿀됑 미션(우댕 폰에만, 12/15) — 남은 게 있을 때만. 칸 왼쪽을 미션이 차지한다.
+    let mission: (left: Int, done: Int, title: String, due: String?)?
     let primaryScene: KkomScene
 
     init(state: KkomActivityAttributes.ContentState, now: Date = Date()) {
@@ -135,6 +137,12 @@ private struct KkomPresentation {
         } else {
             self.weatherLine = nil
             self.weatherAsset = nil
+        }
+
+        if let left = state.msnLeft, left > 0, let title = state.msnTitle?.nonEmptyTrimmed {
+            self.mission = (left, max(0, state.msnDone ?? 0), title, state.msnDue?.nonEmptyTrimmed)
+        } else {
+            self.mission = nil
         }
 
         // 우선순위: 낙서 > 선물 > 날씨 칸 > 공기 캐릭터
@@ -377,6 +385,93 @@ struct LockLiveView: View {
             return true
         }()
 
+        if let m = presentation.mission {
+            missionBody(m, presentation: presentation, hasScene: hasScene)
+        } else {
+            plainBody(presentation: presentation, hasScene: hasScene)
+        }
+    }
+
+    // MARK: 슈퍼 꿀됑 미션 칸(우댕 12/15) — 왼쪽: 미션 세 줄 + 작은 날씨 줄, 오른쪽: 낙서·선물·날씨 그림, 없으면 날아가는 꿀됑
+    private func missionBody(_ m: (left: Int, done: Int, title: String, due: String?), presentation: KkomPresentation, hasScene: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text("슈퍼 꿀됑 미션")
+                        .font(.system(size: 12.5, weight: .heavy))
+                        .foregroundColor(.cRose)
+                    Text(m.done > 0 ? "\(m.done)/\(m.done + m.left) 완료" : "\(m.left)개 남음")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.cRose.opacity(0.13))
+                        .foregroundColor(.cRose)
+                        .clipShape(Capsule())
+                        .lineLimit(1)
+                }
+                Text(m.title)
+                    .font(.system(size: 21, weight: .heavy))
+                    .foregroundColor(.cInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                HStack(spacing: 6) {
+                    if let due = m.due {
+                        Text(due)
+                            .font(.system(size: 12.5, weight: .bold))
+                            .foregroundColor(due.hasPrefix("기한 지남") ? Color(red: 0.76, green: 0.44, blue: 0.05) : .cInkSoft)
+                            .lineLimit(1)
+                    }
+                    if m.left > 1 {
+                        Text("외 \(m.left - 1)개")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.cInkSoft)
+                    }
+                }
+                Spacer(minLength: 2)
+                missionWeatherRow(presentation)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if hasScene {
+                sceneSlotView(presentation.primaryScene)
+                    .frame(width: 118)
+            } else {
+                Image("kkul_superfly")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 104, height: 104)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(maxHeight: 156)
+        .background(Color.cCream)
+    }
+
+    /// 미션 칸 아래 작은 날씨 줄 — 「⛅ 3° · 보통 · 서울 중구」
+    private func missionWeatherRow(_ p: KkomPresentation) -> some View {
+        HStack(spacing: 5) {
+            if let temp = state.temp {
+                Text("\(state.skyEmoji) \(temp)°")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.cInk)
+            }
+            if let grade = airGrade {
+                Text(grade)
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(.airColor(grade: grade))
+            }
+            if let location = p.weatherLine?.loc ?? airLocation {
+                Text(location)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.cInkSoft)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+
+    private func plainBody(presentation: KkomPresentation, hasScene: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 // 1. 날씨
@@ -659,6 +754,19 @@ struct KkomLiveActivity: Widget {
                         }
 
                     case .air, .none:
+                        if let m = presentation.mission {
+                            VStack(spacing: 2) {
+                                Text(m.title)
+                                    .font(.system(size: 16, weight: .heavy))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                Text([m.due, m.left > 1 ? "외 \(m.left - 1)개" : nil].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(.gray)
+                                    .lineLimit(1)
+                            }
+                        } else {
                         VStack(spacing: 2) {
                             if let grade = context.state.airGrade?.nonEmptyTrimmed {
                                 HStack(spacing: 6) {
@@ -687,11 +795,16 @@ struct KkomLiveActivity: Widget {
                                     .foregroundColor(.gray)
                             }
                         }
+                        }
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack(spacing: 8) {
-                        if let dday = context.state.dday.nonEmptyTrimmed {
+                        if let m = presentation.mission {
+                            Text(m.done > 0 ? "슈퍼 꿀됑 미션 · \(m.done)/\(m.done + m.left)" : "슈퍼 꿀됑 미션 · \(m.left)개")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.cRose)
+                        } else if let dday = context.state.dday.nonEmptyTrimmed {
                             Text(dday)
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(.cRose)
@@ -731,6 +844,11 @@ struct KkomLiveActivity: Widget {
                 .foregroundColor(.cRose)
         } else if let newestId = presentation.newestGiftId {
             GiftItemBadge(id: newestId, size: 17)
+        } else if presentation.mission != nil {
+            Image("kkul_superfly_s")   // 작은 아일랜드는 큰 그림을 못 그린다(회색 네모) — 66px 따로
+                .resizable()
+                .scaledToFit()
+                .frame(width: 22, height: 22)
         } else {
             // 왜: 새로운 이벤트가 없을 때는 둘의 접속 상태를 가장 먼저 보여 준다.
             Image(systemName: online ? "heart.fill" : "heart")
@@ -746,6 +864,10 @@ struct KkomLiveActivity: Widget {
                 .foregroundColor(.cRose)
         } else if presentation.newestGiftId != nil {
             Text("선물")
+                .font(.system(size: 12, weight: .heavy))
+                .foregroundColor(.cRose)
+        } else if let m = presentation.mission {
+            Text("미션 \(m.left)")
                 .font(.system(size: 12, weight: .heavy))
                 .foregroundColor(.cRose)
         } else {

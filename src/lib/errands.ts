@@ -120,7 +120,8 @@ export function errandBoard(list: Errand[], now: Date): ErrandBoard {
 function toDate(v: unknown): Date | null {
   return v instanceof Timestamp ? v.toDate() : null;
 }
-function fromDoc(id: string, x: Record<string, unknown>): Errand {
+/** Firestore 문서 → Errand(서버 lib/errandLive.server.ts 도 쓴다) */
+export function errandFromDoc(id: string, x: Record<string, unknown>): Errand {
   return {
     id,
     title: typeof x.title === 'string' ? x.title : '',
@@ -138,7 +139,7 @@ function fromDoc(id: string, x: Record<string, unknown>): Errand {
 /** 최근 맡긴 일(끝낸 것·취소한 것 포함 80개) — 홈 카드가 남은 일과 오늘 끝낸 일을 골라 쓴다. */
 export function subscribeErrands(cb: (list: Errand[]) => void): () => void {
   const q = query(collection(db, 'errands'), orderBy('createdAt', 'desc'), limit(80));
-  return onSnapshot(q, (snap) => cb(snap.docs.map((d) => fromDoc(d.id, d.data({ serverTimestamps: 'estimate' })))), () => {});
+  return onSnapshot(q, (snap) => cb(snap.docs.map((d) => errandFromDoc(d.id, d.data({ serverTimestamps: 'estimate' })))), () => {});
 }
 
 /** 아직 내가 안 본 작별 장면(최근 3일). */
@@ -165,7 +166,7 @@ export interface Deadline { type: DeadlineType; dueDay: string | null; dueAt: Da
 /** 연습 모드는 진짜 저장을 막는다 — 단 에뮬레이터(가짜 저장소)면 시험하게 둔다(꼼톡 보관함과 같음). */
 function blocked(): boolean { return isPractice() && !usingEmulator; }
 
-function pushErrand(errandId: string, event: 'assigned' | 'done' | 'cancelled'): void {
+function pushErrand(errandId: string, event: 'assigned' | 'done' | 'cancelled' | 'edited'): void {
   if (isDemo() || usingEmulator) return;
   fetch('/api/errand-push', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -206,6 +207,7 @@ export async function updateErrand(id: string, title: string, dl: Deadline): Pro
     title: t, deadlineType: dl.type, dueDay: dl.dueDay, dueAt: dl.dueAt ? Timestamp.fromDate(dl.dueAt) : null,
     reminderSentAt: null, updatedAt: isDemo() ? Timestamp.now() : serverTimestamp(),
   }));
+  pushErrand(id, 'edited');   // 알림은 없고 우댕 잠금화면 칸만 새 제목·기한으로
 }
 
 export async function cancelErrand(id: string): Promise<void> {
@@ -232,7 +234,7 @@ export async function completeErrand(id: string, by: string): Promise<'done' | '
   const res = await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) return 'already' as const;
-    const e = fromDoc(snap.id, snap.data());
+    const e = errandFromDoc(snap.id, snap.data());
     if (e.status !== 'open') return 'already' as const;
     title = e.title;
     wasBundle = inTodayBundle(e, new Date());
@@ -249,13 +251,13 @@ export async function completeErrand(id: string, by: string): Promise<'done' | '
   try {
     const now = new Date();
     const openSnap = await getDocs(query(collection(db, 'errands'), where('status', '==', 'open')));
-    const open = openSnap.docs.map((d) => fromDoc(d.id, d.data()));
+    const open = openSnap.docs.map((d) => errandFromDoc(d.id, d.data()));
     const bundleLeft = open.filter((e) => inTodayBundle(e, now)).length;
     if ((wasBundle && bundleLeft === 0) || open.length === 0) {
       const day = kstYmd(now);
       // ⚠️ status + completedAt 정렬은 복합 색인이 필요해서, 최근 것을 받아 여기서 거른다(얼마 안 된다).
       const recent = await getDocs(query(collection(db, 'errands'), orderBy('createdAt', 'desc'), limit(80)));
-      const titles = recent.docs.map((d) => fromDoc(d.id, d.data({ serverTimestamps: 'estimate' })))
+      const titles = recent.docs.map((d) => errandFromDoc(d.id, d.data({ serverTimestamps: 'estimate' })))
         .filter((e) => e.status === 'done' && e.completedAt && kstYmd(e.completedAt) === day).map((e) => e.title);
       // id = 날짜-오늘 끝낸 수: 두 개를 거의 동시에 끝내도 한 장(같은 id, 있으면 그대로), 같은 날 또 다 끝내면 새 장.
       const list = titles.length ? titles : [title];

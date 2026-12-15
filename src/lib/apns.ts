@@ -227,7 +227,8 @@ export async function deliverLiveActivity(
   }
 
   const nowMs = Date.now();
-  const mode = chooseLiveActivityDelivery(update, start, nowMs);
+  // 닫기(end)는 오래된 update 토큰으로도 보낸다 — 7.5시간 지난 칸에 「start」로 닫기를 보낼 수는 없고, 안 닫으면 끝난 미션이 잠금화면에 남는다.
+  const mode = opts?.endAtMs && update?.token ? 'update' : chooseLiveActivityDelivery(update, start, nowMs);
   if (mode === 'none') return false;
   if (mode === 'start' && opts?.allowStart === false) return false;
 

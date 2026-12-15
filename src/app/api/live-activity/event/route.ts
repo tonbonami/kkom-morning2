@@ -7,7 +7,11 @@ import { writeWidgetDoodle } from '@/lib/widgetPhotoServer';
 
 type EventBody = {
   from?: string;
-  kind?: 'doodle' | 'gift' | 'gift-clear' | 'seen';
+  kind?: 'doodle' | 'gift' | 'gift-clear' | 'seen' | 'caps';
+  /** seen: 미션 칸이 남아 있어 앱이 칸을 끄지 않았다 → update 토큰을 지우지 말 것(빌드 92~) */
+  keep?: boolean;
+  /** caps: 이 폰의 앱이 그릴 줄 아는 칸 — ['mission'](빌드 92~) */
+  caps?: string[];
   doodle?: string;
   sessionId?: string;
   items?: string[];
@@ -81,13 +85,21 @@ export async function POST(req: NextRequest) {
   const root = adminRtdb();
   if (!root) return NextResponse.json({ ok: true, skipped: 'admin unavailable' });
 
+  if (body.kind === 'caps') {
+    // 새 빌드가 「미션 칸을 그릴 줄 안다」고 알린다 — 옛 빌드엔 미션 칸을 안 보낸다(lib/errandLive.server.ts).
+    const caps = (body.caps ?? []).filter((c): c is string => c === 'mission');
+    await root.ref(`liveActivityCaps/${keyForName(body.from)}`).set({ mission: caps.includes('mission'), at: now });
+    return NextResponse.json({ ok: true });
+  }
+
   if (body.kind === 'seen') {
     const ownerKey = keyForName(body.from);
     const tokenRef = root.ref(`liveActivityTokens/${ownerKey}`);
     const extraRef = root.ref(`liveActivityExtra/${ownerKey}`);
     // 왜: 앱을 열어 본 낙서·공기 회복은 다음 선물 칸을 가리지 않게 지우되 선물은 남긴다.
+    //   미션 칸이 남아 있으면(keep) 앱이 칸을 끄지 않았으니 update 토큰은 그대로 둔다.
     await Promise.all([
-      tokenRef.remove(),
+      body.keep === true ? Promise.resolve() : tokenRef.remove(),
       extraRef.transaction((old) => applyLiveActivitySeen(null, old as Record<string, unknown> | null).extra),
     ]);
     return NextResponse.json({ ok: true });

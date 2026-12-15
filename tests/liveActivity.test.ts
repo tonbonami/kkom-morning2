@@ -3,6 +3,7 @@ import {
   applyLiveActivitySeen,
   chooseLiveActivityDelivery,
   fitLiveActivityState,
+  hasNonMissionContent,
   mergeLiveActivityState,
   shouldEndAirBetterActivity,
 } from '../src/lib/liveActivity';
@@ -70,5 +71,28 @@ describe('Live Activity 상태 합치기와 크기 제한', () => {
     expect(result.state.doodle).toBeUndefined();
     expect(result.state.giftIds).toEqual(['cake']);
     expect(result.bytes).toBeLessThanOrEqual(3500);
+  });
+});
+
+describe('슈퍼 꿀됑 미션 칸(우댕 폰, 12/15)', () => {
+  const msn = { msnLeft: 2, msnDone: 0, msnTitle: '세탁소에 겨울 코트 맡기기', msnDue: '오늘 안에' };
+  it('앱을 열어 봐도 미션은 남는다(낙서·날씨만 지움)', () => {
+    const r = applyLiveActivitySeen(null, { ...msn, doodle: '1:x', doodleAt: NOW, wxMain: '낮 7°', wxUntil: NOW + 1000 });
+    expect(r.extra).toEqual(msn);
+  });
+  it('공기 회복 30분이 지나도 미션이 있으면 칸을 닫지 않는다', () => {
+    expect(shouldEndAirBetterActivity({ airBetterUntil: NOW + 1000 }, NOW)).toBe(true);
+    expect(shouldEndAirBetterActivity({ airBetterUntil: NOW + 1000, ...msn }, NOW)).toBe(false);
+  });
+  it('미션 말고 볼거리가 있나 — 낙서·선물·날씨 칸·공기 회복', () => {
+    expect(hasNonMissionContent({ ...msn }, NOW)).toBe(false);
+    expect(hasNonMissionContent({ giftIds: ['cake'] }, NOW)).toBe(true);
+    expect(hasNonMissionContent({ wxUntil: NOW + 1 }, NOW)).toBe(true);
+    expect(hasNonMissionContent({ wxUntil: NOW - 1 }, NOW)).toBe(false);
+    expect(hasNonMissionContent({ doodle: '1:x', doodleAt: NOW - 13 * 3600_000 }, NOW)).toBe(false);
+  });
+  it('다른 칸 갱신(날씨·선물)도 미션 줄을 같이 싣는다', () => {
+    const m = mergeLiveActivityState({ partnerName: '꼼이', temp: 3 }, { ...msn, giftIds: ['cake'] }, NOW);
+    expect(m).toMatchObject({ ...msn, giftIds: ['cake'] });
   });
 });
