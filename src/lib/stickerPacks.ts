@@ -239,6 +239,22 @@ export const FLY_SCENES: { word: string; image: string; openOn: string }[] = [
   { word: '봄소풍',        image: '/emo/uri/40-fly-picnic.webp',  openOn: '2027-04-24' },  // 딸기·샌드위치, 꽃밭
 ];
 
+// 꼼톡 새 이모티콘 9 — 최근 꼼톡에서 자주 치는 말을 그림으로(GPT 회의 art/emo-talk-1217 → 젠스파크 P줄, 원본 art/genspark/P/clean).
+//   우댕 「새이모티콘 올려줘. 공고 올리지는 말고」 2026-12-17 — 홈 공지(notices.ts) 없이 조용히, FLY_SCENES 처럼 openOn(KST 아침 6시)에 하루 한 장씩.
+//   tab = 들어갈 꼼톡 서랍 탭(꼼이 혼자 = 말티푸, 꿀됑 혼자 = 꿀됑, 둘이 = 우리). 글자 없음.
+//   ⚠️ 편지·다꾸 답장 목록(SAI/KKUL/URI_STICKERS)에는 아직 안 넣음 — 다 열린 뒤(12/25 넘어) 옮길 것.
+export const DAILY_STICKERS: { tab: 'maltipoo' | 'kkul' | 'uri'; word: string; image: string; openOn: string }[] = [
+  { tab: 'uri',      word: '내 강아지',   image: '/emo/uri/44-mydoggy.webp',       openOn: '2026-12-17' }, // 꿀됑이 꼼이를 머리 위로 번쩍, 자랑하듯 ^^
+  { tab: 'maltipoo', word: '다녀올게',    image: '/emo/sai/goodbye.webp',          openOn: '2026-12-18' }, // 가방 메고 문 밖으로 달려가며 뒤돌아 손 흔듦
+  { tab: 'kkul',     word: '꺄',          image: '/emo/kkuldaeng/31-kya.webp',     openOn: '2026-12-19' }, // > < 눈, 빨간 볼 누르고 발 동동
+  { tab: 'maltipoo', word: '우와',        image: '/emo/sai/wow.webp',              openOn: '2026-12-20' }, // 뒤로 폴짝, 두 앞발 번쩍, 입 O, 큰 별빛
+  { tab: 'uri',      word: '똑댕이',      image: '/emo/uri/45-ttokdaeng.webp',     openOn: '2026-12-21' }, // 꼼이가 꿀됑 머리에 왕관, 전구 반짝
+  { tab: 'kkul',     word: '다녀와',      image: '/emo/kkuldaeng/30-seeyou.webp',  openOn: '2026-12-22' }, // 문 앞에서 두 앞발 흔들어 배웅, 하트가 날아감
+  { tab: 'maltipoo', word: '맛있게 먹어', image: '/emo/sai/eatwell.webp',          openOn: '2026-12-23' }, // 김이 하트로 피는 큰 밥그릇을 안고 웃음
+  { tab: 'kkul',     word: '부끄',        image: '/emo/kkuldaeng/32-shy.webp',     openOn: '2026-12-24' }, // 얼굴 가리고 한 눈 빼꼼, 발끝으로 바닥에 동그라미
+  { tab: 'uri',      word: '걱정마',      image: '/emo/uri/43-noworry.webp',       openOn: '2026-12-25' }, // 꿀됑이 부채로 꼼이 머리 위 걱정 구름을 날려 보냄
+];
+
 // 겨울 탭 — 크리스마스 8 + 겨울 일상 8 + 연말 인사 4 + 새해 4(꿀됑·꼼이). 우댕 「크리스마스 그림 다 OK」「겨울·연말도 다 OK, 꼼톡에 넣어줘」 2026-11-29.
 //   원본 kkom-upgrade/art/{xmas8,winter8,ye8}, 만드는 스크립트 art/winter-pack.py. ⚠️ 파일 이름 = 편지 이모티콘 id 라 바꾸지 말 것.
 export const WINTER_STICKERS: { word: string; image: string }[] = [

@@ -2,11 +2,11 @@
 import { describe, it, expect } from 'vitest';
 import { makeDoc, searchDocs, searchStrong, type EmoDoc } from './emoSearch';
 import { EMO_META } from './emoMeta';
-import { ANIM_STICKERS, SAI_STICKERS, KKOM_OFFICE_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, URI_STICKERS, WINTER_STICKERS, DANG_STICKERS, KKOM_STICKERS } from './stickerPacks';
+import { ANIM_STICKERS, SAI_STICKERS, KKOM_OFFICE_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, URI_STICKERS, WINTER_STICKERS, DANG_STICKERS, KKOM_STICKERS, DAILY_STICKERS } from './stickerPacks';
 import { SAIDAMI_STICKERS } from './miniEmoticons';
 
 const bare = (s: string) => s.split('?')[0];
-const lists = [ANIM_STICKERS, SAI_STICKERS, KKOM_OFFICE_STICKERS, SAIDAMI_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, URI_STICKERS, WINTER_STICKERS, DANG_STICKERS, KKOM_STICKERS];
+const lists = [ANIM_STICKERS, SAI_STICKERS, KKOM_OFFICE_STICKERS, SAIDAMI_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, URI_STICKERS, WINTER_STICKERS, DANG_STICKERS, KKOM_STICKERS, DAILY_STICKERS];
 const docs: EmoDoc<string>[] = [];
 const seen = new Set<string>();
 for (const list of lists) for (const s of list) {
@@ -69,6 +69,12 @@ describe('이모티콘 찾기(피클 2편 기준선의 실패를 고침)', () =>
     expect(find('슈퍼꼼이')[0]).toBe(fly);
     expect(find('슈퍼꼼슌')).toEqual(expect.arrayContaining([fly, rescue]));
     for (const w of ['슈퍼', '구해줄게', '지켜줄게']) expect(find(w)).toEqual(expect.arrayContaining([fly, rescue]));
+  });
+  it('꼼톡 새 이모티콘 9(12/17, 하루 한 장씩) — 제 이름으로 치면 맨 앞(「부끄」는 꼼이 움짤과 같은 이름이라 둘째 안)', () => {
+    for (const d of DAILY_STICKERS) expect(find(d.word).slice(0, 2)).toContain(d.image);
+    expect(find('꺄')[0]).toBe('/emo/kkuldaeng/31-kya.webp');
+    expect(find('내 강아지')[0]).toBe('/emo/uri/44-mydoggy.webp');
+    expect(find('똑댕이')[0]).toBe('/emo/uri/45-ttokdaeng.webp');
   });
   it('「꿀랑이」「어흥」「호랑이」 → 호랑이인 척하는 꿀됑이 맨 위', () => {
     for (const w of ['꿀랑이', '어흥', '호랑이', '무섭지']) expect(find(w)[0]).toBe('/emo/kkuldaeng/29-kkulrang.webp');

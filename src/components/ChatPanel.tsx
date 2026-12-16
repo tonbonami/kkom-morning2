@@ -51,7 +51,7 @@ function laughPans(sentAt: Date | null | undefined): readonly LaughVariant[] {
   return isReleased(UPSIDE_OPEN_ON, (sentAt ?? new Date()).getTime()) ? [...LAUGH_VARIANTS, 'upside'] : LAUGH_VARIANTS;
 }
 import { SAIDAMI_STICKERS, MINI_BY_WORD, TEXT_STICKER_BY_SENDER, senderSticker } from '@/lib/miniEmoticons';
-import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, URI_STICKERS, SAI_STICKERS, WINTER_STICKERS, FLY_SCENES } from '@/lib/stickerPacks';
+import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, URI_STICKERS, SAI_STICKERS, WINTER_STICKERS, FLY_SCENES, DAILY_STICKERS } from '@/lib/stickerPacks';
 import { isFresh, isReleased, releaseKey } from '@/lib/stickerRelease';
 import ZoomableImage from '@/components/ZoomableImage';
 
@@ -181,8 +181,13 @@ const textStickerSrc = (w: string, at?: Date | null) => {
 };
 // 배경 있는 풀씬 스티커 — 채팅에서 꽉 차게 크게 렌더한다.
 const FULL_STICKERS = new Set(['/pochacco_couple/heli.webp', '/emo/uri/22-fly.webp', ...FLY_SCENES.map((s) => s.image)]);
-// 바구니 비행 장면 중 날짜가 된 것만(lib/stickerRelease — 하루씩 연다). 새로 열린 그림 → 「새」 표시.
-const FRESH_FLY = (now = Date.now()) => new Set(FLY_SCENES.filter((s) => isFresh(s.openOn, now)).map((s) => s.image));
+// 하루씩 여는 그림(lib/stickerRelease — 바구니 비행 장면 + 꼼톡 새 이모티콘) 중 오늘 막 열린 것 → 「새」 표시. 탭별 그림 주소.
+const FRESH_BY_TAB = (now = Date.now()): Record<string, string[]> => {
+  const m: Record<string, string[]> = {};
+  for (const s of FLY_SCENES) if (isFresh(s.openOn, now)) (m.uri ??= []).push(s.image);
+  for (const s of DAILY_STICKERS) if (isFresh(s.openOn, now)) (m[s.tab] ??= []).push(s.image);
+  return m;
+};
 // 스티커 소스가 동영상(mp4/webm/mov)인지 → <video>로 진짜 재생. 아니면 정지 이미지.
 const isVideoSrc = (src: string) => /\.(mp4|webm|mov)$/i.test(src);
 const posterOf = (src: string) => src.replace(/\.(mp4|webm|mov)$/i, '-poster.webp');
@@ -553,9 +558,9 @@ type EmoHit = EmoPick & { thumb: string; video?: boolean };
 // onlyFor = 그 사람 서랍에만 있는 그림(기분 얼굴 — 우댕은 꿀됑, 꼼이는 꼼이). 다른 사람 찾기·추천·짝 답장엔 안 낸다.
 type DrawerItem = EmoHit & { alias: PreparedAlias; onlyFor?: string };
 let ALL_DRAWER_ITEMS: DrawerItem[] | null = null;
-let ALL_DRAWER_KEY = '';   // 하루씩 여는 그림(FLY_SCENES)이 새로 열리면 목록을 다시 만든다
+let ALL_DRAWER_KEY = '';   // 하루씩 여는 그림(FLY_SCENES·DAILY_STICKERS)이 새로 열리면 목록을 다시 만든다
 function allDrawerItems() {
-  const rk = releaseKey(FLY_SCENES);
+  const rk = releaseKey([...FLY_SCENES, ...DAILY_STICKERS]);
   if (ALL_DRAWER_ITEMS && ALL_DRAWER_KEY === rk) return ALL_DRAWER_ITEMS;
   ALL_DRAWER_KEY = rk; EMO_DOCS = null;
   const out: DrawerItem[] = [];
@@ -581,6 +586,7 @@ function allDrawerItems() {
   URI_STICKERS.forEach((s) => put('uri', s.word, s.image, s.image));
   MOVE_TO_URI.forEach((s) => put('uri', s.word, s.image, s.image));
   FLY_SCENES.forEach((s) => { if (isReleased(s.openOn)) put('uri', s.word, s.image, s.image); });
+  DAILY_STICKERS.forEach((s) => { if (isReleased(s.openOn)) put(s.tab, s.word, s.image, s.image); });
   WINTER_STICKERS.forEach((s) => put('winter', s.word, s.image, s.image));
   return (ALL_DRAWER_ITEMS = out);
 }
@@ -1124,19 +1130,22 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const packTabs = useMemo(() => defaultPacks(me) as (PackTab & { id: StickerMode })[], [me]);
   const dragTabs = useMemo(() => withoutHidden(withOrder(packTabs, pickPrefs), pickPrefs), [packTabs, pickPrefs]);
   const stickerTabs = useMemo(() => [STICKER_TABS[0], ...dragTabs], [dragTabs]);
-  // 하루씩 여는 바구니 장면(lib/stickerRelease) — 서랍을 열 때마다 오늘 열린 그림을 다시 센다.
-  //   「우리」 탭 얼굴에 분홍 점(그 탭을 한 번 보면 꺼짐) + 그림 칸 맨 앞에 「새」(열린 뒤 하루).
+  // 하루씩 여는 그림(lib/stickerRelease — 바구니 장면·꼼톡 새 이모티콘) — 서랍을 열 때마다 오늘 열린 그림을 다시 센다.
+  //   그 그림이 든 탭 얼굴에 분홍 점(그 탭을 한 번 보면 꺼짐) + 그림 칸 맨 앞에 「새」(열린 뒤 하루).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const freshFly = useMemo(() => FRESH_FLY(), [stickerOpen]);
-  const freshKey = useMemo(() => [...freshFly].sort().join('|'), [freshFly]);
-  const [freshSeen, setFreshSeen] = useState('');
-  useEffect(() => { try { setFreshSeen(localStorage.getItem('kkom-emo-fresh-seen') ?? ''); } catch { /* 없음 */ } }, []);
+  const freshByTab = useMemo(() => FRESH_BY_TAB(), [stickerOpen]);
+  const freshNew = useMemo(() => new Set(Object.values(freshByTab).flat()), [freshByTab]);
+  const freshKeyOf = useCallback((tab: string) => [...(freshByTab[tab] ?? [])].sort().join('|'), [freshByTab]);
+  const [freshSeen, setFreshSeen] = useState<Record<string, string>>({});
+  useEffect(() => { try { setFreshSeen(JSON.parse(localStorage.getItem('kkom-emo-fresh-seen2') ?? '{}') ?? {}); } catch { /* 없음 */ } }, []);
   useEffect(() => {
-    if (!stickerOpen || stickerMode !== 'uri' || !freshKey || freshSeen === freshKey) return;
-    setFreshSeen(freshKey);
-    try { localStorage.setItem('kkom-emo-fresh-seen', freshKey); } catch { /* 무시 */ }
-  }, [stickerOpen, stickerMode, freshKey, freshSeen]);
-  const uriFreshDot = !!freshKey && freshSeen !== freshKey;
+    const k = freshKeyOf(stickerMode);
+    if (!stickerOpen || !k || freshSeen[stickerMode] === k) return;
+    const next = { ...freshSeen, [stickerMode]: k };
+    setFreshSeen(next);
+    try { localStorage.setItem('kkom-emo-fresh-seen2', JSON.stringify(next)); } catch { /* 무시 */ }
+  }, [stickerOpen, stickerMode, freshKeyOf, freshSeen]);
+  const freshDot = (tab: string) => { const k = freshKeyOf(tab); return !!k && freshSeen[tab] !== k; };
   // ★·자주·최근 — 기록은 그대로 두고 숨긴 팩만 화면에서 뺀다(다시 표시하면 돌아온다).
   const favShown = favPicks.filter((p) => packShown(p.mode));
   const recentShown = recentPicks.filter((p) => packShown(p.mode));
@@ -1818,12 +1827,15 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           ? <video src={p.image} poster={posterOf(p.image)} muted loop autoPlay playsInline className="pointer-events-none w-[88%] h-[88%] object-contain" />
           : /* eslint-disable-next-line @next/next/no-img-element */ <img src={p.thumb ?? drawerThumb(p.image)} alt="" draggable={false} loading="lazy" decoding="async" className="pointer-events-none w-[88%] h-[88%] object-contain" />}
         {fav && <span aria-hidden className="absolute right-1 top-0.5 text-[12px] leading-none text-[#FB7BA8]">★</span>}
-        {freshFly.has(p.image) && <span aria-hidden className="absolute left-1 top-1 rounded-full bg-[#FF5C8A] px-1.5 py-[2px] text-[10px] font-bold leading-none text-white shadow-sm">새</span>}
+        {freshNew.has(p.image) && <span aria-hidden className="absolute left-1 top-1 rounded-full bg-[#FF5C8A] px-1.5 py-[2px] text-[10px] font-bold leading-none text-white shadow-sm">새</span>}
       </button>
     );
   };
   const tabItems = (mode: StickerMode, items: SItem[]): SItem[] =>
     sortByPop(items.filter((x) => !isDrawerHidden(x.image) && (mode === 'uri' || !isMovedToUri(x.image))), (x) => favIds.has(emoId({ mode, key: x.key })));
+  // 하루씩 여는 꼼톡 새 이모티콘 중 열린 것(그 탭 몫) · 오늘 열린 그림은 탭 맨 앞에
+  const dailyOf = (tab: StickerMode) => DAILY_STICKERS.filter((s) => s.tab === tab && isReleased(s.openOn));
+  const freshFirst = (items: SItem[]) => [...items.filter((x) => freshNew.has(x.image)), ...items.filter((x) => !freshNew.has(x.image))];
   const stickerSections = (mode: StickerMode): { label?: string; items: SItem[] }[] => {
     switch (mode) {
       // 상황 탭 — 칩 하나면 소제목 없이, 「전체」면 12상황 소제목
@@ -1831,17 +1843,16 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       // 캐릭터 탭 안 — B안(2026-12-03): ★ 즐겨찾기 먼저, 그다음 꼼톡에서 많이 쓴 순(lib/emoDrawer sortByPop). 예전엔 상황 순이라
       //   47번 쓴 「꼼슌아」가 34장 중 30번째였다(Aside). 서랍에서 숨긴 그림은 빼고, 혼자 탭의 커플 그림은 「우리」로.
       case 'gif': return [{ items: tabItems('gif', ANIM_STICKERS.map((s) => ({ key: s.word, image: s.image, thumb: s.still }))) }];
-      case 'kkul': return [{ items: tabItems('kkul', KKUL_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'kkul': return [{ items: freshFirst(tabItems('kkul', [...KKUL_STICKERS, ...dailyOf('kkul')].map((s) => ({ key: s.word, image: s.image })))) }];
       case 'kkulgif': return [{ items: tabItems('kkulgif', KKUL_ANIM.map((s) => ({ key: s.word, image: s.image, thumb: drawerThumb(s.image) }))) }];
       case 'kkulg': return [{ items: tabItems('kkulg', KKUL_GLASSES_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
       case 'winter': return [{ items: tabItems('winter', WINTER_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
       case 'uri': {
-        // 바구니 비행 장면은 날짜가 된 것만, 오늘 열린 건 맨 앞에
+        // 바구니 비행 장면·새 이모티콘은 날짜가 된 것만, 오늘 열린 건 맨 앞에
         const fly = FLY_SCENES.filter((s) => isReleased(s.openOn));
-        const items = tabItems('uri', [...URI_STICKERS, ...MOVE_TO_URI, ...fly].map((s) => ({ key: s.word, image: s.image })));
-        return [{ items: [...items.filter((x) => freshFly.has(x.image)), ...items.filter((x) => !freshFly.has(x.image))] }];
+        return [{ items: freshFirst(tabItems('uri', [...URI_STICKERS, ...MOVE_TO_URI, ...fly, ...dailyOf('uri')].map((s) => ({ key: s.word, image: s.image })))) }];
       }
-      case 'maltipoo': return [{ items: tabItems('maltipoo', SAI_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
+      case 'maltipoo': return [{ items: freshFirst(tabItems('maltipoo', [...SAI_STICKERS, ...dailyOf('maltipoo')].map((s) => ({ key: s.word, image: s.image })))) }];
       case 'office': return [{ items: tabItems('office', KKOM_OFFICE_STICKERS.map((s) => ({ key: s.word, image: s.image }))) }];
       case 'mini': return [{ items: SAIDAMI_STICKERS.filter((s) => !isDrawerHidden(s.image)).map((s) => ({ key: s.word, image: s.image })) }];
       case 'basic': return [{ items: MOOD_OPTIONS.map((o) => ({ key: o.id, image: moodImage(o, me) })) }];
@@ -3031,7 +3042,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                               fallback={st.thumb}
                               label={st.short}
                               badge={st.badge}
-                              fresh={st.id === 'uri' && uriFreshDot}
+                              fresh={freshDot(st.id)}
                               on={st.id === stickerMode && !emoManage}
                               dragging={dragging}
                             />
