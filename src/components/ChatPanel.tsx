@@ -375,7 +375,7 @@ const INTENTS: Intent[] = [
   { id: 'sick',     pop: 3, aliases: ['아파', '아프다', '아파요', '아픔', '감기', '몸살', '열나', '골골', '몸안좋아', '컨디션', '병원', '두통', '배아파'], get: () => [sugAnim('아파'), sugMini('아파'), sugKkul('괜찮아?')] },
   { id: 'worried',  pop: 3, aliases: ['괜찮아', '괜찮니', '괜춘', '무슨일이야', '걱정돼', '걱정', '어디아파', '별일없지', 'ㄱㅊ'], get: () => [sugKkul('괜찮아?'), sugUri('괜찮아'), sugCouple('토닥토닥')] },
   { id: 'yay',      aliases: ['좋아', '좋다', '조아', '오예', '굿', '찬성', '좋았어', '마음에들어', 'ㅈㅇ'], get: () => [sugAnim('좋아!'), sugMini('최고야')] },
-  { id: 'scream',   pop: 3, aliases: ['으악', '으아악', '으아', '악', '꺄', '깜짝이야', '깜짝', '놀랐어', '무서워', '펄쩍', '끼야'], get: () => [sugKkulAnim('으악!'), sugKkulAnim('으악 펄쩍'), sugKkul('으악'), sugAnim('으악'), sugSai('헐')] },
+  { id: 'scream',   pop: 3, aliases: ['으악', '으아악', '으아', '악', '깜짝이야', '깜짝', '놀랐어', '무서워', '펄쩍', '끼야'], get: () => [sugKkulAnim('으악!'), sugKkulAnim('으악 펄쩍'), sugKkul('으악'), sugAnim('으악'), sugSai('헐')] },
   { id: 'congrats', aliases: ['축하해', '축하', '축하한다', '추카', '추카해', '생일축하', '생축', '생일', '기념일', 'ㅊㅋ', '🎉', '🎊'], get: () => [sugAnim('축하해!'), sugUri('축하해'), sugAnim('선물'), sugCouple('헹가래')] },
   { id: 'gift',     aliases: ['선물', '선물이야', '선물줄게', '기프트', '기프티콘', '서프라이즈', '택배', '🎁'], get: () => [sugAnim('선물'), sugKkulAnim('꽃 줄게')] },
   { id: 'shy',      aliases: ['부끄러워', '부끄', '수줍어', '쑥스러워', '민망해', '창피해', '헤헤', 'ㅂㄲ'], get: () => [sugAnim('부끄')] },
@@ -1176,9 +1176,26 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
         .sort((a, b) => Number(!own.includes(a.mode)) - Number(!own.includes(b.mode)))
         .slice(0, 12).map((x) => ({ key: x.key, image: x.image, thumb: x.thumb, mode: x.mode }));
     }
+    // 새 이모티콘(DAILY_STICKERS)은 제 이름을 그대로 치면 앞에 — 「부끄」「다녀와」「우와」「내강아지」처럼 예전 뜻 묶음에 먼저 있던
+    //   그림들에 밀려 네 번째쯤 나왔다(우댕 12/17 「꺄, 똑댕이 해도 새 이모티콘 안나와.」). 여러 낱말 이름(「내 강아지」「맛있게 먹어」)은
+    //   입력칸 끝 낱말 몇 개를 붙여 본다. 남의 캐릭터 그림(우댕에게 말티푸, 꼼이에게 꿀됑)은 맨 앞이 내 캐릭터면 그 다음 자리.
+    if (emo.prefs.suggestionsEnabled && lastWord) {
+      const words = meaningWords(draft);
+      const own = OWN_MODES[me] ?? [];
+      for (const d of DAILY_STICKERS) {
+        const k = d.word.trim().split(/\s+/).length;
+        if (words.length < k || normForMatch(words.slice(-k).join('')) !== normForMatch(d.word)) continue;
+        const x = allDrawerItems().find((it) => it.image === d.image && (!it.onlyFor || it.onlyFor === me));
+        if (!x || !packShown(x.mode) || isDrawerHidden(x.image)) continue;   // 아직 안 열렸거나 숨긴 그림
+        if (out[0]?.image === x.image) continue;   // 이미 맨 앞(「꺄」 — 꼼이 쪽에서 으악보다 앞)이면 그대로
+        out = out.filter((s) => s.image !== x.image);
+        const others = d.tab !== 'uri' && !own.includes(x.mode) && !!out[0] && own.includes(out[0].mode);
+        out.splice(others ? 1 : 0, 0, { key: x.key, image: x.image, thumb: x.thumb, mode: x.mode });
+      }
+    }
     prevSugOrder.current = out.map((x) => x.image);
     return out;
-  }, [lastWord, me, freqPicks, favIds, emo.prefs.suggestionsEnabled, packShown]);
+  }, [lastWord, draft, me, freqPicks, favIds, emo.prefs.suggestionsEnabled, packShown]);
   // 단어로 서랍을 연 동안(카톡 「검색」) — 고른 이모티콘이 그 단어를 대신하므로 입력칸에서 뺀다.
   //   검색칸이 그 단어 그대로일 때만(다른 탭·다른 검색어에서 고르면 글은 그대로 — GPT 상의 2026-10-28).
   const [kwWord, setKwWord] = useState<string | null>(null);
