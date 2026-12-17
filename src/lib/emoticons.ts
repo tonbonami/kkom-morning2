@@ -1,6 +1,6 @@
 export type EmoticonAssetType = 'png' | 'webp' | 'gif';
 
-import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, KKOM_OFFICE_RETIRED, URI_STICKERS, SAI_STICKERS, KKWAGI_STICKERS, WINTER_STICKERS } from './stickerPacks';
+import { ANIM_STICKERS, DANG_STICKERS, KKOM_STICKERS, KKUL_STICKERS, KKUL_ANIM, KKUL_GLASSES_STICKERS, KKOM_OFFICE_STICKERS, KKOM_OFFICE_RETIRED, URI_STICKERS, SAI_STICKERS, KKWAGI_STICKERS, dailyReleased, WINTER_STICKERS } from './stickerPacks';
 
 export type EmoticonSet = {
   id: string;
@@ -197,17 +197,17 @@ const PACKS: PackDef[] = [
   { set: { id: 'kkom_anim', title: '꼼이 움짤', description: '움직이는 꼼이', owner: '꼼이', animated: true },
     prefix: 'anim', items: ANIM_STICKERS, thumbOf: (s) => s.still ?? stillOf(s.image), assetType: 'webp' },
   { set: { id: 'kkom_sai', title: '말티푸', description: '꼼이가 하루에 제일 많이 하는 말', owner: '꼼이' },
-    prefix: 'sai', items: SAI_STICKERS, assetType: 'webp' },
+    prefix: 'sai', items: [...SAI_STICKERS, ...dailyReleased('maltipoo')], assetType: 'webp' },
   { set: { id: 'kkom_office', title: '직장인 꼼이', description: '찍찍이 붙인 출근길 꼼이', owner: '꼼이' },
     prefix: 'kkomoff', items: KKOM_OFFICE_STICKERS, assetType: 'webp' },
   { set: { id: 'kkul', title: '꿀됑', description: '꿀벌 조끼 꿀됑', owner: '우댕' },
-    prefix: 'kkul', items: KKUL_STICKERS, assetType: 'webp' },
+    prefix: 'kkul', items: [...KKUL_STICKERS, ...dailyReleased('kkul')], assetType: 'webp' },
   { set: { id: 'kkul_anim', title: '꿀됑 움짤', description: '움직이는 꿀됑', owner: '우댕', animated: true },
     prefix: 'kkulanim', items: KKUL_ANIM, thumbOf: (s) => stillOf(s.image), assetType: 'webp' },
   { set: { id: 'kkul_glasses', title: '안경 꿀됑', description: '안경 쓴 지적인 꿀됑', owner: '우댕' },
     prefix: 'kkulg', items: KKUL_GLASSES_STICKERS, assetType: 'webp' },
   { set: { id: 'uri', title: '우리', description: '꿀됑이랑 꼼이랑' },
-    prefix: 'uri', items: URI_STICKERS, assetType: 'webp' },
+    prefix: 'uri', items: [...URI_STICKERS, ...dailyReleased('uri')], assetType: 'webp' },
   { set: { id: 'winter', title: '겨울', description: '크리스마스·겨울·연말 꿀됑이랑 꼼이' },
     prefix: 'winter', items: WINTER_STICKERS, assetType: 'webp' },
   { set: { id: 'kkwagi', title: '꽉이', description: '동글동글 오리 — 사이담에서 데려옴' },

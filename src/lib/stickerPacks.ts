@@ -4,6 +4,8 @@
 // 꼼이(별) 탭 — 움직이는 이모티콘 모음(사이담 제작, 투명 배경 애니 webp). 서랍의 첫 탭.
 // ⚠️ 서랍(피커)엔 정지컷(-still.png)만 띄우고, 보낼 때/채팅에선 webp가 재생된다.
 //    6개 움짤을 서랍에서 동시에 디코딩하면 저사양 기기가 버벅여서(사이담 경고).
+import { isReleased } from './stickerRelease';
+
 const ANIM_RAW: { word: string; image: string; still: string }[] = [
   { word: '안녕!',     image: '/emo/sai-anim/hi.webp',      still: '/emo/sai-anim/hi-still.png' },
   { word: '좋은 아침',  image: '/emo/sai-anim/sunrise.webp', still: '/emo/sai-anim/sunrise-still.png' },
@@ -243,7 +245,7 @@ export const FLY_SCENES: { word: string; image: string; openOn: string }[] = [
 //   우댕 「새이모티콘 올려줘. 공고 올리지는 말고」 2026-12-17 — 홈 공지(notices.ts) 없이 조용히. 처음엔 하루 한 장씩이었다가
 //   같은 날 우댕 「9장 다열어.」 → 전부 12/17 공개(서랍 탭마다 「새」·점은 하루 동안).
 //   tab = 들어갈 꼼톡 서랍 탭(꼼이 혼자 = 말티푸, 꿀됑 혼자 = 꿀됑, 둘이 = 우리). 글자 없음.
-//   ⚠️ 편지·다꾸 답장 목록(SAI/KKUL/URI_STICKERS)에는 아직 안 넣음.
+//   편지 큰 이모티콘·꼼이어리 답장 목록에는 dailyReleased(tab) 로 열린 것만 붙인다(우댕 12/17 「편지랑 다꾸에도 넣어줘」).
 export const DAILY_STICKERS: { tab: 'maltipoo' | 'kkul' | 'uri'; word: string; image: string; openOn: string }[] = [
   { tab: 'uri',      word: '내 강아지',   image: '/emo/uri/44-mydoggy.webp',       openOn: '2026-12-17' }, // 꿀됑이 꼼이를 머리 위로 번쩍, 자랑하듯 ^^
   { tab: 'maltipoo', word: '다녀올게',    image: '/emo/sai/goodbye.webp',          openOn: '2026-12-17' }, // 가방 메고 문 밖으로 달려가며 뒤돌아 손 흔듦
@@ -255,6 +257,12 @@ export const DAILY_STICKERS: { tab: 'maltipoo' | 'kkul' | 'uri'; word: string; i
   { tab: 'kkul',     word: '부끄',        image: '/emo/kkuldaeng/32-shy.webp',     openOn: '2026-12-17' }, // 얼굴 가리고 한 눈 빼꼼, 발끝으로 바닥에 동그라미
   { tab: 'uri',      word: '걱정마',      image: '/emo/uri/43-noworry.webp',       openOn: '2026-12-17' }, // 꿀됑이 부채로 꼼이 머리 위 걱정 구름을 날려 보냄
 ];
+
+/** 하루씩 여는 새 이모티콘 중 이미 열린 것 — 편지 큰 이모티콘·꼼이어리 답장 목록 끝에 붙인다(그쪽엔 날짜 장치가 없다).
+ *  편지 id 는 '팩/파일이름' 이라 나중에 SAI/KKUL/URI_STICKERS 로 옮겨도 그대로다. 목록은 앱을 켤 때 한 번 센다. */
+export function dailyReleased(tab: 'maltipoo' | 'kkul' | 'uri'): { word: string; image: string }[] {
+  return DAILY_STICKERS.filter((s) => s.tab === tab && isReleased(s.openOn)).map(({ word, image }) => ({ word, image }));
+}
 
 // 겨울 탭 — 크리스마스 8 + 겨울 일상 8 + 연말 인사 4 + 새해 4(꿀됑·꼼이). 우댕 「크리스마스 그림 다 OK」「겨울·연말도 다 OK, 꼼톡에 넣어줘」 2026-11-29.
 //   원본 kkom-upgrade/art/{xmas8,winter8,ye8}, 만드는 스크립트 art/winter-pack.py. ⚠️ 파일 이름 = 편지 이모티콘 id 라 바꾸지 말 것.
