@@ -42,6 +42,7 @@ import StickerTextStack from './StickerTextStack';
 import ChatEffectLayer, { type ChatEffect, type FxKind, effectMs, effectGuardMs, RAIN_ART_READY, ARRIVE_READY } from '@/components/ChatEffectLayer';
 import { arriveFor } from '@/lib/chatArrive';
 import { peekFor, PEEK_VARIANTS } from '@/lib/chatPeek';
+import { hugFor } from '@/lib/chatHug';
 import { useChatFx, chatFxFires, type ChatFxId } from '@/lib/chatFxSwitch';
 import { isXmasGreeting, xmasGiftsOpen } from '@/lib/chatXmasGift';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type LaughVariant } from '@/lib/chatEffect';
@@ -2129,7 +2130,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       // 「빼꼼」「뭐해?」(꼼모닝만, lib/chatPeek) — 까꿍 다음·웃음보다 먼저(「뭐해ㅋㅋ」는 빼꼼). 메시지 전체가 그 말일 때만이라 까꿍과는 안 겹친다.
       const base = effectFor(last.text);
       const kind: FxKind | null = arrive && ARRIVE_READY[arrive] ? 'arrive' : gifts ? 'xmas'
-        : peekFor(last.text) && fires('ppaekkom') ? 'ppaekkom' : base && fires(base) ? base : null;
+        : peekFor(last.text) && fires('ppaekkom') ? 'ppaekkom'
+        // 「안아줘」(꼼모닝만, lib/chatHug) — 빼꼼 다음, 같이 쓰는 말 효과보다 먼저(「안아줘ㅋㅋ」「사랑해 안아줘」는 안아 줘).
+        : hugFor(last.text) && fires('hug') ? 'hug' : base && fires(base) ? base : null;
       if (open && recent && kind === 'rain') {
         if (RAIN_ART_READY && !rainOn.current) {
           rainOn.current = true;
@@ -2153,6 +2156,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
               : kind === 'arrive'
                 ? { id: last.id, kind, variant: arrive ?? 'kkul', mine: last.from === me }
+                : kind === 'hug'
+                  ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
                 : kind === 'ppaekkom'
                   ? { id: last.id, kind, variant: pickVariant(PEEK_VARIANTS, last.id, lastVariant.current.ppaekkom), who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
                   : { id: last.id, kind };

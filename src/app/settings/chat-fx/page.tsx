@@ -27,6 +27,7 @@ function previewFx(id: ChatFxId, n: number): ChatEffect {
     case 'xmasGift': return { id: key, kind: 'xmas', variant: 'gifts', who, mine: false };
     case 'xmas': return { id: key, kind: 'xmas', variant: XMAS_VARIANTS[n % XMAS_VARIANTS.length], who, mine: false };
     case 'ppaekkom': return { id: key, kind: 'ppaekkom', variant: PEEK_VARIANTS[Math.floor(n / 2) % PEEK_VARIANTS.length], who, mine: false };
+    case 'hug': return { id: key, kind: 'hug', who, mine: false };
     case 'peekaboo': return { id: key, kind: 'peekaboo', who, mine: false };
     case 'rain': return { id: key, kind: 'rain', who, mine: false };
     case 'laugh': {

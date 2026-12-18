@@ -12,7 +12,7 @@ import { laughLevel } from './chatEffect';
 import { arriveFor } from './chatArrive';
 
 export type ChatFxId =
-  | 'arrive' | 'ppaekkom' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
+  | 'arrive' | 'ppaekkom' | 'hug' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
 
 export interface ChatFxWord {
   key: string;
@@ -58,6 +58,13 @@ export const CHAT_FX: ChatFxInfo[] = [
     words: [
       { key: 'ppaek', label: '빼꼼', test: re(/[빼뺴]+[애에]*꼼/) },
       { key: 'mwohae', label: '뭐해? · 모해 · 꼼이야 뭐해?', test: any },
+    ] },
+  { id: 'hug', name: '안아 줘',
+    scene: '보낸 사람 캐릭터가 팔 벌리고 기다리면 상대가 화면 밖에서 달려와 꼬옥 — 너무 세게 안아 둘이 찌부, 포근한 김이 몽글.',
+    words: [
+      { key: 'mini', label: '(안아줘) 미니 이모티콘', test: re(/\(안아줘\)/) },
+      { key: 'tight', label: '꼬옥 안아줘 · 꽉 안아줘', test: re(/(꼬+옥|꼭|꽉)\s?안아/) },
+      { key: 'please', label: '안아줘 · 안아주세용', test: any },
     ] },
   { id: 'love', name: '사랑해', scene: '꽃잎이 흩날려 내려와요.',
     words: [
