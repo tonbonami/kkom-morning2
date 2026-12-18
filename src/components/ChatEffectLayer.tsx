@@ -6,6 +6,8 @@ import type { ChatEffectKind, LaughLevel } from '@/lib/chatEffect';
 import type { ArriveWho } from '@/lib/chatArrive';
 import { xmasGiftsOpen } from '@/lib/chatXmasGift';
 import { tapHaptic } from '@/lib/nativeHaptics';
+import ChatPeekFx, { PPAEK_GUARD_MS, PPAEK_MS, usePreloadPeek } from './ChatPeekFx';
+import type { PeekVariant } from '@/lib/chatPeek';
 
 // 메시지 효과 — 특정 말이 오면 화면에 잠깐 장식이 지나간다.
 //   2026-12-09 우댕 「가루 막 올라가는 거 좀 더 예쁜 걸로. 사랑해 하면 꽃가루, ㅋㅋ 하면 꼼이랑 꿀됑이 좌우에서 튀어나와 웃었다가 사라지게」
@@ -13,8 +15,8 @@ import { tapHaptic } from '@/lib/nativeHaptics';
 //   ⚠️ 버벅이면 안 된다 — 조각 수는 30개 안팎, transform·opacity 만 움직인다.
 //   어떤 말에 어떤 효과인지는 lib/chatEffect.ts(effectFor) 한 곳.
 export type { ChatEffectKind };
-/** 효과 종류 — 사이담과 같이 쓰는 말 효과(ChatEffectKind) + 꼼모닝에만 있는 「꿀됑온다·꼼이온다」(arrive, lib/chatArrive). */
-export type FxKind = ChatEffectKind | 'arrive';
+/** 효과 종류 — 사이담과 같이 쓰는 말 효과(ChatEffectKind) + 꼼모닝에만 있는 「꿀됑온다·꼼이온다」(arrive, lib/chatArrive)·「빼꼼·뭐해?」(ppaekkom, lib/chatPeek). */
+export type FxKind = ChatEffectKind | 'arrive' | 'ppaekkom';
 export interface ChatEffect {
   id: string;
   kind: FxKind;
@@ -22,7 +24,7 @@ export interface ChatEffect {
   level?: LaughLevel;
   /** 보낸 사람 — 웃음 세기 1 일 때 그 사람 캐릭터만 나온다(우댕 = 꿀됑 왼쪽, 꼼이 = 꼼이 오른쪽). */
   who?: '우댕' | '꼼이';
-  /** 판 — 웃음 peek·bounce, 크리스마스 santa·rudolph·snowman·tree(lib/chatEffect pickVariant·xmasVariant), 달려오기 kkul·kkomi(말에 적힌 캐릭터). */
+  /** 판 — 웃음 peek·bounce, 크리스마스 santa·rudolph·snowman·tree(lib/chatEffect pickVariant·xmasVariant), 달려오기 kkul·kkomi(말에 적힌 캐릭터), 빼꼼 door·curtain·box. */
   variant?: string;
   /** 내가 보낸 말인지 — 까꿍은 받는 쪽만 크게(200)·진동, 보낸 쪽은 작게(130)·진동 없음. */
   mine?: boolean;
@@ -31,9 +33,11 @@ export interface ChatEffect {
 /** 효과가 끝나기까지(이 뒤에 ChatPanel 이 effect 를 null 로). */
 export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 2900, party: 3600, snow: 5200, kiss: 3300, xmas: 3400, peekaboo: 2300, rain: 10000 };
 export const effectMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_D[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] * 1000
+  : e.kind === 'ppaekkom' ? PPAEK_MS
   : e.kind === 'laugh' && e.level === 1 ? 2000 : isXmasGifts(e) ? GIFT_D * 1000 : EFFECT_MS[e.kind]);
 /** 이 시간 동안은 다른 말 효과가 와도 바꾸지 않는다 — 꿀됑 쿵·주르륵, 꼼이 톡톡, 선물 펑을 답장(ㅋㅋ)이 끊지 않게. */
-export const effectGuardMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_GUARD_MS[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] : isXmasGifts(e) ? XMAS_GIFTS_GUARD_MS : 0);
+export const effectGuardMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_GUARD_MS[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] : e.kind === 'ppaekkom' ? PPAEK_GUARD_MS
+  : isXmasGifts(e) ? XMAS_GIFTS_GUARD_MS : 0);
 
 /** 크리스마스 「트리 옆 선물 열기」(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-xmas-gifts-answer.md) — 판 이름 'gifts'.
  *  12/12 우댕 「크리스마스는 22일부터 열자. "크리스마스" "메리크리스마스" "메리 크리스마스" 라고 하면 나오게」
@@ -1120,6 +1124,7 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
   const hostRef = useRef<HTMLDivElement>(null);
   usePreloadXmasGifts();
   usePreloadArrive();
+  usePreloadPeek();
   // 눈덩이가 맞는 순간 꼼톡 창 전체가 덜컹 — 효과 층을 품은 창(부모)을 잠깐 흔든다. 끝나면 원래 자리(framer 의 x)로 돌아온다.
   //   power 1 = 눈덩이, 0.45 = 꿀됑 코 쿵(GPT 「눈덩이보다 약하게 한 번」).
   const shakePanel = React.useCallback((power = 1) => {
@@ -1169,6 +1174,7 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
             {effect.kind === 'xmas' && (isXmasGifts(effect) ? <XmasGifts effect={effect} /> : <XmasPop effect={effect} />)}
             {effect.kind === 'peekaboo' && <PeekabooPop effect={effect} />}
             {effect.kind === 'arrive' && <ArriveRun effect={effect} onImpact={shakePanel} />}
+            {effect.kind === 'ppaekkom' && <ChatPeekFx id={effect.id} who={effect.who} variant={(effect.variant ?? 'door') as PeekVariant} mine={effect.mine} />}
           </motion.div>
         )}
       </AnimatePresence>

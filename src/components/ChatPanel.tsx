@@ -41,8 +41,9 @@ import StickerSendPreview from './StickerSendPreview';
 import StickerTextStack from './StickerTextStack';
 import ChatEffectLayer, { type ChatEffect, type FxKind, effectMs, effectGuardMs, RAIN_ART_READY, ARRIVE_READY } from '@/components/ChatEffectLayer';
 import { arriveFor } from '@/lib/chatArrive';
+import { peekFor, PEEK_VARIANTS } from '@/lib/chatPeek';
 import { isXmasGreeting, xmasGiftsOpen } from '@/lib/chatXmasGift';
-import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type ChatEffectKind, type LaughVariant } from '@/lib/chatEffect';
+import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type LaughVariant } from '@/lib/chatEffect';
 
 // 웃음판 「위에서 거꾸로」 — 처음엔 12/12 아침으로 미뤄 뒀다가(우댕 12/9 「오늘 바로 말고 조금 기다렸다가」) 12/11 우댕 「넣어봐」로 하루 당김.
 //   보낸 시각으로 따지니 두 폰이 같은 판을 고른다. 규칙 파일(chatEffect.ts)은 사이담과 같게 두려고 여기서 더한다.
@@ -1295,7 +1296,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const composerRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   /** 효과 종류마다 바로 앞에 나온 판 — 다음엔 다른 판이 나오게. */
-  const lastVariant = useRef<Partial<Record<ChatEffectKind, string>>>({});
+  const lastVariant = useRef<Partial<Record<FxKind, string>>>({});
   const effectKindNow = useRef<FxKind | null>(null);
   const effectGuardUntil = useRef(0);
   // 비(10초) — 다른 효과와 따로 든다. 도는 중에 또 「비 와」가 와도 처음부터 다시 틀지 않는다.
@@ -2118,7 +2119,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       const arrive = arriveFor(last.text);
       // 12/22부터 「크리스마스」「메리 크리스마스」 인사엔 늘 트리 옆 선물 열기(lib/chatXmasGift, 꼼모닝만) — 「메리 크리스마스 사랑해」도 선물.
       const gifts = isXmasGreeting(last.text) && xmasGiftsOpen(last.createdAt);
-      const kind: FxKind | null = arrive && ARRIVE_READY[arrive] ? 'arrive' : gifts ? 'xmas' : effectFor(last.text);
+      // 「빼꼼」「뭐해?」(꼼모닝만, lib/chatPeek) — 까꿍 다음·웃음보다 먼저(「뭐해ㅋㅋ」는 빼꼼). 메시지 전체가 그 말일 때만이라 까꿍과는 안 겹친다.
+      const kind: FxKind | null = arrive && ARRIVE_READY[arrive] ? 'arrive' : gifts ? 'xmas' : peekFor(last.text) ? 'ppaekkom' : effectFor(last.text);
       if (open && recent && kind === 'rain') {
         if (RAIN_ART_READY && !rainOn.current) {
           rainOn.current = true;
@@ -2142,7 +2144,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
               : kind === 'arrive'
                 ? { id: last.id, kind, variant: arrive ?? 'kkul', mine: last.from === me }
-                : { id: last.id, kind };
+                : kind === 'ppaekkom'
+                  ? { id: last.id, kind, variant: pickVariant(PEEK_VARIANTS, last.id, lastVariant.current.ppaekkom), who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
+                  : { id: last.id, kind };
         if (fx.variant && kind !== 'arrive') lastVariant.current[kind] = fx.variant;
         const guard = effectGuardMs(fx);
         effectGuardUntil.current = guard ? Date.now() + guard : 0;
