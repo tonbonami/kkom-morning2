@@ -50,10 +50,6 @@
     {
       "path": "/api/notify-notes",
       "schedule": "0 0 * * *"
-    },
-    {
-      "path": "/api/notify-morning-udaeng",
-      "schedule": "25 0 18 12 *"
     }
   ]
 }
