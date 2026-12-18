@@ -1,0 +1,175 @@
+/**
+ * 꼼톡 숨은 말 효과 — 목록·단어 묶음·뜨는 확률 계산(꼼모닝만, 화면·서버 없는 순수 함수 → chatFxRules.test.ts).
+ *   우댕 2026-12-19 「이 숨은말 효과 나는 설정에서 다 볼 수 있게 해줘. 그리고 숨은말 효과마다 효과를 켜고 끌 수 있게 해줘. 나만.」
+ *   「이 효과 뜨는거 퍼센티지도 내가 게이지막대 같은걸로 줄이고 늘일 수 있게 해줘.」「그런데 단어마다 가능해?」
+ * ⭐ 어떤 말이 어떤 효과인지는 원래 규칙(lib/chatEffect effectFor·chatArrive·chatPeek·chatXmasGift) 그대로 — 여기 단어 묶음은
+ *    「그 효과가 뜬 말이 어느 단어였나」를 가려 확률을 고르는 데만 쓴다. 묶음은 위에서부터 먼저 맞는 하나, 맨 끝은 나머지 전부.
+ * ⭐ 확률은 메시지 id 로 정해서 **두 폰이 같은 결과**를 본다(한쪽만 뜨는 일 없음).
+ * ⭐ 확률에서 빠진(또는 끈) 효과가 꼼모닝 전용(달려오기·선물·빼꼼)이면 다음 효과로 넘어간다 — 「꼼이야ㅋㅋ」가 달려오기에서 빠지면 웃음.
+ * 새 숨은 효과를 만들면 CHAT_FX 에 한 줄 더하고, ChatPanel 고르는 곳에서 chatFxFires 로 거른다.
+ */
+import { laughLevel } from './chatEffect';
+import { arriveFor } from './chatArrive';
+
+export type ChatFxId =
+  | 'arrive' | 'ppaekkom' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
+
+export interface ChatFxWord {
+  key: string;
+  /** 설정에 보이는 이름 */
+  label: string;
+  test: (text: string) => boolean;
+}
+
+export interface ChatFxInfo {
+  id: ChatFxId;
+  name: string;
+  /** 단어 묶음 — 위에서부터 먼저 맞는 하나. 맨 끝은 늘 맞는 「나머지」. */
+  words: ChatFxWord[];
+  /** 무엇이 나오나(한두 문장) */
+  scene: string;
+  /** 언제부터 — 날짜로 열리는 효과 */
+  note?: string;
+}
+
+const any = () => true;
+const re = (r: RegExp) => (t: string) => r.test(t);
+const ARRIVE_CALL = /^\s*(?:꿀됑아|꿀댕아|꼼돌아|꼼이야|꼬미야|꼼슌아|꼼순아|꼼아)/;
+const hasK = (t: string) => /ㅋ|ㅎ/.test(t);
+
+/** 꼼톡 숨은 말 효과 전부 — 위에서부터 먼저 맞는 효과 하나가 뜬다(ChatPanel 순서와 같게). */
+export const CHAT_FX: ChatFxInfo[] = [
+  { id: 'arrive', name: '꿀됑온다 · 꼼이야',
+    scene: '부른 캐릭터가 저 멀리서 달려와 화면에 코를 콩 박고 주르륵 미끄러져요(꼼이는 톡톡 두드려요).',
+    words: [
+      { key: 'kkulCome', label: '꿀됑온다 · 꿀댕와', test: (t) => arriveFor(t) === 'kkul' && !ARRIVE_CALL.test(t) },
+      { key: 'kkulCall', label: '꿀댕아 · 꼼돌아', test: (t) => arriveFor(t) === 'kkul' },
+      { key: 'kkomiCome', label: '꼼이온다 · 꼼이와', test: (t) => arriveFor(t) === 'kkomi' && !ARRIVE_CALL.test(t) },
+      { key: 'kkomiCall', label: '꼼이야 · 꼼아 · 꼼슌아 · 꼬미야', test: any },
+    ] },
+  { id: 'xmasGift', name: '크리스마스 선물 열기', note: '12/22부터',
+    scene: '트리 옆에서 꿀됑·꼼이가 선물 상자를 열어요.',
+    words: [
+      { key: 'merry', label: '메리 크리스마스', test: re(/메리\s?크리스마스/) },
+      { key: 'xmas', label: '크리스마스(그 말 하나)', test: any },
+    ] },
+  { id: 'ppaekkom', name: '빼꼼 · 뭐해?',
+    scene: '보낸 사람 캐릭터가 문 뒤·커튼 틈·상자 안 중 한 곳에서 몰래 내다보고 물음표 띄우고 쏙 숨어요.',
+    words: [
+      { key: 'ppaek', label: '빼꼼', test: re(/[빼뺴]+[애에]*꼼/) },
+      { key: 'mwohae', label: '뭐해? · 모해 · 꼼이야 뭐해?', test: any },
+    ] },
+  { id: 'love', name: '사랑해', scene: '꽃잎이 흩날려 내려와요.',
+    words: [
+      { key: 'saranghae', label: '사랑해 · 사랑행', test: re(/사랑해|사랑행/) },
+      { key: 'love', label: '러브', test: re(/러브/) },
+      { key: 'heart', label: '하트 · ❤️ 💕', test: any },
+    ] },
+  { id: 'party', name: '축하', scene: '색종이가 흩날려요.',
+    words: [
+      { key: 'chukha', label: '축하', test: re(/축하/) },
+      { key: 'birthday', label: '생일 · 생축', test: re(/생일|생축/) },
+      { key: 'emoji', label: '🎉 🎊', test: any },
+    ] },
+  { id: 'xmas', name: '크리스마스', scene: '산타 꿀됑·루돌프 꼼이·눈사람·트리 중 하나가 툭 튀어나와요.',
+    words: [
+      { key: 'xmas', label: '크리스마스 · 성탄절', test: re(/크리스마스|성탄절/) },
+      { key: 'santa', label: '산타', test: re(/산타/) },
+      { key: 'rudolph', label: '루돌프', test: re(/루돌프/) },
+      { key: 'emoji', label: '🎄 🎅', test: any },
+    ] },
+  { id: 'snow', name: '눈', scene: '눈송이가 내리고, 눈덩이가 날아와 화면에 퍽 붙었다 미끄러져요.',
+    words: [
+      { key: 'snowman', label: '눈사람 · 눈싸움 · 눈덩이', test: re(/눈사람|눈싸움|눈덩이/) },
+      { key: 'first', label: '첫눈 · 함박눈 · 폭설', test: re(/첫눈|함박눈|폭설/) },
+      { key: 'winter', label: '겨울', test: re(/겨울/) },
+      { key: 'emoji', label: '❄️ ☃️', test: (t) => /❄️|☃️/.test(t) && !/눈/.test(t) },
+      { key: 'falling', label: '눈 와 · 눈 온다 · 눈이 펑펑', test: any },
+    ] },
+  { id: 'rain', name: '비', scene: '보낸 사람 캐릭터가 10초 동안 우산 들고 빗속에서 춤춰요.',
+    words: [
+      { key: 'shower', label: '소나기', test: re(/소나기/) },
+      { key: 'monsoon', label: '장마', test: re(/장마/) },
+      { key: 'emoji', label: '☔ 🌧', test: (t) => /☔|🌧/.test(t) && !/비/.test(t) },
+      { key: 'raining', label: '비 와 · 비온다 · 비가 쏟아져', test: any },
+    ] },
+  { id: 'kiss', name: '뽀뽀', scene: '꿀됑이 꼼이 볼에 쪽 하는 그림이 퐁 올라오고 하트가 퍼져요.',
+    words: [
+      { key: 'ppoppo', label: '뽀뽀', test: re(/뽀뽀/) },
+      { key: 'emoji', label: '💋 😘', test: re(/💋|😘/) },
+      { key: 'jjok', label: '쪽', test: any },
+    ] },
+  { id: 'peekaboo', name: '까꿍', scene: '보낸 사람 캐릭터가 앞발로 눈 가리고 꼼지락하다 활짝 까꿍!',
+    words: [{ key: 'kkakkung', label: '까꿍 · 까꿍~ 뭐해?', test: any }] },
+  { id: 'laugh', name: '웃음', scene: '꿀됑·꼼이가 양옆에서 빼꼼, 아래에서 통통, 위에서 거꾸로 나와 깔깔 웃어요(ㅋ 개수만큼 크게).',
+    words: [
+      { key: 'one', label: 'ㅋ · ㅎ 한 글자', test: (t) => hasK(t) && laughLevel(t) === 1 },
+      { key: 'hh', label: 'ㅎㅎ (ㅋ 없이)', test: (t) => !/ㅋ/.test(t) && /ㅎ/.test(t) },
+      { key: 'kk', label: 'ㅋㅋ · ㅋㅋㅋ', test: (t) => hasK(t) && laughLevel(t) === 2 },
+      { key: 'kkkk', label: 'ㅋㅋㅋㅋ 넘게', test: (t) => hasK(t) && laughLevel(t) === 3 },
+      { key: 'emoji', label: '😂 🤣', test: any },
+    ] },
+];
+
+const FX_BY_ID = new Map(CHAT_FX.map((f) => [f.id, f]));
+
+/** 설정 — off: 끈 효과, pct: 「효과 id」 또는 「효과 id:단어 key」 → 0~100(없으면 위 단계를 따름, 맨 위는 100). */
+export interface ChatFxPrefs { off: Set<ChatFxId>; pct: Record<string, number> }
+export const EMPTY_FX_PREFS: ChatFxPrefs = { off: new Set(), pct: {} };
+export const wordPctKey = (id: ChatFxId, word: string) => `${id}:${word}`;
+
+const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+
+export function parseFxPrefs(raw: unknown): ChatFxPrefs {
+  const r = (raw ?? {}) as { off?: unknown; pct?: unknown };
+  const off = new Set<ChatFxId>(Array.isArray(r.off) ? r.off.filter((x): x is ChatFxId => typeof x === 'string' && FX_BY_ID.has(x as ChatFxId)) : []);
+  const pct: Record<string, number> = {};
+  if (r.pct && typeof r.pct === 'object') {
+    for (const [k, v] of Object.entries(r.pct as Record<string, unknown>)) {
+      const [id, word] = k.split(':');
+      const fx = FX_BY_ID.get(id as ChatFxId);
+      if (!fx || typeof v !== 'number' || !Number.isFinite(v)) continue;
+      if (word !== undefined && !fx.words.some((w) => w.key === word)) continue;
+      pct[k] = clampPct(v);
+    }
+  }
+  return { off, pct };
+}
+export const serializeFxPrefs = (p: ChatFxPrefs) => ({ off: [...p.off], pct: p.pct });
+
+/** 그 효과를 띄운 말이 어느 단어 묶음인지. */
+export function fxWordFor(id: ChatFxId, text: string | null | undefined): ChatFxWord | null {
+  const fx = FX_BY_ID.get(id);
+  if (!fx) return null;
+  const t = text ?? '';
+  return fx.words.find((w) => w.test(t)) ?? null;
+}
+
+/** 효과 기본 확률(단어 따로 정한 게 없을 때). */
+export const fxBasePct = (p: ChatFxPrefs, id: ChatFxId) => p.pct[id] ?? 100;
+/** 그 단어 확률 — 따로 정했으면 그 값, 아니면 효과 기본값. */
+export const fxWordPct = (p: ChatFxPrefs, id: ChatFxId, word: string) => p.pct[wordPctKey(id, word)] ?? fxBasePct(p, id);
+
+/** 이 말에 이 효과가 뜰 확률(0~100). 끈 효과는 0. */
+export function fxPctFor(p: ChatFxPrefs, id: ChatFxId, text: string | null | undefined): number {
+  if (p.off.has(id)) return 0;
+  const w = fxWordFor(id, text);
+  return w ? fxWordPct(p, id, w.key) : fxBasePct(p, id);
+}
+
+/** 메시지 id 로 정하는 0~99 — 두 폰이 같은 값. */
+export function fxRoll(seed: string, id: ChatFxId): number {
+  const s = `${id}|${seed}`;
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+  return (h >>> 0) % 100;
+}
+
+/** 이 메시지에 이 효과를 띄울지 — 끔·확률·단어별 확률을 다 따진다. */
+export function chatFxFires(p: ChatFxPrefs, id: ChatFxId, text: string | null | undefined, seed: string): boolean {
+  const pct = fxPctFor(p, id, text);
+  if (pct >= 100) return true;
+  if (pct <= 0) return false;
+  return fxRoll(seed, id) < pct;
+}

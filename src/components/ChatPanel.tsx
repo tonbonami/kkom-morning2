@@ -42,6 +42,7 @@ import StickerTextStack from './StickerTextStack';
 import ChatEffectLayer, { type ChatEffect, type FxKind, effectMs, effectGuardMs, RAIN_ART_READY, ARRIVE_READY } from '@/components/ChatEffectLayer';
 import { arriveFor } from '@/lib/chatArrive';
 import { peekFor, PEEK_VARIANTS } from '@/lib/chatPeek';
+import { useChatFx, chatFxFires, type ChatFxId } from '@/lib/chatFxSwitch';
 import { isXmasGreeting, xmasGiftsOpen } from '@/lib/chatXmasGift';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type LaughVariant } from '@/lib/chatEffect';
 
@@ -1298,6 +1299,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   /** 효과 종류마다 바로 앞에 나온 판 — 다음엔 다른 판이 나오게. */
   const lastVariant = useRef<Partial<Record<FxKind, string>>>({});
   const effectKindNow = useRef<FxKind | null>(null);
+  // 우댕 설정의 숨은 말 효과 켜기·확률(lib/chatFxSwitch, 두 폰 같이) — 효과 고르는 useEffect 가 ref 로 읽는다.
+  const { prefsRef: fxPrefsRef } = useChatFx();
   const effectGuardUntil = useRef(0);
   // 비(10초) — 다른 효과와 따로 든다. 도는 중에 또 「비 와」가 와도 처음부터 다시 틀지 않는다.
   const [rainFx, setRainFx] = useState<ChatEffect | null>(null);
@@ -2116,11 +2119,17 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
       seenLastId.current = last.id;
       const recent = last.createdAt == null || Date.now() - last.createdAt.getTime() < 15000;
       // 꿀됑온다·꼼이온다(꼼모닝만) 가 먼저 — 「꿀됑온다ㅋㅋ」는 웃음판이 아니라 달려오기. 그림 OK 전인 캐릭터는 건너뛴다.
-      const arrive = arriveFor(last.text);
+      // 우댕이 끈 효과·확률에서 빠진 효과는 건너뛴다(메시지 id 로 정해 두 폰이 같다) — 꼼모닝 전용(달려오기·선물·빼꼼)은 다음 효과로 넘어가고,
+      //   같이 쓰는 규칙(effectFor)은 그 말에 아무것도 안 뜬다.
+      const fires = (id: ChatFxId) => chatFxFires(fxPrefsRef.current, id, last.text, last.id);
+      const arriveRaw = arriveFor(last.text);
+      const arrive = arriveRaw && fires('arrive') ? arriveRaw : null;
       // 12/22부터 「크리스마스」「메리 크리스마스」 인사엔 늘 트리 옆 선물 열기(lib/chatXmasGift, 꼼모닝만) — 「메리 크리스마스 사랑해」도 선물.
-      const gifts = isXmasGreeting(last.text) && xmasGiftsOpen(last.createdAt);
+      const gifts = isXmasGreeting(last.text) && xmasGiftsOpen(last.createdAt) && fires('xmasGift');
       // 「빼꼼」「뭐해?」(꼼모닝만, lib/chatPeek) — 까꿍 다음·웃음보다 먼저(「뭐해ㅋㅋ」는 빼꼼). 메시지 전체가 그 말일 때만이라 까꿍과는 안 겹친다.
-      const kind: FxKind | null = arrive && ARRIVE_READY[arrive] ? 'arrive' : gifts ? 'xmas' : peekFor(last.text) ? 'ppaekkom' : effectFor(last.text);
+      const base = effectFor(last.text);
+      const kind: FxKind | null = arrive && ARRIVE_READY[arrive] ? 'arrive' : gifts ? 'xmas'
+        : peekFor(last.text) && fires('ppaekkom') ? 'ppaekkom' : base && fires(base) ? base : null;
       if (open && recent && kind === 'rain') {
         if (RAIN_ART_READY && !rainOn.current) {
           rainOn.current = true;
