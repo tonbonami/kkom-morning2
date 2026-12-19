@@ -8,6 +8,11 @@ import { xmasGiftsOpen } from '@/lib/chatXmasGift';
 import { tapHaptic } from '@/lib/nativeHaptics';
 import ChatPeekFx, { PPAEK_GUARD_MS, PPAEK_MS, usePreloadPeek } from './ChatPeekFx';
 import ChatHugFx, { HUG_GUARD_MS, HUG_MS, usePreloadHug } from './ChatHugFx';
+import ChatPatFx, { PAT_GUARD_MS, PAT_MS, usePreloadPat } from './ChatPatFx';
+import ChatCuteFx, { CUTE_GUARD_MS, CUTE_MS, usePreloadCute } from './ChatCuteFx';
+import ChatMissFx, { MISS_GUARD_MS, MISS_MS, usePreloadMiss } from './ChatMissFx';
+import ChatSulkFx, { SULK_GUARD_MS, SULK_MS, usePreloadSulk } from './ChatSulkFx';
+import type { SulkMood } from '@/lib/chatSulk';
 import type { PeekVariant } from '@/lib/chatPeek';
 
 // 메시지 효과 — 특정 말이 오면 화면에 잠깐 장식이 지나간다.
@@ -17,7 +22,7 @@ import type { PeekVariant } from '@/lib/chatPeek';
 //   어떤 말에 어떤 효과인지는 lib/chatEffect.ts(effectFor) 한 곳.
 export type { ChatEffectKind };
 /** 효과 종류 — 사이담과 같이 쓰는 말 효과(ChatEffectKind) + 꼼모닝에만 있는 「꿀됑온다·꼼이온다」(arrive, lib/chatArrive)·「빼꼼·뭐해?」(ppaekkom, lib/chatPeek). */
-export type FxKind = ChatEffectKind | 'arrive' | 'ppaekkom' | 'hug';
+export type FxKind = ChatEffectKind | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk';
 export interface ChatEffect {
   id: string;
   kind: FxKind;
@@ -25,7 +30,7 @@ export interface ChatEffect {
   level?: LaughLevel;
   /** 보낸 사람 — 웃음 세기 1 일 때 그 사람 캐릭터만 나온다(우댕 = 꿀됑 왼쪽, 꼼이 = 꼼이 오른쪽). */
   who?: '우댕' | '꼼이';
-  /** 판 — 웃음 peek·bounce, 크리스마스 santa·rudolph·snowman·tree(lib/chatEffect pickVariant·xmasVariant), 달려오기 kkul·kkomi(말에 적힌 캐릭터), 빼꼼 door·curtain·box. */
+  /** 판 — 웃음 peek·bounce, 크리스마스 santa·rudolph·snowman·tree(lib/chatEffect pickVariant·xmasVariant), 달려오기 kkul·kkomi(말에 적힌 캐릭터), 빼꼼 door·curtain·box, 삐짐 sulk·angry·sad(첫 박자 감정). */
   variant?: string;
   /** 내가 보낸 말인지 — 까꿍은 받는 쪽만 크게(200)·진동, 보낸 쪽은 작게(130)·진동 없음. */
   mine?: boolean;
@@ -36,10 +41,18 @@ export const EFFECT_MS: Record<ChatEffectKind, number> = { love: 4200, laugh: 29
 export const effectMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_D[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] * 1000
   : e.kind === 'ppaekkom' ? PPAEK_MS
   : e.kind === 'hug' ? HUG_MS
+  : e.kind === 'pat' ? PAT_MS
+  : e.kind === 'cute' ? CUTE_MS
+  : e.kind === 'miss' ? MISS_MS
+  : e.kind === 'sulk' ? SULK_MS
   : e.kind === 'laugh' && e.level === 1 ? 2000 : isXmasGifts(e) ? GIFT_D * 1000 : EFFECT_MS[e.kind]);
 /** 이 시간 동안은 다른 말 효과가 와도 바꾸지 않는다 — 꿀됑 쿵·주르륵, 꼼이 톡톡, 선물 펑을 답장(ㅋㅋ)이 끊지 않게. */
 export const effectGuardMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_GUARD_MS[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] : e.kind === 'ppaekkom' ? PPAEK_GUARD_MS
   : e.kind === 'hug' ? HUG_GUARD_MS
+  : e.kind === 'pat' ? PAT_GUARD_MS
+  : e.kind === 'cute' ? CUTE_GUARD_MS
+  : e.kind === 'miss' ? MISS_GUARD_MS
+  : e.kind === 'sulk' ? SULK_GUARD_MS
   : isXmasGifts(e) ? XMAS_GIFTS_GUARD_MS : 0);
 
 /** 크리스마스 「트리 옆 선물 열기」(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-xmas-gifts-answer.md) — 판 이름 'gifts'.
@@ -1129,6 +1142,10 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
   usePreloadArrive();
   usePreloadPeek();
   usePreloadHug();
+  usePreloadPat();
+  usePreloadCute();
+  usePreloadMiss();
+  usePreloadSulk();
   // 눈덩이가 맞는 순간 꼼톡 창 전체가 덜컹 — 효과 층을 품은 창(부모)을 잠깐 흔든다. 끝나면 원래 자리(framer 의 x)로 돌아온다.
   //   power 1 = 눈덩이, 0.45 = 꿀됑 코 쿵(GPT 「눈덩이보다 약하게 한 번」).
   const shakePanel = React.useCallback((power = 1) => {
@@ -1179,6 +1196,15 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
             {effect.kind === 'peekaboo' && <PeekabooPop effect={effect} />}
             {effect.kind === 'arrive' && <ArriveRun effect={effect} onImpact={shakePanel} />}
             {effect.kind === 'hug' && <ChatHugFx id={effect.id} who={effect.who} mine={effect.mine} />}
+            {effect.kind === 'pat' && <ChatPatFx id={effect.id} who={effect.who} mine={effect.mine} />}
+            {effect.kind === 'cute' && <ChatCuteFx id={effect.id} who={effect.who} mine={effect.mine} />}
+            {effect.kind === 'sulk' && <ChatSulkFx id={effect.id} who={effect.who} mine={effect.mine} mood={(effect.variant ?? 'sulk') as SulkMood} />}
+            {/* 보고 싶어 — 머리 줄 아랫선이 천장(「위에서 거꾸로」와 같은 상자) */}
+            {effect.kind === 'miss' && (
+              <div className="absolute inset-x-0 bottom-0 overflow-hidden" style={{ top: hangTop }}>
+                <ChatMissFx id={effect.id} who={effect.who} mine={effect.mine} />
+              </div>
+            )}
             {effect.kind === 'ppaekkom' && <ChatPeekFx id={effect.id} who={effect.who} variant={(effect.variant ?? 'door') as PeekVariant} mine={effect.mine} />}
           </motion.div>
         )}

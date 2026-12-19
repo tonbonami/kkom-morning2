@@ -15,6 +15,7 @@ import {
 } from '@/lib/chatFxSwitch';
 import { LAUGH_VARIANTS, XMAS_VARIANTS } from '@/lib/chatEffect';
 import { PEEK_VARIANTS } from '@/lib/chatPeek';
+import { SULK_KKOMI_READY } from '@/lib/chatSulk';
 import ChatEffectLayer, { effectMs, type ChatEffect } from '@/components/ChatEffectLayer';
 import { Switch } from '@/components/EmoticonManager';
 
@@ -28,6 +29,12 @@ function previewFx(id: ChatFxId, n: number): ChatEffect {
     case 'xmas': return { id: key, kind: 'xmas', variant: XMAS_VARIANTS[n % XMAS_VARIANTS.length], who, mine: false };
     case 'ppaekkom': return { id: key, kind: 'ppaekkom', variant: PEEK_VARIANTS[Math.floor(n / 2) % PEEK_VARIANTS.length], who, mine: false };
     case 'hug': return { id: key, kind: 'hug', who, mine: false };
+    case 'pat': return { id: key, kind: 'pat', who, mine: false };
+    case 'cute': return { id: key, kind: 'cute', who, mine: false };
+    case 'miss': return { id: key, kind: 'miss', who, mine: false };
+    case 'sulk': return SULK_KKOMI_READY
+      ? { id: key, kind: 'sulk', variant: (['sulk', 'angry', 'sad'] as const)[Math.floor(n / 2) % 3], who, mine: false }
+      : { id: key, kind: 'sulk', variant: (['sulk', 'angry', 'sad'] as const)[n % 3], who: '우댕', mine: false };
     case 'peekaboo': return { id: key, kind: 'peekaboo', who, mine: false };
     case 'rain': return { id: key, kind: 'rain', who, mine: false };
     case 'laugh': {

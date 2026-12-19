@@ -10,9 +10,10 @@
  */
 import { laughLevel } from './chatEffect';
 import { arriveFor } from './chatArrive';
+import { sulkFor } from './chatSulk';
 
 export type ChatFxId =
-  | 'arrive' | 'ppaekkom' | 'hug' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
+  | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
 
 export interface ChatFxWord {
   key: string;
@@ -65,6 +66,36 @@ export const CHAT_FX: ChatFxInfo[] = [
       { key: 'mini', label: '(안아줘) 미니 이모티콘', test: re(/\(안아줘\)/) },
       { key: 'tight', label: '꼬옥 안아줘 · 꽉 안아줘', test: re(/(꼬+옥|꼭|꽉)\s?안아/) },
       { key: 'please', label: '안아줘 · 안아주세용', test: any },
+    ] },
+  { id: 'pat', name: '쓰담쓰담',
+    scene: '받는 사람 캐릭터가 까치발로 정수리를 내밀면 보낸 사람의 큰 앞발이 위에서 내려와 쓰담쓰담 — 행복해서 납작해졌다가 「더 해 줘」 고개를 꾹꾹.',
+    words: [
+      { key: 'sseudam', label: '쓰담쓰담 · 쓰담', test: re(/쓰담/) },
+      { key: 'todak', label: '토닥토닥', test: re(/토닥/) },
+      { key: 'please', label: '쓰다듬어 줘', test: any },
+    ] },
+  { id: 'cute', name: '귀여워',
+    scene: '받는 사람 캐릭터가 얌전히 앉아 새침하면 보낸 사람 앞발 둘이 양옆에서 볼을 잡고 쭉쭉 — 놓으면 띠용, 어리둥절 갸웃.',
+    note: '「나 귀여워?」처럼 자기 자랑엔 안 떠요.',
+    words: [
+      { key: 'very', label: '너무 귀여워 · 진짜 귀여워', test: re(/(너무|넘|진짜|완전|왜\s?이렇게)\s?귀/) },
+      { key: 'cute', label: '귀여워 · 귀엽다 · 귀요미', test: any },
+    ] },
+  { id: 'miss', name: '보고 싶어',
+    scene: '보낸 사람 캐릭터가 까치발로 먼 곳을 보다가 하트 구름에 몸이 풍선처럼 부풀어 둥실 — 천장에 머리 콩, 매달려 대롱대롱.',
+    note: '「그 영화 보고 싶어」처럼 볼 것이 앞에 오면 안 떠요.',
+    words: [
+      { key: 'metoo', label: '나도 보고싶어', test: re(/나도/) },
+      { key: 'very', label: '너무 · 많이 · 벌써 보고싶어', test: re(/너무|넘|많이|마니|벌써|진짜|완전|엄청/) },
+      { key: 'miss', label: '보고싶어 · 보고파', test: any },
+    ] },
+  { id: 'sulk', name: '삐짐 구조 신호',
+    scene: '보낸 사람 캐릭터가 삐짐은 등 홱 · 화남은 볼 빵빵 김 뿜뿜 · 속상은 축 처지고 — 등 돌린 채 작은 빨간 깃발로 「달래 줘」 살랑, 더 크게 흔들다 들킨 듯 쏙.',
+    note: '「화났어?」처럼 묻는 말엔 안 떠요.',
+    words: [
+      { key: 'sad', label: '속상해 · 서운해', test: (t) => sulkFor(t) === 'sad' },
+      { key: 'angry', label: '화났어', test: (t) => sulkFor(t) === 'angry' },
+      { key: 'sulk', label: '삐졌어 · 흥', test: any },
     ] },
   { id: 'love', name: '사랑해', scene: '꽃잎이 흩날려 내려와요.',
     words: [
