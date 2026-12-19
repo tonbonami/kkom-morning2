@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { preloadFx } from '@/lib/fxPreload';
 import { motion } from 'framer-motion';
 import { tapHaptic } from '@/lib/nativeHaptics';
 
@@ -112,6 +113,6 @@ export default function ChatHugFx({ id, who, mine }: { id: string; who: '우댕'
 /** 그림을 채팅을 열 때 미리 풀어 둔다 — 늦게 뜨면 달려오는 꼼이가 비거나 포옹이 한 박자 늦는다. */
 export function usePreloadHug() {
   React.useEffect(() => {
-    HUG_SRCS.forEach((s) => { const im = new Image(); im.src = s; void im.decode?.().catch(() => {}); });
+    preloadFx(HUG_SRCS);
   }, []);
 }

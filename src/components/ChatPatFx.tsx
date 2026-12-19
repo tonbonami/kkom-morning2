@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { preloadFx } from '@/lib/fxPreload';
 import { motion } from 'framer-motion';
 import { tapHaptic } from '@/lib/nativeHaptics';
 
@@ -137,6 +138,6 @@ export default function ChatPatFx({ id, who, mine }: { id: string; who: '우댕'
 /** 그림을 채팅을 열 때 미리 풀어 둔다 — 늦게 뜨면 자세를 갈아 끼울 때 빈다. */
 export function usePreloadPat() {
   React.useEffect(() => {
-    PAT_SRCS.forEach((s) => { const im = new Image(); im.src = s; void im.decode?.().catch(() => {}); });
+    preloadFx(PAT_SRCS);
   }, []);
 }

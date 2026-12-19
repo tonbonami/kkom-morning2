@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { preloadFx } from '@/lib/fxPreload';
 import { motion } from 'framer-motion';
 import { tapHaptic } from '@/lib/nativeHaptics';
 import { PawArm, PAD, type Who } from './ChatPatFx';
@@ -113,6 +114,6 @@ export default function ChatCuteFx({ id, who, mine }: { id: string; who: '우댕
 /** 그림을 채팅을 열 때 미리 풀어 둔다 — 늦게 뜨면 볼을 잡는 순간 얼굴이 빈다. */
 export function usePreloadCute() {
   React.useEffect(() => {
-    CUTE_SRCS.forEach((s) => { const im = new Image(); im.src = s; void im.decode?.().catch(() => {}); });
+    preloadFx(CUTE_SRCS);
   }, []);
 }

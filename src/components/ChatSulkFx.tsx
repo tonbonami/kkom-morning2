@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { preloadFx } from '@/lib/fxPreload';
 import { motion } from 'framer-motion';
 import { tapHaptic } from '@/lib/nativeHaptics';
 import { SULK_KKOMI_READY, type SulkMood } from '@/lib/chatSulk';
@@ -142,6 +143,6 @@ export default function ChatSulkFx({ id, who, mine, mood }: { id: string; who: '
 /** 그림을 채팅을 열 때 미리 풀어 둔다 — 늦게 뜨면 자세가 바뀔 때 한 박자 빈다. */
 export function usePreloadSulk() {
   React.useEffect(() => {
-    SULK_SRCS.forEach((s) => { const im = new Image(); im.src = s; void im.decode?.().catch(() => {}); });
+    preloadFx(SULK_SRCS);
   }, []);
 }

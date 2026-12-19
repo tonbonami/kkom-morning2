@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { preloadFx } from '@/lib/fxPreload';
 import { motion } from 'framer-motion';
 import { tapHaptic } from '@/lib/nativeHaptics';
 
@@ -143,6 +144,6 @@ export default function ChatMissFx({ id, who, mine }: { id: string; who: '우댕
 /** 그림을 채팅을 열 때 미리 풀어 둔다 — 늦게 뜨면 풍선·매달림이 한 박자 비어 보인다. */
 export function usePreloadMiss() {
   React.useEffect(() => {
-    MISS_SRCS.forEach((s) => { const im = new Image(); im.src = s; void im.decode?.().catch(() => {}); });
+    preloadFx(MISS_SRCS);
   }, []);
 }

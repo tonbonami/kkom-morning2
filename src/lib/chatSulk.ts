@@ -7,7 +7,7 @@
 export type SulkMood = 'sulk' | 'angry' | 'sad';
 
 /** 꼼이 깃발 그림(sulk-kkomi-flag)이 오면 true — 그 전엔 꼼이가 보낸 삐짐 말엔 안 뜬다(12/19, 젠스파크 한도로 1장 늦음). */
-export const SULK_KKOMI_READY = false;
+export const SULK_KKOMI_READY = true;
 
 const END = '(?:용|요|엉|당)?';
 const SULK = `(?:삐졌어+|삐졌다|삐졌음|삐짐|삐쳤어+|삐쳤다|삐침|흥+|흥칫뿡|칫|쳇)${END}`;

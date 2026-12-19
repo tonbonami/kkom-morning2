@@ -11,9 +11,11 @@
 import { laughLevel } from './chatEffect';
 import { arriveFor } from './chatArrive';
 import { sulkFor } from './chatSulk';
+import { excitedFor } from './chatExcited';
+import { puppyFor } from './chatPuppy';
 
 export type ChatFxId =
-  | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
+  | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'excited' | 'puppy' | 'hehe' | 'tickle' | 'dori' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
 
 export interface ChatFxWord {
   key: string;
@@ -96,6 +98,38 @@ export const CHAT_FX: ChatFxInfo[] = [
       { key: 'sad', label: '속상해 · 서운해', test: (t) => sulkFor(t) === 'sad' },
       { key: 'angry', label: '화났어', test: (t) => sulkFor(t) === 'angry' },
       { key: 'sulk', label: '삐졌어 · 흥', test: any },
+    ] },
+  { id: 'excited', name: '신나',
+    scene: '보낸 사람 캐릭터가 발을 동동 구르다 제자리에서 빙글빙글 — 멈추려다 한 바퀴 더 돌고 꽈당, 머리 위에 별이 뱅뱅.',
+    note: '「신나는 노래」「신나게 놀았어」처럼 뒤에 말이 붙으면 안 떠요.',
+    words: [
+      { key: 'very', label: '너무 · 완전 · 야호 신나', test: (t) => excitedFor(t) && /너무|넘|완전|진짜|엄청|야호|앗싸|아싸|오예|얏호/.test(t) },
+      { key: 'excited', label: '신나 · 신난다 · 신났어', test: any },
+    ] },
+  { id: 'puppy', name: '우리 강아지',
+    scene: '누가 보내든 꼼이가 나와 귀 쫑긋 — 꼬리 살랑살랑이 점점 빨라져 프로펠러처럼 빙빙, 몸이 붕 떴다가 사뿐 내려와 헥헥.',
+    note: '「옆집 강아지」「강아지 영상 봐」처럼 진짜 강아지 얘기엔 안 떠요.',
+    words: [
+      { key: 'call', label: '강아지야', test: (t) => puppyFor(t) && /강아지+야|강아지+양|강쥐+야|강아쥐+야|강아지+얌/.test(t) },
+      { key: 'ours', label: '우리 강아지 · 우쭈쭈 강아지', test: any },
+    ] },
+  { id: 'hehe', name: '헤헤',
+    scene: '보낸 사람 캐릭터가 두 손으로 입 가리고 키득키득, 볼이 분홍으로 번지고 — 몸을 배배 꼬다 부끄러워 화면 아래로 쏙.',
+    note: '「헤헤 그래서 말인데…」처럼 뒤에 할 말이 붙으면 안 떠요. 「헤」 하나도 안 떠요.',
+    words: [
+      { key: 'hehe', label: '헤헤 · 헤헷 · 헤헤헤', test: any },
+    ] },
+  { id: 'tickle', name: '간질간질',
+    scene: '분홍 깃털이 발바닥으로 살랑 — 불안하게 내려다보다 벌러덩 데굴데굴 깔깔, 깃털이 멈춰도 눈만 이리저리 굴리며 경계. 말에 부른 이름이 있으면 그 캐릭터, 없으면 보낸 사람.',
+    note: '「목이 간질간질해」「간지러워」처럼 몸이 근질거린다는 말엔 안 떠요.',
+    words: [
+      { key: 'tickle', label: '간질간질 · 간지럼 · 간지럽지', test: any },
+    ] },
+  { id: 'dori', name: '도리도리',
+    scene: '보낸 사람 캐릭터가 턱 괴고 잠깐 고민 — 고개를 좌우로 아주 빠르게 도리도리(귀·더듬이 휘날림), 휘청휘청하다 어지러워 털썩, 머리 위 별 빙빙.',
+    note: '「도리도리」「아니지롱」「싫지롱」「안 돼용」처럼 장난스러운 말에만 떠요. 그냥 「싫어」「안 돼」·「도리어」엔 안 떠요.',
+    words: [
+      { key: 'dori', label: '도리도리 · 아니지롱 · 싫지롱 · 안 돼용', test: any },
     ] },
   { id: 'love', name: '사랑해', scene: '꽃잎이 흩날려 내려와요.',
     words: [

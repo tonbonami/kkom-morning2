@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { preloadFx } from '@/lib/fxPreload';
 import { motion } from 'framer-motion';
 import type { PeekVariant } from '@/lib/chatPeek';
 import { tapHaptic } from '@/lib/nativeHaptics';
@@ -196,6 +197,6 @@ export default function ChatPeekFx({ id, who, variant, mine }: { id: string; who
 /** 그림을 채팅을 열 때 미리 풀어 둔다 — 늦게 뜨면 첫 0.4초(달그락)가 빈다. */
 export function usePreloadPeek() {
   React.useEffect(() => {
-    PEEK_SRCS.forEach((s) => { const im = new Image(); im.src = s; void im.decode?.().catch(() => {}); });
+    preloadFx(PEEK_SRCS);
   }, []);
 }

@@ -6,6 +6,7 @@ import type { ChatEffectKind, LaughLevel } from '@/lib/chatEffect';
 import type { ArriveWho } from '@/lib/chatArrive';
 import { xmasGiftsOpen } from '@/lib/chatXmasGift';
 import { tapHaptic } from '@/lib/nativeHaptics';
+import { preloadFx } from '@/lib/fxPreload';
 import ChatPeekFx, { PPAEK_GUARD_MS, PPAEK_MS, usePreloadPeek } from './ChatPeekFx';
 import ChatHugFx, { HUG_GUARD_MS, HUG_MS, usePreloadHug } from './ChatHugFx';
 import ChatPatFx, { PAT_GUARD_MS, PAT_MS, usePreloadPat } from './ChatPatFx';
@@ -13,6 +14,11 @@ import ChatCuteFx, { CUTE_GUARD_MS, CUTE_MS, usePreloadCute } from './ChatCuteFx
 import ChatMissFx, { MISS_GUARD_MS, MISS_MS, usePreloadMiss } from './ChatMissFx';
 import ChatSulkFx, { SULK_GUARD_MS, SULK_MS, usePreloadSulk } from './ChatSulkFx';
 import type { SulkMood } from '@/lib/chatSulk';
+import ChatExcitedFx, { EXCITED_GUARD_MS, EXCITED_MS, usePreloadExcited } from './ChatExcitedFx';
+import ChatPuppyFx, { PUPPY_GUARD_MS, PUPPY_MS, usePreloadPuppy } from './ChatPuppyFx';
+import ChatHeheFx, { HEHE_GUARD_MS, HEHE_MS, usePreloadHehe } from './ChatHeheFx';
+import ChatTickleFx, { TICKLE_GUARD_MS, TICKLE_MS, usePreloadTickle } from './ChatTickleFx';
+import ChatDoriFx, { DORI_GUARD_MS, DORI_MS, usePreloadDori } from './ChatDoriFx';
 import type { PeekVariant } from '@/lib/chatPeek';
 
 // 메시지 효과 — 특정 말이 오면 화면에 잠깐 장식이 지나간다.
@@ -22,7 +28,7 @@ import type { PeekVariant } from '@/lib/chatPeek';
 //   어떤 말에 어떤 효과인지는 lib/chatEffect.ts(effectFor) 한 곳.
 export type { ChatEffectKind };
 /** 효과 종류 — 사이담과 같이 쓰는 말 효과(ChatEffectKind) + 꼼모닝에만 있는 「꿀됑온다·꼼이온다」(arrive, lib/chatArrive)·「빼꼼·뭐해?」(ppaekkom, lib/chatPeek). */
-export type FxKind = ChatEffectKind | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk';
+export type FxKind = ChatEffectKind | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'excited' | 'puppy' | 'hehe' | 'tickle' | 'dori';
 export interface ChatEffect {
   id: string;
   kind: FxKind;
@@ -45,6 +51,11 @@ export const effectMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_D[e.var
   : e.kind === 'cute' ? CUTE_MS
   : e.kind === 'miss' ? MISS_MS
   : e.kind === 'sulk' ? SULK_MS
+  : e.kind === 'excited' ? EXCITED_MS
+  : e.kind === 'puppy' ? PUPPY_MS
+  : e.kind === 'hehe' ? HEHE_MS
+  : e.kind === 'tickle' ? TICKLE_MS
+  : e.kind === 'dori' ? DORI_MS
   : e.kind === 'laugh' && e.level === 1 ? 2000 : isXmasGifts(e) ? GIFT_D * 1000 : EFFECT_MS[e.kind]);
 /** 이 시간 동안은 다른 말 효과가 와도 바꾸지 않는다 — 꿀됑 쿵·주르륵, 꼼이 톡톡, 선물 펑을 답장(ㅋㅋ)이 끊지 않게. */
 export const effectGuardMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_GUARD_MS[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] : e.kind === 'ppaekkom' ? PPAEK_GUARD_MS
@@ -53,6 +64,11 @@ export const effectGuardMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_GU
   : e.kind === 'cute' ? CUTE_GUARD_MS
   : e.kind === 'miss' ? MISS_GUARD_MS
   : e.kind === 'sulk' ? SULK_GUARD_MS
+  : e.kind === 'excited' ? EXCITED_GUARD_MS
+  : e.kind === 'puppy' ? PUPPY_GUARD_MS
+  : e.kind === 'hehe' ? HEHE_GUARD_MS
+  : e.kind === 'tickle' ? TICKLE_GUARD_MS
+  : e.kind === 'dori' ? DORI_GUARD_MS
   : isXmasGifts(e) ? XMAS_GIFTS_GUARD_MS : 0);
 
 /** 크리스마스 「트리 옆 선물 열기」(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-xmas-gifts-answer.md) — 판 이름 'gifts'.
@@ -984,7 +1000,7 @@ function usePreloadXmasGifts() {
     if (!xmasGiftsOpen()) return;
     const kst = new Date(Date.now() + 9 * 3600_000);
     if (kst.getUTCMonth() !== 11) return;
-    GIFT_SRC.forEach((src) => { const im = new Image(); im.src = src; void im.decode?.().catch(() => {}); });
+    preloadFx(GIFT_SRC);
   }, []);
 }
 
@@ -1124,8 +1140,8 @@ function ArriveRun({ effect, onImpact }: { effect: ChatEffect; onImpact?: (power
 /** 달려오기 그림을 채팅을 열 때 미리 풀어 둔다 — 정면 달리기 두 장이 늦게 뜨면 처음 0.4초가 빈다. */
 function usePreloadArrive() {
   React.useEffect(() => {
-    (Object.keys(ARRIVE_READY) as ArriveWho[]).filter((w) => ARRIVE_READY[w])
-      .forEach((w) => ARRIVE_POSES[w].forEach((p) => { const im = new Image(); im.src = arriveSrc(w, p); void im.decode?.().catch(() => {}); }));
+    preloadFx((Object.keys(ARRIVE_READY) as ArriveWho[]).filter((w) => ARRIVE_READY[w])
+      .flatMap((w) => ARRIVE_POSES[w].map((p) => arriveSrc(w, p))));
   }, []);
 }
 
@@ -1146,6 +1162,11 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
   usePreloadCute();
   usePreloadMiss();
   usePreloadSulk();
+  usePreloadExcited();
+  usePreloadPuppy();
+  usePreloadHehe();
+  usePreloadTickle();
+  usePreloadDori();
   // 눈덩이가 맞는 순간 꼼톡 창 전체가 덜컹 — 효과 층을 품은 창(부모)을 잠깐 흔든다. 끝나면 원래 자리(framer 의 x)로 돌아온다.
   //   power 1 = 눈덩이, 0.45 = 꿀됑 코 쿵(GPT 「눈덩이보다 약하게 한 번」).
   const shakePanel = React.useCallback((power = 1) => {
@@ -1199,6 +1220,11 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
             {effect.kind === 'pat' && <ChatPatFx id={effect.id} who={effect.who} mine={effect.mine} />}
             {effect.kind === 'cute' && <ChatCuteFx id={effect.id} who={effect.who} mine={effect.mine} />}
             {effect.kind === 'sulk' && <ChatSulkFx id={effect.id} who={effect.who} mine={effect.mine} mood={(effect.variant ?? 'sulk') as SulkMood} />}
+            {effect.kind === 'excited' && <ChatExcitedFx id={effect.id} who={effect.who} mine={effect.mine} />}
+            {effect.kind === 'puppy' && <ChatPuppyFx id={effect.id} mine={effect.mine} />}
+            {effect.kind === 'hehe' && <ChatHeheFx id={effect.id} who={effect.who} mine={effect.mine} />}
+            {effect.kind === 'tickle' && <ChatTickleFx id={effect.id} who={effect.who} mine={effect.mine} />}
+            {effect.kind === 'dori' && <ChatDoriFx id={effect.id} who={effect.who} mine={effect.mine} />}
             {/* 보고 싶어 — 머리 줄 아랫선이 천장(「위에서 거꾸로」와 같은 상자) */}
             {effect.kind === 'miss' && (
               <div className="absolute inset-x-0 bottom-0 overflow-hidden" style={{ top: hangTop }}>

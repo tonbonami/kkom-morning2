@@ -47,6 +47,11 @@ import { patFor } from '@/lib/chatPat';
 import { cuteFor } from '@/lib/chatCute';
 import { missFor } from '@/lib/chatMiss';
 import { SULK_KKOMI_READY, sulkFor } from '@/lib/chatSulk';
+import { excitedFor } from '@/lib/chatExcited';
+import { puppyFor } from '@/lib/chatPuppy';
+import { heheFor } from '@/lib/chatHehe';
+import { tickleFor, tickleTarget } from '@/lib/chatTickle';
+import { doriFor } from '@/lib/chatDori';
 import { useChatFx, chatFxFires, type ChatFxId } from '@/lib/chatFxSwitch';
 import { isXmasGreeting, xmasGiftsOpen } from '@/lib/chatXmasGift';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type LaughVariant } from '@/lib/chatEffect';
@@ -2141,7 +2146,12 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
         : patFor(last.text) && fires('pat') ? 'pat'
         : cuteFor(last.text) && fires('cute') ? 'cute'
         : missFor(last.text) && fires('miss') ? 'miss'
-        : sulk && (SULK_KKOMI_READY || last.from !== '꼼이') && fires('sulk') ? 'sulk' : base && fires(base) ? base : null;
+        : sulk && (SULK_KKOMI_READY || last.from !== '꼼이') && fires('sulk') ? 'sulk'
+        : excitedFor(last.text) && fires('excited') ? 'excited'
+        : puppyFor(last.text) && fires('puppy') ? 'puppy'
+        : heheFor(last.text) && fires('hehe') ? 'hehe'
+        : tickleFor(last.text) && fires('tickle') ? 'tickle'
+        : doriFor(last.text) && fires('dori') ? 'dori' : base && fires(base) ? base : null;
       if (open && recent && kind === 'rain') {
         if (RAIN_ART_READY && !rainOn.current) {
           rainOn.current = true;
@@ -2165,8 +2175,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
               : kind === 'arrive'
                 ? { id: last.id, kind, variant: arrive ?? 'kkul', mine: last.from === me }
-                : kind === 'hug' || kind === 'pat' || kind === 'cute' || kind === 'miss' || kind === 'sulk'
-                  ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me, ...(kind === 'sulk' && sulk ? { variant: sulk } : {}) }
+                : kind === 'hug' || kind === 'pat' || kind === 'cute' || kind === 'miss' || kind === 'sulk' || kind === 'excited' || kind === 'puppy' || kind === 'hehe' || kind === 'tickle' || kind === 'dori'
+                  ? { id: last.id, kind, who: (kind === 'tickle' ? tickleTarget(last.text) : undefined) ?? (last.from === '꼼이' ? '꼼이' : '우댕'), mine: last.from === me,
+                      ...(kind === 'sulk' && sulk ? { variant: sulk } : {}) }
                 : kind === 'ppaekkom'
                   ? { id: last.id, kind, variant: pickVariant(PEEK_VARIANTS, last.id, lastVariant.current.ppaekkom), who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
                   : { id: last.id, kind };

@@ -32,6 +32,11 @@ function previewFx(id: ChatFxId, n: number): ChatEffect {
     case 'pat': return { id: key, kind: 'pat', who, mine: false };
     case 'cute': return { id: key, kind: 'cute', who, mine: false };
     case 'miss': return { id: key, kind: 'miss', who, mine: false };
+    case 'excited': return { id: key, kind: 'excited', who, mine: false };
+    case 'puppy': return { id: key, kind: 'puppy', who: '꼼이', mine: false };
+    case 'hehe': return { id: key, kind: 'hehe', who, mine: false };
+    case 'tickle': return { id: key, kind: 'tickle', who, mine: false };
+    case 'dori': return { id: key, kind: 'dori', who, mine: false };
     case 'sulk': return SULK_KKOMI_READY
       ? { id: key, kind: 'sulk', variant: (['sulk', 'angry', 'sad'] as const)[Math.floor(n / 2) % 3], who, mine: false }
       : { id: key, kind: 'sulk', variant: (['sulk', 'angry', 'sad'] as const)[n % 3], who: '우댕', mine: false };
