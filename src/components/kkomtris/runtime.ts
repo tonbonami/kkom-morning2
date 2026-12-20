@@ -12,13 +12,14 @@ export type RunCfg =
 
 export interface Snap { grid: Grid; score: number; lines: number; team: number; hugs: number; placed: number; left: number; honey: boolean }
 export type EndKind = 'solo' | 'over' | 'pass' | 'won' | 'daily';
-export interface Hud { a: string; b: string; c: string }
+export type HudItem = [label: string, value: string];
+export interface Hud { a: HudItem; b: HudItem; c: HudItem }
 export interface Callbacks {
   onHud: (h: Hud) => void;
   onEnd: (kind: EndKind, s: Snap) => void;
   onLock?: (s: Snap) => void;
-  onHug?: () => void;
-  onLines?: (n: number) => void;
+  onHug?: (who: Who, row: number) => void;   // row = 안은 자리(판 줄, 0이 맨 위)
+  onLines?: (n: number, row: number) => void;
 }
 
 interface Falling extends PieceShape { r: number; c: number; vy: number; vx: number }
@@ -40,7 +41,7 @@ export class KkomtrisRuntime {
   private clear: { rows: number[]; t: number } | null = null;
   private fx: Fx[] = []; private anim: Anim[] = [];
   private bumpT = -1e9; private now = 0; private lastT = 0; private raf = 0;
-  private hudCache = ['', '', ''];
+  private hudCache = '';
   private rm: boolean;
   private tp: { x: number; y: number; ax: number; t: number; moved: boolean; dropped: boolean } | null = null;
   private off: (() => void)[] = [];
@@ -166,7 +167,7 @@ export class KkomtrisRuntime {
         this.fx.push({ k: 'heart', x0: cx, y0: cy, x1: res.heartAt[1] + 0.5, y1: res.heartAt[0] + 0.5, t: this.now });
         this.anim.push({ k: 'pop', r: res.heartAt[0], c: res.heartAt[1], t: this.now + 380 });
       }
-      this.cb.onHug?.();
+      this.cb.onHug?.(p.o, cy);
     }
     if (res.full.length) {
       this.lines += res.full.length; this.team += res.full.length;
@@ -175,7 +176,7 @@ export class KkomtrisRuntime {
       this.clear = cl;
       setTimeout(() => this.finishClear(cl), 330);
       if (res.full.length > 1) this.fx.push({ k: 'text', x: COLS / 2, y: res.full[0] + 0.5, txt: `${res.full.length}줄!`, t: this.now });
-      this.cb.onLines?.(res.full.length);
+      this.cb.onLines?.(res.full.length, res.full[0]);
     } else this.afterLock();
   }
   private finishClear(cl: { rows: number[]; t: number }) {
@@ -269,12 +270,13 @@ export class KkomtrisRuntime {
 
   private hud() {
     const cfg = this.cfg; if (!cfg) return;
-    const a = cfg.mode === 'solo' ? `${Math.max(0, Math.ceil(cfg.limit - this.time / 1000))}초`
-      : cfg.mode === 'relay' ? `내 차례 · 남은 ${Math.max(0, this.left)}`
-      : `남은 꾸러미 ${Math.max(0, cfg.seq.length - this.placed)}`;
-    const b = cfg.mode === 'relay' ? `함께 지운 줄 ${Math.min(RELAY_GOAL, this.team)}/${RELAY_GOAL}` : `점수 ${this.score}`;
-    const c = `꼭! ${this.hugs}`;
-    if (a !== this.hudCache[0] || b !== this.hudCache[1] || c !== this.hudCache[2]) { this.hudCache = [a, b, c]; this.cb.onHud({ a, b, c }); }
+    const a: [string, string] = cfg.mode === 'solo' ? ['남은 시간', `${Math.max(0, Math.ceil(cfg.limit - this.time / 1000))}초`]
+      : cfg.mode === 'relay' ? ['내 차례', `${Math.max(0, this.left)}개`]
+      : ['남은', `${Math.max(0, cfg.seq.length - this.placed)}개`];
+    const b: [string, string] = cfg.mode === 'relay' ? ['지운 줄', `${Math.min(RELAY_GOAL, this.team)}/${RELAY_GOAL}`] : ['점수', String(this.score)];
+    const c: [string, string] = ['꼭!', String(this.hugs)];
+    const key = a.join() + b.join() + c.join();
+    if (key !== this.hudCache) { this.hudCache = key; this.cb.onHud({ a, b, c }); }
   }
 
   private update(dt: number, rdt: number) {

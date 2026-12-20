@@ -22,6 +22,15 @@ const TABS: { m: Mode; label: string }[] = [
   { m: 'daily', label: '하루 한 판' },
 ];
 const SUBJ: Record<Who, string> = { k: '꼼이가', u: '우댕이' };
+// 꼭! 순간 판 위에 뜨는 그림 — 이미 서랍에 있는 「우리」 이모티콘(우댕 OK 받은 것). 먼저 닿은 쪽이 안기거나 뽀뽀한다.
+//   우댕 12/21 「꼼이가 나를 안아준다든지. 뽀뽀한다든지. 그런 효과 없어?」
+//   숨은 말 효과 그림은 꼼이에게 비밀이라 여기 쓰지 않는다.
+const HUG_POP: Record<Who, string[]> = {
+  k: ['/emo/sai-anim/kkul-kiss.webp', '/emo/uri/31-heart.webp'],   // 꼼이 도장이 닿으면 → 꼼이가 꿀됑 볼에 쪽 · 하트 꼬옥
+  u: ['/emo/uri/21-kiss.webp', '/emo/uri/28-backhug.webp'],        // 꿀됑 도장이 닿으면 → 꿀됑이 꼼이 볼에 쪽 · 백허그
+};
+const LINES_POP = ['/emo/uri/18-cheer.webp', '/emo/uri/19-cheer2.webp'];   // 두 줄 이상 — 헹가래(위쪽 「헹가래」 글자 줄은 잘라서 씀)
+const HERO: Record<'solo' | 'relay' | 'daily', string> = { solo: '/emo/uri/31-heart.webp', relay: '/emo/uri/28-backhug.webp', daily: '/emo/uri/21-kiss.webp' };
 const INK = '#4b3940', MUTE = '#8b7880', PINK = '#ec7d9c', LINE = '#f0dde3';
 
 function Face({ w, size = 24 }: { w: Who; size?: number }) {
@@ -74,12 +83,24 @@ function Merged({ a, b, faces, s }: { a: Grid; b: Grid; faces: Faces; s: number 
 }
 
 const HOW = (
-  <ul className="m-0 p-0 list-none text-[13px] leading-[1.5] flex flex-col gap-1 text-left">
-    <li className="bg-white rounded-[10px] px-2.5 py-1.5" style={{ border: `1px solid ${LINE}` }}><b>좌우로 밀기</b> 옮기기 · <b>톡</b> 돌리기 · <b>아래로 쓱</b> 떨어뜨리기</li>
-    <li className="bg-white rounded-[10px] px-2.5 py-1.5" style={{ border: `1px solid ${LINE}` }}>가로 6칸이 다 차면 그 줄이 사라져요</li>
-    <li className="bg-white rounded-[10px] px-2.5 py-1.5" style={{ border: `1px solid ${LINE}` }}><Face w="k" size={20} /> 도장과 <Face w="u" size={20} /> 도장이 맞닿으면 <b>꼭!</b> 안고, 빈칸 하나를 하트로 채워 줘요</li>
+  <ul className="m-0 p-0 list-none text-[13px] leading-[1.45] flex flex-col gap-1.5 text-left w-full">
+    <li>가로 6칸이 다 차면 그 줄이 사라져요</li>
+    <li><Face w="k" size={18} /> 도장과 <Face w="u" size={18} /> 도장이 닿으면 <b>꼭!</b> 안고 빈칸 하나가 하트로</li>
+    <li style={{ color: MUTE }}>판에서 좌우로 밀기 · 톡 돌리기 · 아래로 쓱 떨어뜨리기</li>
   </ul>
 );
+function Hero({ src }: { src: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" width={112} height={112} className="-mt-1 -mb-1 select-none" draggable={false} />;
+}
+function Chip({ item }: { item: [string, string] }) {
+  return (
+    <span className="inline-flex items-baseline gap-1 rounded-full bg-white px-2.5 py-1 whitespace-nowrap" style={{ border: `1.5px solid ${LINE}` }}>
+      <span className="text-[11px] font-bold" style={{ color: MUTE }}>{item[0]}</span>
+      <span className="text-[15px] font-extrabold tabular-nums">{item[1]}</span>
+    </span>
+  );
+}
 
 export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mode; onBack: () => void }) {
   const demo = useMemo(() => isDemo(), []);
@@ -87,7 +108,10 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
   const me = whoOf(myName);
   const partnerName = personOf(other(me));
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [hud, setHud] = useState<Hud>({ a: '', b: '', c: '' });
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [pop, setPop] = useState<{ src: string; key: number; row: number } | null>(null);
+  const popTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const popTurn = useRef({ k: 0, u: 0, lines: 0 });
   const [playing, setPlaying] = useState(false);
   const [honey, setHoney] = useState(false);
   const [toast, setToast] = useState('');
@@ -116,7 +140,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
 
   // ── 놀이 판 ──
   const cvRef = useRef<HTMLCanvasElement>(null);
-  const appRef = useRef<HTMLDivElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
   const rt = useRef<KkomtrisRuntime | null>(null);
   const faces = useMemo<Faces | null>(() => (typeof window === 'undefined' ? null : loadFaces()), []);
   const modeRef = useRef(mode); modeRef.current = mode;
@@ -154,21 +178,30 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
         if (modeRef.current !== 'relay' || s.left <= 0 || s.team >= RELAY_GOAL) return;   // 넘기기·끝 직전 저장은 넘기기/끝 쪽이 한다(쓰기 순서 꼬임 방지)
         void saveRelayProgress(actorRef.current, { grid: s.grid, left: s.left, team: s.team, hugs: s.hugs, honeyFor: s.honey ? actorRef.current : null }).catch(() => {});
       },
-      onHug: () => { void tapHaptic(); },
-      onLines: () => { void tapHaptic(); },
+      onHug: (who, row) => { void tapHaptic(); showPop(HUG_POP[who][popTurn.current[who]++ % HUG_POP[who].length], row); },
+      onLines: (n, row) => { void tapHaptic(); if (n >= 2) showPop(LINES_POP[popTurn.current.lines++ % LINES_POP.length], row); },
     });
     rt.current = r;
+    // 판은 남는 높이·폭을 꽉 채운다(우댕 12/21 「하단에 많이 빈공간… 더 꽉차게 안돼?」).
     const fit = () => {
-      const aw = Math.min((appRef.current?.clientWidth ?? 360) - 4, 430);
-      const ah = window.innerHeight - 330;
-      const c = Math.max(32, Math.min(58, Math.floor(Math.min(aw / COLS, ah / (ROWS + SKY_ROWS)))));
+      const a = areaRef.current; if (!a) return;
+      const aw = a.clientWidth, ah = a.clientHeight;
+      const c = Math.max(28, Math.min(64, Math.floor(Math.min((aw - 8) / COLS, ah / (ROWS + SKY_ROWS)))));
       r.fit(c); setCell(c);
     };
     fit();
-    window.addEventListener('resize', fit);
-    return () => { window.removeEventListener('resize', fit); r.destroy(); rt.current = null; };
+    const ro = new ResizeObserver(fit);
+    if (areaRef.current) ro.observe(areaRef.current);
+    return () => { ro.disconnect(); r.destroy(); rt.current = null; };
   }, [faces]);
   const onEndRef = useRef(onEnd); onEndRef.current = onEnd;
+  const showPop = useCallback((src: string, row: number) => {
+    setPop({ src, key: Date.now(), row });
+    clearTimeout(popTimer.current);
+    popTimer.current = setTimeout(() => setPop(null), 1700);
+  }, []);
+  // 그림 미리 받아 두기(꼭! 순간에 늦게 뜨지 않게)
+  useEffect(() => { [...HUG_POP.k, ...HUG_POP.u, ...LINES_POP].forEach((src) => { const im = new Image(); im.src = src; }); }, []);
 
   // 놀지 않을 때 판에 보여 줄 것
   useEffect(() => {
@@ -183,7 +216,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
     if (m === mode) return;
     rt.current?.show(Array.from({ length: ROWS }, () => Array(COLS).fill(null)));
     setPlaying(false); setHoney(false); setSoloEnd(null); setPassSnap(null); setDailyView('home'); setPractice(false); setActor(me);
-    setHud({ a: '', b: '', c: '' });
+    setHud(null); setPop(null);
     setMode(m);
     window.history.replaceState(null, '', `/kkomtris?m=${m}`);
   };
@@ -250,11 +283,12 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
       } else {
         overlay = (
           <>
+            <Hero src={HERO.solo} />
             <h2 className="font-dohyeon text-[23px] m-0">혼자 한 판</h2>
             {HOW}
-            <p className="m-0 text-[13.5px]">시간을 골라 시작해요</p>
+            <p className="m-0 text-[13.5px] font-bold">시간을 골라 시작해요</p>
             <div className="flex gap-2"><BigBtn onClick={() => startSolo(60)}>1분</BigBtn><BigBtn onClick={() => startSolo(120)}>2분</BigBtn></div>
-            {(b?.s60 || b?.s120) ? <p className="m-0 text-[12.5px]" style={{ color: MUTE }}>내 최고 — 1분 {b?.s60 ?? 0}점 · 2분 {b?.s120 ?? 0}점</p> : null}
+            {(b?.s60 || b?.s120) ? <p className="m-0 text-[12.5px]" style={{ color: MUTE }}>내 최고 — {[b?.s60 ? `1분 ${b.s60}점` : '', b?.s120 ? `2분 ${b.s120}점` : ''].filter(Boolean).join(' · ')}</p> : null}
           </>
         );
       }
@@ -281,7 +315,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
           <>
             {relay?.status === 'won' ? <><Train /><h2 className="font-dohyeon text-[23px] m-0">둘이 퇴근 열차 탔어요!</h2><p className="m-0 text-[13.5px]">함께 지운 줄 <b>{RELAY_GOAL}</b> · 꼭! <b>{relay.hugs}</b>{relay.wins > 1 ? <> · 지금까지 <b>{relay.wins}</b>번 성공</> : null}</p></>
               : relay?.status === 'over' ? <><CloudScene /><h2 className="font-dohyeon text-[23px] m-0">꽉 찼어요 — 둘이 구름 위로 밀려 올라왔어요</h2><p className="m-0 text-[13.5px]">함께 지운 줄 <b>{relay.team}/{RELAY_GOAL}</b> · 꼭! <b>{relay.hugs}</b></p></>
-              : <><h2 className="font-dohyeon text-[23px] m-0">둘이 이어 쌓기</h2><p className="m-0 text-[13.5px]">한 판을 둘이 번갈아 쌓아요.<br />내가 8개 놓고 넘기면 {SUBJ[other(me)]} 그 판에 이어서 8개.</p>{HOW}<p className="m-0 text-[13.5px]">둘이 함께 <b>10줄</b> 지우면 퇴근 열차 성공!</p></>}
+              : <><Hero src={HERO.relay} /><h2 className="font-dohyeon text-[23px] m-0">둘이 이어 쌓기</h2><p className="m-0 text-[13.5px]">한 판을 둘이 번갈아 쌓아요.<br />내가 8개 놓고 넘기면 {SUBJ[other(me)]} 그 판에 이어서 8개.</p>{HOW}<p className="m-0 text-[13.5px]">둘이 함께 <b>10줄</b> 지우면 퇴근 열차 성공!</p></>}
             <BigBtn disabled={busy} onClick={newRound}>{relay ? '새 판 열기' : '내가 먼저 시작'}</BigBtn>
           </>
         );
@@ -340,6 +374,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
         const d = new Date();
         overlay = (
           <>
+            <Hero src={HERO.daily} />
             <h2 className="font-dohyeon text-[23px] m-0">오늘의 꾸러미 14개</h2>
             <p className="m-0 text-[13.5px]">{d.getMonth() + 1}월 {d.getDate()}일 — {partnerName}도 오늘 <b>똑같은 14개</b>를 받아요.<br /><small style={{ color: MUTE }}>처음 한 번만 기록돼요. 끝나면 두 판을 합쳐 봐요.</small></p>
             {HOW}
@@ -352,56 +387,77 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
   }
 
   const stageW = cell * COLS, stageH = Math.round(cell * (ROWS + SKY_ROWS));
+  const idleTeam = mode === 'relay' && relay && relay.status === 'playing' ? `${Math.min(RELAY_GOAL, relay.team)}/${RELAY_GOAL}` : null;
+  // 판 바로 위 한 줄 — 왼쪽 꼼이(꼭!), 가운데 시간·차례, 오른쪽 점수·지운 줄 + 꿀됑
+  const hudRow = (
+    <div className="shrink-0 h-9 flex items-center justify-between gap-1.5">
+      <span className="flex items-center gap-1.5"><Face w="k" size={30} />{playing && hud ? <Chip item={hud.c} /> : <span className="text-[12px] font-bold" style={{ color: MUTE }}>꼼이</span>}</span>
+      {playing && hud ? <Chip item={hud.a} /> : idleTeam ? <Chip item={['지운 줄', idleTeam]} /> : <span />}
+      <span className="flex items-center gap-1.5">{playing && hud ? <Chip item={hud.b} /> : <span className="text-[12px] font-bold" style={{ color: MUTE }}>꿀됑</span>}<Face w="u" size={30} /></span>
+    </div>
+  );
 
   return (
-    <div className="min-h-[100dvh] flex justify-center pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" style={{ background: '#fdf2f5', color: INK }}>
-      <style>{`@keyframes kt-dz{50%{transform:translateY(3px) rotate(-4deg)}}.kt-doze img{animation:kt-dz 2.4s ease-in-out infinite}.kt-doze img+img{animation-delay:.6s}@media (prefers-reduced-motion:reduce){.kt-doze img{animation:none}}`}</style>
-      <div ref={appRef} className="w-full max-w-[440px] px-3 pb-7 flex flex-col gap-2">
-        <header className="flex items-center h-14">
+    <div className="h-[100dvh] overflow-hidden flex justify-center pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" style={{ background: '#fdf2f5', color: INK }}>
+      <style>{`@keyframes kt-dz{50%{transform:translateY(3px) rotate(-4deg)}}.kt-doze img{animation:kt-dz 2.4s ease-in-out infinite}.kt-doze img+img{animation-delay:.6s}
+@keyframes kt-pop{0%{opacity:0;transform:translateX(-50%) scale(.3) rotate(-8deg)}12%{opacity:1;transform:translateX(-50%) scale(1.1) rotate(3deg)}22%{transform:translateX(-50%) scale(1) rotate(0)}80%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) translateY(-14px) scale(.96)}}
+.kt-pop{animation:kt-pop 1.7s ease-out both}
+@media (prefers-reduced-motion:reduce){.kt-doze img{animation:none}.kt-pop{animation-duration:.01s;opacity:1}}`}</style>
+      <div className="w-full max-w-[520px] h-full px-2 pb-2 flex flex-col gap-2">
+        <header className="flex items-center h-12 shrink-0">
           <button type="button" onClick={onBack} aria-label="홈으로" className="w-10 h-10 flex items-center justify-center rounded-full" style={{ color: MUTE }}><ArrowLeft size={24} /></button>
-          <h1 className="flex-1 flex items-center justify-center gap-1.5 pr-10 m-0 font-dohyeon text-[27px] font-normal tracking-[.02em]">
+          <h1 className="flex-1 flex items-center justify-center gap-1.5 pr-10 m-0 font-dohyeon text-[26px] font-normal tracking-[.02em]">
             <Face w="k" size={26} />꼼트리스<Face w="u" size={26} />
           </h1>
         </header>
-        <nav className="grid grid-cols-3 gap-1.5" role="tablist" aria-label="놀이 방식">
+        <nav className="grid grid-cols-3 gap-1.5 shrink-0" role="tablist" aria-label="놀이 방식">
           {TABS.map((t) => (
             <button key={t.m} type="button" role="tab" aria-selected={mode === t.m} onClick={() => switchMode(t.m)}
-              className="min-h-[46px] rounded-[14px] text-[14px] font-extrabold px-1"
+              className="min-h-[44px] rounded-[14px] text-[14px] font-extrabold px-1"
               style={mode === t.m ? { background: PINK, border: `2px solid ${PINK}`, color: '#fff' } : { background: '#fff', border: `2px solid ${LINE}`, color: INK }}>
               {t.label}
             </button>
           ))}
         </nav>
-        <div className="flex justify-between gap-1.5 text-[14px] font-extrabold min-h-[34px]" aria-live="polite">
-          {playing && [hud.a, hud.b, hud.c].map((x, i) => (
-            <span key={i} className="bg-white rounded-full px-3 py-1.5 whitespace-nowrap tabular-nums" style={{ border: `1.5px solid ${LINE}` }}>{x}</span>
-          ))}
+        <div aria-live="polite">{hudRow}</div>
+        <div ref={areaRef} className="flex-1 min-h-0 flex items-center justify-center">
+          <div className="relative shrink-0 rounded-[20px] overflow-hidden" style={{ width: stageW, height: stageH, boxShadow: '0 6px 18px rgba(200,110,140,.18)' }}>
+            <canvas ref={cvRef} aria-label="놀이 판" className="block select-none" style={{ touchAction: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }} />
+            {pop && (() => {
+              // 안은 자리 바로 위에 뜬다(떨어지는 꾸러미를 덜 가리게). 헹가래는 위 글자 줄을 잘라 낸다.
+              const w = Math.round(Math.min(stageW * 0.62, 220)), cheer = LINES_POP.includes(pop.src);
+              const top = Math.max(2, Math.min(stageH - w, Math.round((SKY_ROWS + pop.row) * cell - w * 0.92)));
+              return (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={pop.key} src={pop.src} alt="" aria-hidden="true" className="kt-pop absolute left-1/2 pointer-events-none select-none"
+                  style={{ top, width: w, height: w, clipPath: cheer ? 'inset(21% 0 0 0)' : undefined, filter: 'drop-shadow(0 6px 10px rgba(200,110,140,.35))' }} />
+              );
+            })()}
+            {overlay && (
+              <div className="absolute inset-0 flex items-center justify-center p-2.5" style={{ background: 'rgba(253,242,245,.55)' }}>
+                <div className="w-full max-h-full overflow-auto rounded-[18px] p-3.5 flex flex-col items-center gap-2.5 text-center" style={{ background: 'rgba(255,255,255,.96)', border: `1.5px solid ${LINE}`, boxShadow: '0 10px 26px -12px rgba(200,110,140,.5)' }}>
+                  {overlay}
+                </div>
+              </div>
+            )}
+            {toast && <div role="status" className="absolute z-10 left-2.5 right-2.5 top-2.5 rounded-xl px-2.5 py-2 text-center text-[13px] font-bold leading-[1.4] text-white pointer-events-none" style={{ background: 'rgba(75,57,64,.9)' }}>{toast}</div>}
+          </div>
         </div>
-        <div className="relative self-center rounded-[20px] overflow-hidden" style={{ width: stageW, height: stageH, boxShadow: '0 6px 18px rgba(200,110,140,.18)' }}>
-          <canvas ref={cvRef} aria-label="놀이 판" className="block select-none" style={{ touchAction: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }} />
-          {overlay && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-3.5 text-center overflow-auto" style={{ background: 'rgba(255,250,246,.94)' }}>
-              {overlay}
-            </div>
+        <div className={`grid gap-2 shrink-0 ${playing && honey ? 'grid-cols-5' : 'grid-cols-4'}`}>
+          {playing && honey && (
+            <button type="button" onClick={melt} className="min-h-[58px] rounded-2xl flex flex-col items-center justify-center gap-px text-[13px] font-extrabold leading-tight active:scale-95 transition-transform" style={{ border: '2px solid #e6a91c', background: '#ffe39a', color: INK }}>
+              꿀방울<small className="text-[11px] font-bold" style={{ color: '#8a6512' }}>쓰기</small>
+            </button>
           )}
-          {toast && <div role="status" className="absolute z-10 left-2.5 right-2.5 top-2.5 rounded-xl px-2.5 py-2 text-center text-[13px] font-bold leading-[1.4] text-white pointer-events-none" style={{ background: 'rgba(75,57,64,.9)' }}>{toast}</div>}
-        </div>
-        {playing && honey && (
-          <button type="button" onClick={melt} className="min-h-[46px] rounded-[14px] text-[15px] font-extrabold" style={{ border: '2px solid #e6a91c', background: '#ffe39a', color: INK }}>
-            꿀방울 쓰기
-          </button>
-        )}
-        <div className="grid grid-cols-4 gap-2">
           {([['L', '◀', '왼쪽'], ['U', '↻', '돌리기'], ['R', '▶', '오른쪽'], ['D', '⬇', '떨어뜨리기']] as const).map(([k, g, t]) => (
             <button key={k} type="button" aria-label={t} disabled={!playing}
               onClick={() => { const r = rt.current; if (!r) return; if (k === 'L') r.move(-1); else if (k === 'R') r.move(1); else if (k === 'U') r.rotate(); else r.hard(); }}
-              className="min-h-[56px] rounded-2xl bg-white flex flex-col items-center justify-center gap-px disabled:opacity-40"
+              className="min-h-[58px] rounded-2xl bg-white flex flex-col items-center justify-center gap-px active:scale-95 transition-transform disabled:opacity-60"
               style={{ border: `2px solid ${LINE}`, color: INK, touchAction: 'manipulation' }}>
               <b className="text-[22px] leading-none">{g}</b><small className="text-[11px] font-bold" style={{ color: MUTE }}>{t}</small>
             </button>
           ))}
         </div>
-        <p className="m-0 text-center text-[12px] leading-[1.5]" style={{ color: MUTE }}>판에서 손가락으로 — 좌우로 밀기 옮기기 · 톡 돌리기 · 아래로 쓱 떨어뜨리기</p>
       </div>
     </div>
   );
