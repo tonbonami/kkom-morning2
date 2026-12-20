@@ -27,9 +27,11 @@ const DOOR: Record<Who, { W: number; H: number; charH: number; char: Rect; door:
   kkul: { W: 1074.5, H: 1482, charH: 896.8, char: [22, 580.2, 580.4, 897.8], door: [564.5, 10, 510, 1472], paw: [492.3, 884.2, 95, 152.9], q: [10, 430.2, 146.2, 232.6], hide: 554.5 },
   kkomi: { W: 1040.2, H: 1482, charH: 845.5, char: [23.8, 631.5, 569, 846.4], door: [530.2, 10, 510, 1472], paw: [458, 757.9, 95, 160], q: [10, 481.5, 146.2, 232.6], hide: 518.4 },
 };
-const CURTAIN: Record<Who, { W: number; H: number; charH: number; char: Rect; left: Rect; right: Rect; paw: Rect; q: Rect }> = {
+// 꼼이는 앞발을 얼굴 옆에 든 자세라 앞발 칸을 커튼 위에 겹치면 귀·리본까지 커튼 천을 뚫고 나온 것처럼 보였다
+//   (우댕 12/20 「꼼이 손이 커튼을 뚫고 나와」) → 꼼이는 앞발 겹을 안 씀(paw null). 커튼 가장자리 뒤에서 잡고 내다보는 모양이 된다.
+const CURTAIN: Record<Who, { W: number; H: number; charH: number; char: Rect; left: Rect; right: Rect; paw: Rect | null; q: Rect }> = {
   kkul: { W: 1062, H: 1511, charH: 940, char: [146.6, 570, 509, 941], left: [0, 0, 522, 1299], right: [502, 0, 522, 1299], paw: [146.6, 737, 110, 308], q: [590, 610, 137.1, 218.1] },
-  kkomi: { W: 1062, H: 1511, charH: 919, char: [84.1, 591, 537, 920], left: [0, 0, 522, 1299], right: [502, 0, 522, 1299], paw: [84.1, 829, 110, 226], q: [590, 631, 137.1, 218.1] },
+  kkomi: { W: 1062, H: 1511, charH: 919, char: [84.1, 591, 537, 920], left: [0, 0, 522, 1299], right: [502, 0, 522, 1299], paw: null, q: [590, 631, 137.1, 218.1] },
 };
 const CURTAIN_OPEN = 0.37;   // 왼쪽 폭을 이만큼 걷는다(왼쪽 끝을 잡고 접히듯)
 const CURTAIN_RIGHT = 38;    // 오른쪽 폭은 살짝 밀린다
@@ -138,7 +140,7 @@ function CurtainPeek({ who, u }: { who: Who; u: number }) {
         <img {...img('prop-curtain-left')} />
       </motion.div>
       <motion.div style={at(g.right, u)} initial={{ x: 0 }} animate={{ x: rightX.v }} transition={{ x: rightX.tr }}><img {...img('prop-curtain-right')} /></motion.div>
-      <CharLayer name={ch} r={g.char} u={u} x={x} y={y} rot={rot} paw={g.paw} show={pawShow} />
+      {g.paw && <CharLayer name={ch} r={g.char} u={u} x={x} y={y} rot={rot} paw={g.paw} show={pawShow} />}
       <Marks q={g.q} u={u} from={1.15} />
     </>
   );
