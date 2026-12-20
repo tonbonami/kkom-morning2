@@ -10,6 +10,7 @@ import PackTabFace from '@/components/PackTabFace';
 import { isDemo } from '@/lib/demo';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import SwipeReplyRow from '@/components/chat/SwipeReplyRow';
 import { X, Send, ImagePlus, Smile, CornerDownRight, Copy, Trash2, Pencil, Mic, Play, Pause, Bookmark, BookmarkCheck, Hourglass, Download, Loader2, Palette, Check, Sparkles, Plus, Keyboard, Search, ChevronLeft, ChevronRight, History, ChevronDown, ChevronUp, Tags, StickyNote } from 'lucide-react';
 import ChatHistorySheet from './ChatHistorySheet';
 import ChatSearchSheet from './ChatSearchSheet';
@@ -2264,6 +2265,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   };
   const doReact = (emoji: string) => { if (actionMsg) toggleReaction(actionMsg.id, meKey, emoji); setActionMsg(null); };
   const doReply = () => { if (actionMsg) setReplyTo({ id: actionMsg.id, from: actionMsg.from, text: preview(actionMsg) }); setActionMsg(null); taRef.current?.focus(); };
+  const replyFromSwipe = (m: ChatMessage) => { if (tapRef.current) { clearTimeout(tapRef.current.t); tapRef.current = null; } setStickerOpen(false); setReplyTo({ id: m.id, from: m.from, text: preview(m) }); setActionMsg(null); taRef.current?.focus(); };
   const doCopy = () => { if (actionMsg?.text) navigator.clipboard?.writeText(actionMsg.text).catch(() => {}); setActionMsg(null); };
   // 노트에 담기(12/8 사이담에서 가져옴) — 내 것·상대 것 글자 말풍선 모두. 「나만 보는 노트」에 새 노트로만 쓰고
   //   상대 알림·읽음·반응은 건드리지 않는다. 미니 이모티콘 토큰은 노트에서 글자로 보이니 뺀다.
@@ -2497,7 +2499,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                       <span className="rounded-full bg-black/5 dark:bg-white/10 px-4 py-1.5 text-xs font-bold text-[#64748B] dark:text-[#B4AA9A]">{day}</span>
                     </div>
                   )}
-                  <div className={`flex items-end gap-1.5 ${mine ? 'justify-end' : 'justify-start'}`}>
+                  {/* 손가락으로 왼쪽으로 밀면 답장(12/21, components/chat/SwipeReplyRow) — 메뉴 「답장」은 그대로 */}
+                  <SwipeReplyRow enabled={!m.deleted && !pending && actionMsg?.id !== m.id} onReply={() => replyFromSwipe(m)}
+                    className={`flex items-end gap-1.5 ${mine ? 'justify-end' : 'justify-start'}`}>
                     {!mine && (showAvatar
                       // eslint-disable-next-line @next/next/no-img-element
                       ? <img src={avatarOf(partner)} alt={partner} className="w-8 h-8 rounded-full object-cover shrink-0 self-end shadow-sm" />
@@ -2693,7 +2697,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                     </div>
 
                     {!mine && <span className="text-[10px] text-slate-400 mb-0.5">{timeText(m.createdAt)}</span>}
-                  </div>
+                  </SwipeReplyRow>
                 </div>
               );
             })}
