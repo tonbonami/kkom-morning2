@@ -72,9 +72,8 @@ import { noteSnowSaid, saysSnowing } from '@/lib/snowNow';
 import type { WeatherData, OutfitGuide } from '@/types';
 import { HoneybraryHomeCard } from '@/components/honeybrary/HoneybraryHomeCard';
 import { DiaryHomeCard } from '@/components/diary/DiaryHomeCard';
-import { KkomtrisHomeCard } from '@/components/kkomtris/KkomtrisHomeCard';
-import { subscribeRelay as subscribeKkomtrisRelay, whoOf as kkomtrisWho } from '@/lib/kkomtris/store';
-import { Gamepad2 } from 'lucide-react';
+import { subscribeDaily as subscribeKkomtrisDaily, subscribeRelay as subscribeKkomtrisRelay, type DailyDoc, type RelayState } from '@/lib/kkomtris/store';
+import { kstYmd as kkomtrisKstYmd, other as kkomtrisOther } from '@/lib/kkomtris/engine';
 import { calendarHref } from '@/lib/calendarLink';
 import { subscribeDiaryMonthMeta, diaryPageId, type DiaryMeta } from '@/lib/diary';
 import { subscribeHoneyBooks, backfillHoneyVisibility, type HoneyBook } from '@/lib/honeybrary';
@@ -108,7 +107,6 @@ const MODULES: ModuleDef[] = [
   { id: 'chat',     name: '꼼톡' },
   { id: 'air',      name: '미세먼지' },
   { id: 'weather',  name: '오늘 밖' },
-  { id: 'kkomtris', name: '꼼트리스' },  // 꼼이·꿀됑 낙하산 쌓기 놀이(/kkomtris, 12/21) — 2x1. 자리는 임시(입구 GPT 회의 뒤 다시)
   { id: 'skin',     name: '꿀닥터' },     // 꼼이 피부 일지 — 둘 다 보임, 안은 PIN 잠금(/skin)
   { id: 'sleep',    name: 'AS꼼R' },     // 「잠 소리」→「AS꼼R」(우댕 12/8) · 잘 때 빗소리·백색소음 — 소리는 아이폰 앱이 냄(화면 잠가도 계속), 자세히는 /sleep
   { id: 'mood',     name: '오늘의 기분' },
@@ -127,7 +125,7 @@ const MODULES: ModuleDef[] = [
 ];
 // ⚠️ 2x1 이 1x1 보다 높다(핵심). 풀폭 카드 = 2x1, 짝지은 1칸 = 1x1.
 const DEFAULT_SIZE: Record<string, CardSize> = {
-  doodle: '2x1', chat: '2x1', air: '2x1', weather: '2x1', memories: '2x1', skin: '2x1', sleep: '2x1', library: '2x1', diary: '2x1', kkomtris: '2x1',
+  doodle: '2x1', chat: '2x1', air: '2x1', weather: '2x1', memories: '2x1', skin: '2x1', sleep: '2x1', library: '2x1', diary: '2x1',
   mood: '1x1', dday: '1x1', calendar: '1x1', letter: '1x1',
   praise: '1x1', share: '1x1', wishlist: '1x1', again: '1x1', recipes: '1x1', poems: '1x1',
 };
@@ -141,7 +139,7 @@ const SIZE_CYCLE: CardSize[] = ['1x1', '2x1', '2x2'];
 const WHITE_CARDS = new Set(['chat', 'weather', 'mood', 'air', 'letter']);
 // enabledModules 저장 뒤 '나중에' 추가할 모듈 id를 여기 넣으면 기존 사용자도 기본 켬(사이담 함정 대응).
 // 지금은 첫 배포라 저장된 배치가 없음(=전부 켬) → 비워둠. 향후 카드 추가 시 그 id를 넣을 것.
-const ADDED_LATER: string[] = ['skin', 'sleep', 'library', 'diary', 'kkomtris'];
+const ADDED_LATER: string[] = ['skin', 'sleep', 'library', 'diary'];
 // 저장된 순서를 적용하되 그 뒤 추가된 모듈은 기본 순서상 '제자리'에 끼운다(맨 밑 밀림 방지).
 function applyModuleOrder(order: string[] | undefined): ModuleDef[] {
   if (!order?.length) return MODULES;
@@ -159,6 +157,21 @@ function applyModuleOrder(order: string[] | undefined): ModuleDef[] {
     present.add(m.id);
   });
   return result;
+}
+
+function KkomtrisIcon({ className = '' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <g transform="translate(0 1)">
+        <path d="M4 8a8 8 0 0 1 16 0" />
+        <path d="M4 8c1.3-1.2 2.7-1.2 4 0 1.3-1.2 2.7-1.2 4 0 1.3-1.2 2.7-1.2 4 0 1.3-1.2 2.7-1.2 4 0" />
+        <path d="m6.5 8.5 3 3.5m8-3.5-3 3.5" />
+        <rect x="9.5" y="12" width="5" height="4" rx="1" />
+        <rect x="5" y="17.5" width="6" height="3.5" rx="1" />
+        <rect x="13" y="17.5" width="6" height="3.5" rx="1" />
+      </g>
+    </svg>
+  );
 }
 
 // (11/17 달력 합치기 4단계에서 'calendar' 를 화면에서만 'diary' 로 읽던 mergeCalendarCard·closeGaps 는 11/19 합치기 취소로 뺐다.
@@ -264,12 +277,14 @@ export default function KkomMorningHome() {
   // 공지 읽음(설정 단추 점·홈 공지 카드가 같이 쓴다)
   const [noticeRead, markNoticeRead] = useNoticesRead(userName, NOTICE_IDS);
   const hasUnreadNotice = (userName === '우댕' || userName === '꼼이') && NOTICE_IDS.some((id) => !noticeRead[id]);
-  // 꼼트리스 머리 단추의 빨간 점 — 둘이 이어 쌓기에서 내 차례일 때
-  const [kkomtrisMyTurn, setKkomtrisMyTurn] = useState(false);
+  // 꼼트리스 머리 단추의 점과 할 일 띠 — 이어 쌓기 차례가 우선, 그다음 오늘 판.
+  const [kkomtrisRelay, setKkomtrisRelay] = useState<RelayState | null>(null);
+  const [kkomtrisDaily, setKkomtrisDaily] = useState<DailyDoc>({});
   useEffect(() => {
     if (userName !== '우댕' && userName !== '꼼이') return;
-    const me = kkomtrisWho(userName);
-    return subscribeKkomtrisRelay((r) => setKkomtrisMyTurn(!!r && r.status === 'playing' && r.turn === me));
+    const offRelay = subscribeKkomtrisRelay(setKkomtrisRelay);
+    const offDaily = subscribeKkomtrisDaily(kkomtrisKstYmd(), setKkomtrisDaily);
+    return () => { offRelay(); offDaily(); };
   }, [userName]);
   const [dDay, setDDay] = useState(0);
   const [dateText, setDateText] = useState('');
@@ -617,6 +632,11 @@ export default function KkomMorningHome() {
   };
 
   const partner = partnerOf(userName);
+  const kkomtrisMe = userName === '꼼이' ? 'k' : 'u';
+  const kkomtrisMyTurn = !!kkomtrisRelay && kkomtrisRelay.status === 'playing' && kkomtrisRelay.turn === kkomtrisMe;
+  const kkomtrisPartnerName = kkomtrisOther(kkomtrisMe) === 'k' ? '꼼이' : '우댕';
+  const kkomtrisPartnerSubj = kkomtrisPartnerName === '꼼이' ? '꼼이가' : '우댕이';
+  const kkomtrisDailyWaiting = !kkomtrisDaily[userName === '꼼이' ? '꼼이' : '우댕'] && !!kkomtrisDaily[kkomtrisPartnerName];
   const theme = getAirTheme(air?.grade);
   const hasGrade = air && air.grade && air.grade !== '정보 없음' && air.grade !== '조회 실패';
   const hasWeather = weather?.current?.temp != null;
@@ -1122,10 +1142,6 @@ export default function KkomMorningHome() {
         onOpen={() => router.push('/library')}
       />
     ),
-    // 꼼트리스 — 이어 쌓기 차례·함께 지운 줄 + 오늘의 한 판 누가 했나(카드가 직접 구독).
-    kkomtris: (
-      <KkomtrisHomeCard myName={userName === '꼼이' ? '꼼이' : '우댕'} onOpen={(m) => router.push(`/kkomtris?m=${m}`)} />
-    ),
     // 다이어리 — 오늘 내 장의 첫 줄·그림, 상대가 오늘 썼는지만(횟수·연속 기록은 안 센다).
     diary: (() => {
       const t = todayYmd(), dt = new Date(t + 'T00:00:00');
@@ -1274,10 +1290,10 @@ export default function KkomMorningHome() {
               </span>
             </button>
 
-            {/* 꼼트리스(임시 아이콘 — GPT 입구 회의 art/kkomtris/icon 뒤 바꿀 수 있음). 우댕 12/21 「상단에 입구가 어디있어? 꼭 설정으로 들어가야 해?」 */}
+            {/* 꼼트리스 — 낙하산 아래 세 칸 아이콘. */}
             <button type="button" onClick={() => router.push(kkomtrisMyTurn ? '/kkomtris?m=relay' : '/kkomtris')} aria-label={kkomtrisMyTurn ? '꼼트리스 · 내 차례' : '꼼트리스'} title="꼼트리스"
               className="relative w-8 h-8 min-[410px]:w-9 min-[410px]:h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-sky-500 shadow-sm after:content-[''] after:absolute after:-inset-1">
-              <Gamepad2 className="w-5 h-5" aria-hidden="true" />
+              <KkomtrisIcon className="w-5 h-5" />
               {kkomtrisMyTurn && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" aria-hidden="true" />}
             </button>
 
@@ -1292,6 +1308,20 @@ export default function KkomMorningHome() {
         </div>
       </header>
 
+      {(kkomtrisMyTurn || kkomtrisDailyWaiting) && (
+        <button
+          type="button"
+          onClick={() => router.push(kkomtrisMyTurn ? '/kkomtris?m=relay' : '/kkomtris?m=daily')}
+          className="relative z-10 mx-6 mt-2 mb-4 w-[calc(100%-3rem)] rounded-full px-4 py-2.5 flex items-center justify-between gap-2 active:scale-[0.98] transition-all"
+          style={{ background: 'rgba(255,255,255,.82)', color: '#2E1D26', boxShadow: '0 4px 16px rgba(116,70,84,.11)', border: '1px solid rgba(240,201,213,.9)' }}
+        >
+          <span className="flex items-center gap-1.5 text-[13px] font-bold">
+            <KkomtrisIcon className="w-4 h-4 text-sky-500" />
+            {kkomtrisMyTurn ? (kkomtrisRelay?.lastBy === kkomtrisOther(kkomtrisMe) ? `${kkomtrisPartnerSubj} 판을 넘겼어요 · 내 차례` : '이어 쌓기 내 차례예요 · 이어서 하기') : `${kkomtrisPartnerSubj} 오늘 판을 끝냈어요 · 나도 하기`}
+          </span>
+          <ChevronRight size={16} strokeWidth={2.5} />
+        </button>
+      )}
 
       {/* Share List 알림 바 — 미확인 카드 있을 때만 (홈 only) */}
       {(() => {

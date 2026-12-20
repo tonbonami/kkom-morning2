@@ -12,7 +12,7 @@ webpush.setVapidDetails(SUBJECT, PUBLIC_KEY, PRIVATE_KEY);
 /** 받는 사람에게 알림 하나(앱 APNs + 워치 + 웹푸시). 앱을 보고 있으면 건너뛴다. */
 export async function pushTo(
   to: string, title: string, body: string,
-  opts: { skipPhone?: boolean } = {},   // 잠금화면 칸(Live Activity)이 이미 알렸으면 폰 글 알림은 뺀다(lib/errandLive.server.ts)
+  opts: { skipPhone?: boolean; url?: string } = {},   // 잠금화면 칸(Live Activity)이 이미 알렸으면 폰 글 알림은 뺀다(lib/errandLive.server.ts)
 ): Promise<{ skipped?: string; apns?: boolean }> {
   try {
     const p = (await getDoc(doc(db, 'presence', to))).data() as { active?: boolean; lastSeenAt?: { toDate?: () => Date } } | undefined;
@@ -21,14 +21,14 @@ export async function pushTo(
   } catch { /* 못 읽으면 보낸다 */ }
   const key = keyForName(to);
   const [apns] = await Promise.all([
-    opts.skipPhone ? Promise.resolve(false) : sendApns(key, title, body, { threadId: 'super-errand' }).catch(() => false),
+    opts.skipPhone ? Promise.resolve(false) : sendApns(key, title, body, { threadId: 'super-errand', url: opts.url }).catch(() => false),
     sendApnsWatch(key, title, body).catch(() => false),
   ]);
   try {
     const sub = await getDoc(doc(db, 'pushSubscriptions', to));
     if (sub.exists()) {
       try {
-        await webpush.sendNotification(sub.data() as unknown as webpush.PushSubscription, JSON.stringify({ title, body, url: '/' }));
+        await webpush.sendNotification(sub.data() as unknown as webpush.PushSubscription, JSON.stringify({ title, body, url: opts.url || '/' }));
       } catch (e: unknown) {
         const st = (e as { statusCode?: number })?.statusCode;
         if (st === 404 || st === 410) await deleteDoc(sub.ref).catch(() => {});

@@ -68,6 +68,14 @@ function pushRelay(event: 'pass' | 'won', rev: number): void {
   }).catch(() => {});
 }
 
+function pushDaily(ymd: string): void {
+  if (isDemo() || usingEmulator) return;
+  fetch('/api/kkomtris-push', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event: 'daily', ymd }),
+  }).catch(() => {});
+}
+
 /** 새 판 — 연 사람이 먼저 한다. */
 export async function startRelayRound(me: Who, prev: RelayState | null): Promise<void> {
   await settleDemoWrite(setDoc(RELAY(), {
@@ -168,11 +176,13 @@ export async function saveDaily(ymd: string, me: Who, r: DailyResult): Promise<v
     await settleDemoWrite(setDoc(DAILY(ymd), { [field]: value }, { merge: true }));
     return;
   }
-  await runTransaction(db, async (tx) => {
+  const created = await runTransaction(db, async (tx) => {
     const s = await tx.get(DAILY(ymd));
-    if (s.data()?.[field]) return;
+    if (s.data()?.[field]) return false;
     tx.set(DAILY(ymd), { [field]: value }, { merge: true });
-  }).catch((e) => console.error('[kkomtris daily]', e));
+    return true;
+  }).catch((e) => { console.error('[kkomtris daily]', e); return false; });
+  if (created) pushDaily(ymd);
 }
 
 /** 하루 한 판 전적 — 둘 다 한 날만 센다(점수가 높은 쪽이 그날 승). 하루 한 문서라 모아 읽어도 작다. */

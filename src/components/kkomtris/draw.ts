@@ -37,17 +37,17 @@ export function heartPath(c2: CanvasRenderingContext2D, cx: number, cy: number, 
 }
 export function blanket(c2: CanvasRenderingContext2D, ox: number, oy: number, s: number) {
   const W = s * COLS, H = s * ROWS;
-  c2.fillStyle = '#fffaf3'; c2.fillRect(ox, oy, W, H);
-  c2.fillStyle = 'rgba(255,186,204,.2)';
-  for (let c = 0; c < COLS; c++) c2.fillRect(ox + c * s + s * 0.28, oy, s * 0.44, H);
-  for (let r = 0; r < ROWS; r++) c2.fillRect(ox, oy + r * s + s * 0.28, W, s * 0.44);
+  c2.fillStyle = '#FFFDFC'; c2.fillRect(ox, oy, W, H);
+  c2.fillStyle = 'rgba(236,125,156,.075)';
+  for (let c = 0; c < COLS; c++) c2.fillRect(ox + c * s + s * 0.35, oy, s * 0.3, H);
+  for (let r = 0; r < ROWS; r++) c2.fillRect(ox, oy + r * s + s * 0.35, W, s * 0.3);
 }
 
 export function drawCell(c2: CanvasRenderingContext2D, faces: Faces, q: Cell, x: number, y: number, s: number, sc: [number, number] | null) {
   const pad = s * 0.06, w = s - pad * 2, rad = w * 0.28;
   c2.save(); c2.translate(x + s / 2, y + s / 2); if (sc) c2.scale(sc[0], sc[1]);
   if (q.t === 'c') {
-    c2.fillStyle = '#f2f5f9'; c2.strokeStyle = '#b9c6d6'; c2.lineWidth = Math.max(1, s * 0.04);
+    c2.fillStyle = '#f2f5f9'; c2.strokeStyle = '#b9c6d6'; c2.lineWidth = 1.75;
     c2.beginPath(); c2.arc(-w * 0.2, w * 0.1, w * 0.26, 0, 7); c2.arc(w * 0.2, w * 0.1, w * 0.26, 0, 7); c2.fill();
     c2.beginPath(); c2.arc(0, -w * 0.1, w * 0.3, 0, 7); c2.fill();
     c2.beginPath(); c2.arc(-w * 0.2, w * 0.1, w * 0.26, 0.5 * Math.PI, 1.5 * Math.PI); c2.stroke();
@@ -59,15 +59,14 @@ export function drawCell(c2: CanvasRenderingContext2D, faces: Faces, q: Cell, x:
     }
   } else if (q.t === 'h') {
     rrect(c2, -w / 2, -w / 2, w, w, rad); c2.fillStyle = '#ffb3c6'; c2.fill();
-    c2.lineWidth = Math.max(1, s * 0.05); c2.strokeStyle = '#ef7896'; c2.stroke();
+    c2.lineWidth = 1.75; c2.strokeStyle = '#ef7896'; c2.stroke();
     heartPath(c2, 0, w * 0.02, w * 0.24); c2.fillStyle = '#fff'; c2.fill();
   } else {
     const k = COL[q.t];
     rrect(c2, -w / 2, -w / 2, w, w, rad); c2.fillStyle = k.f; c2.fill();
-    c2.lineWidth = Math.max(1, s * 0.05); c2.strokeStyle = k.s; c2.stroke();
-    rrect(c2, -w * 0.38, -w * 0.42, w * 0.76, w * 0.18, w * 0.09); c2.fillStyle = k.b; c2.globalAlpha = 0.7; c2.fill(); c2.globalAlpha = 1;
-    const fr = w * 0.34;
-    c2.beginPath(); c2.arc(0, w * 0.04, fr, 0, 7); c2.fillStyle = '#fff'; c2.fill();
+    c2.lineWidth = 1.75; c2.strokeStyle = k.s; c2.stroke();
+    const fr = w * 0.33;
+    c2.beginPath(); c2.arc(0, w * 0.04, fr, 0, 7); c2.fillStyle = 'rgba(255,255,255,.82)'; c2.fill();
     c2.save(); c2.clip();
     if (ready(faces[q.t])) c2.drawImage(faces[q.t], -fr, w * 0.04 - fr, fr * 2, fr * 2);
     c2.restore();
@@ -106,11 +105,22 @@ export function paintMerged(cv: HTMLCanvasElement, faces: Faces, a: Grid, b: Gri
   }
   paintBoard(c2, faces, a, s, 0, top); paintBoard(c2, faces, b, s, s * COLS, top);
   c2.fillStyle = 'rgba(236,125,156,.5)'; c2.fillRect(W / 2 - 1, top, 2, s * ROWS);
+  // 같은 자리에 둘 다 놓은 칸 — 판 속 하트 칸과 헷갈리지 않게 금색 테두리 + 별(피클 검수 「합친 장면」, 우댕 고르기 바로)
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     if (!(a[r][c] && b[r][c])) continue;
     for (const ox of [0, s * COLS]) {
-      heartPath(c2, ox + c * s + s * 0.74, top + r * s + s * 0.3, s * 0.26);
-      c2.fillStyle = '#ff5f88'; c2.fill(); c2.lineWidth = 1.2; c2.strokeStyle = '#fff'; c2.stroke();
+      rrect(c2, ox + c * s + 1, top + r * s + 1, s - 2, s - 2, s * 0.22);
+      c2.lineWidth = 2; c2.strokeStyle = '#d99a00'; c2.stroke();
+      starPath(c2, ox + c * s + s * 0.76, top + r * s + s * 0.26, s * 0.24);
+      c2.fillStyle = '#ffc21a'; c2.fill(); c2.lineWidth = 1.2; c2.strokeStyle = '#fff'; c2.stroke();
     }
   }
+}
+function starPath(c2: CanvasRenderingContext2D, cx: number, cy: number, R: number) {
+  c2.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? R * 0.45 : R, t = -Math.PI / 2 + (i * Math.PI) / 5;
+    c2.lineTo(cx + Math.cos(t) * r, cy + Math.sin(t) * r);
+  }
+  c2.closePath();
 }

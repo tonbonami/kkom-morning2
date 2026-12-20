@@ -55,6 +55,17 @@ export const widthOf = (cs: Pt[]) => Math.max(...cs.map((c) => c[1])) + 1;
 export const newGrid = (): Grid => Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
 export const cloneGrid = (g: Grid): Grid => g.map((row) => row.map((q) => (q ? { ...q } : null)));
 
+/** 이어 쌓기를 받을 때 판이 너무 높으면 맨 위 두 줄을 비운다. g를 바꾸고 비운 칸 수를 돌려준다. */
+export function breathe(g: Grid): number {
+  let cleared = 0;
+  for (let r = 0; r < Math.min(2, g.length); r++) for (let c = 0; c < COLS; c++) {
+    if (!g[r]?.[c]) continue;
+    g[r][c] = null;
+    cleared++;
+  }
+  return cleared;
+}
+
 export function makePiece(rand: () => number, owner: Who): PieceShape {
   let v = rand() * WSUM;
   let sh = SHAPES[0];

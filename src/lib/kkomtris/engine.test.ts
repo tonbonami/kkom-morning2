@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   COLS, ROWS, newGrid, settle, removeRows, heartSpot, meltTarget, cloudSpot, encodeGrid, decodeGrid,
-  dailySeq, botPlay, rng32, rot, fits, dropRow, overlap, kstYmd, type Grid,
+  dailySeq, botPlay, breathe, rng32, rot, fits, dropRow, overlap, kstYmd, type Grid,
 } from './engine';
 
 const fill = (g: Grid, r: number, who: 'k' | 'u', except: number[] = []) => {
@@ -104,5 +104,17 @@ describe('꼼트리스 엔진', () => {
   it('한국 날짜', () => {
     expect(kstYmd(new Date('2026-12-20T15:30:00Z'))).toBe('20261221');
     expect(kstYmd(new Date('2026-12-20T14:30:00Z'))).toBe('20261220');
+  });
+
+  it('숨 고르기는 맨 위 두 줄만 비우고 비운 칸 수를 돌려준다', () => {
+    const g = newGrid();
+    g[0][0] = { t: 'k' };
+    g[1][3] = { t: 'c', n: 2 };
+    g[2][5] = { t: 'u' };
+    expect(breathe(g)).toBe(2);
+    expect(g[0].every((q) => q === null)).toBe(true);
+    expect(g[1].every((q) => q === null)).toBe(true);
+    expect(g[2][5]).toEqual({ t: 'u' });
+    expect(breathe(g)).toBe(0);
   });
 });

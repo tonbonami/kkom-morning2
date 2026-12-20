@@ -3,6 +3,7 @@ import {
   COLS, ROWS, SKY_ROWS, LINE_PTS, HUG_PTS, RELAY_GOAL, dropRow, fits, makePiece, newGrid, removeRows, rot, settle, widthOf,
   meltTarget, type Grid, type PieceShape, type Who,
 } from '@/lib/kkomtris/engine';
+import { tapHaptic } from '@/lib/nativeHaptics';
 import { COL, blanket, drawCell, heartPath, rrect, sizeCanvas, sky, type Faces } from './draw';
 
 export type RunCfg =
@@ -13,7 +14,7 @@ export type RunCfg =
 export interface Snap { grid: Grid; score: number; lines: number; team: number; hugs: number; placed: number; left: number; honey: boolean }
 export type EndKind = 'solo' | 'over' | 'pass' | 'won' | 'daily';
 export type HudItem = [label: string, value: string];
-export interface Hud { a: HudItem; b: HudItem; c: HudItem }
+export interface Hud { a: HudItem; b: HudItem; c: HudItem; next: PieceShape | null }
 export interface Callbacks {
   onHud: (h: Hud) => void;
   onEnd: (kind: EndKind, s: Snap) => void;
@@ -34,6 +35,7 @@ export class KkomtrisRuntime {
   private cfg: RunCfg | null = null;
   private grid: Grid = newGrid();
   private piece: Falling | null = null;
+  private next: PieceShape | null = null;
   private score = 0; private lines = 0; private team = 0; private hugs = 0; private placed = 0;
   private left = 8; private honey = false; private idx = 0;
   private running = false; private paused = false; private held = false;   // held = 「그만할까요?」 묻는 동안 멈춤
@@ -59,16 +61,16 @@ export class KkomtrisRuntime {
     }) as EventListener);
     on(cv, 'pointermove', ((e: PointerEvent) => {
       const tp = this.tp; if (!tp) return;
-      const dx = e.clientX - tp.ax, tx = e.clientX - tp.x, dy = e.clientY - tp.y, step = this.cell * 0.75;
-      if (Math.abs(tx) > 8 || Math.abs(dy) > 8) tp.moved = true;
-      if (!tp.dropped && dy > this.cell * 1.1 && dy > Math.abs(tx) * 1.3) { tp.dropped = true; this.hard(); return; }
+      const dx = e.clientX - tp.ax, tx = e.clientX - tp.x, dy = e.clientY - tp.y, step = Math.max(22, this.cell * 0.55);
+      if (Math.abs(tx) > 10 || Math.abs(dy) > 10) tp.moved = true;
+      if (!tp.dropped && dy >= this.cell * 0.8 && dy >= Math.abs(tx) * 1.15) { tp.dropped = true; this.hard(); return; }
       if (!tp.dropped && Math.abs(dx) >= step) {
         const n = Math.trunc(dx / step);
         for (let i = 0; i < Math.abs(n); i++) this.move(Math.sign(n));
         tp.ax += n * step;
       }
     }) as EventListener);
-    on(cv, 'pointerup', (() => { if (this.tp && !this.tp.moved && performance.now() - this.tp.t < 350) this.rotate(); this.tp = null; }) as EventListener);
+    on(cv, 'pointerup', (() => { if (this.tp && !this.tp.moved && performance.now() - this.tp.t <= 280) this.rotate(); this.tp = null; }) as EventListener);
     on(cv, 'pointercancel', (() => { this.tp = null; }) as EventListener);
     on(window, 'keydown', ((e: KeyboardEvent) => {
       if (!this.live()) return;
@@ -93,7 +95,7 @@ export class KkomtrisRuntime {
   start(cfg: RunCfg) {
     this.cfg = cfg;
     this.score = 0; this.lines = 0; this.placed = 0; this.idx = 0; this.time = 0; this.acc = 0;
-    this.fx = []; this.anim = []; this.clear = null; this.piece = null; this.held = false;
+    this.fx = []; this.anim = []; this.clear = null; this.piece = null; this.next = null; this.held = false; this.hudCache = '';
     if (cfg.mode === 'relay') {
       this.grid = cfg.grid.map((r) => r.map((q) => (q ? { ...q } : null)));
       this.team = cfg.team; this.hugs = cfg.hugs; this.left = cfg.left; this.honey = cfg.honey; this.speed = 680;
@@ -102,6 +104,7 @@ export class KkomtrisRuntime {
       this.speed = cfg.mode === 'solo' ? 760 : 680;
     }
     this.running = true;
+    this.next = this.takeNext();
     this.spawn();
   }
 
@@ -113,16 +116,21 @@ export class KkomtrisRuntime {
   /** 잠깐 멈춤(그만할까요? 창). 풀면 시간·낙하가 이어진다. */
   hold(on: boolean) { this.held = on; this.lastT = 0; }
 
+  private takeNext(): PieceShape | null {
+    const cfg = this.cfg; if (!cfg) return null;
+    if (cfg.mode === 'daily') {
+      if (this.idx >= cfg.seq.length) return null;
+      return cfg.seq[this.idx++];
+    }
+    const o: Who = cfg.mode === 'relay' ? (Math.random() < 0.7 ? cfg.me : (cfg.me === 'k' ? 'u' : 'k')) : (Math.random() < 0.5 ? 'k' : 'u');
+    return makePiece(Math.random, o);
+  }
+
   private spawn() {
     const cfg = this.cfg; if (!cfg) return;
-    let pc: PieceShape;
-    if (cfg.mode === 'daily') {
-      if (this.idx >= cfg.seq.length) return this.end('daily');
-      pc = cfg.seq[this.idx++];
-    } else {
-      const o: Who = cfg.mode === 'relay' ? (Math.random() < 0.7 ? cfg.me : (cfg.me === 'k' ? 'u' : 'k')) : (Math.random() < 0.5 ? 'k' : 'u');
-      pc = makePiece(Math.random, o);
-    }
+    const pc = this.next;
+    if (!pc) return this.end(cfg.mode === 'daily' ? 'daily' : 'over');
+    this.next = cfg.mode === 'relay' && this.left <= 1 ? null : this.takeNext();
     const c = Math.floor((COLS - widthOf(pc.cells)) / 2);
     const p: Falling = { cells: pc.cells, o: pc.o, r: 0, c, vy: -1.3, vx: c };
     if (!fits(this.grid, p.cells, p.r, p.c)) { this.piece = null; return this.end(cfg.mode === 'daily' ? 'daily' : 'over'); }
@@ -133,15 +141,15 @@ export class KkomtrisRuntime {
   rotate() {
     if (!this.live()) return;
     const p = this.piece!, cs = rot(p.cells);
-    for (const k of [0, -1, 1, -2, 2]) if (fits(this.grid, cs, p.r, p.c + k)) { p.cells = cs; p.c += k; return; }
-    if (p.r > 0) for (const k of [0, -1, 1]) if (fits(this.grid, cs, p.r - 1, p.c + k)) { p.cells = cs; p.c += k; p.r--; return; }
+    for (const k of [0, -1, 1, -2, 2]) if (fits(this.grid, cs, p.r, p.c + k)) { p.cells = cs; p.c += k; void tapHaptic(); return; }
+    if (p.r > 0) for (const k of [0, -1, 1]) if (fits(this.grid, cs, p.r - 1, p.c + k)) { p.cells = cs; p.c += k; p.r--; void tapHaptic(); return; }
   }
   soft() { if (!this.live()) return; const p = this.piece!; if (fits(this.grid, p.cells, p.r + 1, p.c)) { p.r++; this.acc = 0; } else this.lock(); }
   hard() { if (!this.live()) return; const p = this.piece!; p.r = dropRow(this.grid, p.cells, p.r, p.c); this.lock(); }
 
   /** 꿀방울 — 막힌 칸 하나 녹이기. 녹였으면 true. */
   melt(): boolean {
-    if (!this.honey || !this.running) return false;
+    if (!this.honey || !this.running || this.paused || this.held) return false;
     const tg = meltTarget(this.grid);
     if (!tg) return false;
     const p = this.piece;
@@ -164,7 +172,7 @@ export class KkomtrisRuntime {
       this.hugs++; this.score += HUG_PTS;
       for (const [r, c] of res.hug) this.anim.push({ k: 'squish', r, c, t: this.now });
       const [a, b] = res.hug, cx = (a[1] + b[1]) / 2 + 0.5, cy = (a[0] + b[0]) / 2 + 0.5;
-      this.fx.push({ k: 'text', x: cx, y: cy, txt: '꼭!', t: this.now });
+      this.fx.push({ k: 'text', x: cx, y: cy, txt: '꼭!', t: this.now + (res.full.length ? 300 : 0) });
       if (res.heartAt) {
         this.fx.push({ k: 'heart', x0: cx, y0: cy, x1: res.heartAt[1] + 0.5, y1: res.heartAt[0] + 0.5, t: this.now });
         this.anim.push({ k: 'pop', r: res.heartAt[0], c: res.heartAt[1], t: this.now + 380 });
@@ -177,9 +185,10 @@ export class KkomtrisRuntime {
       const cl = { rows: res.full, t: this.now };
       this.clear = cl;
       setTimeout(() => this.finishClear(cl), 330);
-      if (res.full.length > 1) this.fx.push({ k: 'text', x: COLS / 2, y: res.full[0] + 0.5, txt: `${res.full.length}줄!`, t: this.now });
+      this.fx.push({ k: 'text', x: COLS / 2, y: Math.max(0.6, res.full[0] - 0.9), txt: `${res.full.length}줄!`, t: this.now });
       this.cb.onLines?.(res.full.length, res.full[0]);
     } else this.afterLock();
+    if (!res.hug && !res.full.length) void tapHaptic();
   }
   private finishClear(cl: { rows: number[]; t: number }) {
     if (this.clear !== cl || !this.running) return;
@@ -247,9 +256,11 @@ export class KkomtrisRuntime {
       if (Math.abs(p.vy - p.r) < 0.01) p.vy = p.r; if (Math.abs(p.vx - p.c) < 0.01) p.vx = p.c;
       const gr = dropRow(this.grid, p.cells, p.r, p.c);
       if (gr > p.r) {
-        ctx.globalAlpha = 0.3;
-        for (const [dr, dc] of p.cells) { rrect(ctx, (p.c + dc) * s + s * 0.08, (gr + dr) * s + s * 0.08, s * 0.84, s * 0.84, s * 0.22); ctx.lineWidth = 2; ctx.strokeStyle = COL[p.o].s; ctx.stroke(); }
-        ctx.globalAlpha = 1;
+        for (const [dr, dc] of p.cells) {
+          rrect(ctx, (p.c + dc) * s + s * 0.08, (gr + dr) * s + s * 0.08, s * 0.84, s * 0.84, s * 0.22);
+          ctx.fillStyle = 'rgba(75,57,64,.07)'; ctx.fill();
+          ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(75,57,64,.38)'; ctx.setLineDash([s * 0.12, s * 0.1]); ctx.stroke(); ctx.setLineDash([]);
+        }
       }
       for (const [dr, dc] of p.cells) drawCell(ctx, this.faces, { t: p.o }, (p.vx + dc) * s, (p.vy + dr) * s, s, null);
       this.drawChute(p, s);
@@ -257,6 +268,7 @@ export class KkomtrisRuntime {
     this.fx = this.fx.filter((f) => this.now - f.t < (f.k === 'heart' ? 380 : 800));
     for (const f of this.fx) {
       const k = (this.now - f.t) / (f.k === 'heart' ? 380 : 800);
+      if (k < 0) continue;
       if (f.k === 'heart') {
         const x = (f.x0 + (f.x1 - f.x0) * k) * s, y = (f.y0 + (f.y1 - f.y0) * k) * s - Math.sin(k * Math.PI) * s * 1.2;
         heartPath(ctx, x, y, s * 0.32); ctx.fillStyle = '#ff5f88'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
@@ -280,18 +292,20 @@ export class KkomtrisRuntime {
       : ['남은', `${Math.max(0, cfg.seq.length - this.placed)}개`];
     const b: [string, string] = cfg.mode === 'relay' ? ['지운 줄', `${Math.min(RELAY_GOAL, this.team)}/${RELAY_GOAL}`] : ['점수', String(this.score)];
     const c: [string, string] = ['꼭!', String(this.hugs)];
-    const key = a.join() + b.join() + c.join();
-    if (key !== this.hudCache) { this.hudCache = key; this.cb.onHud({ a, b, c }); }
+    const nextKey = this.next ? `${this.next.o}:${this.next.cells.map((p) => p.join('.')).join('/')}` : '-';
+    const key = a.join() + b.join() + c.join() + nextKey;
+    if (key !== this.hudCache) { this.hudCache = key; this.cb.onHud({ a, b, c, next: this.next }); }
   }
 
   private update(dt: number, rdt: number) {
     const cfg = this.cfg;
-    if (!cfg || !this.running || this.paused || this.held || this.clear) return;
+    if (!cfg || !this.running || this.paused || this.held) return;
     if (cfg.mode === 'solo') {
       this.time += rdt;
       if (this.time >= cfg.limit * 1000) return this.end('solo');
       this.speed = Math.max(430, 760 - (this.time / 1000) * 3);
     }
+    if (this.clear) return;
     if (!this.piece) return;
     this.acc += dt;
     if (this.acc >= this.speed) { this.acc = 0; this.soft(); }

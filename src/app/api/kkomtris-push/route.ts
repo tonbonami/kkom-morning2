@@ -1,5 +1,5 @@
-// 꼼트리스 알림 — 둘이 이어 쌓기에서 판을 넘겼을 때(→ 이제 차례인 사람) · 10줄 성공했을 때(→ 마지막에 놓지 않은 사람).
-//   lib/kkomtris/store.ts 가 저장한 뒤 부른다. 보낸 쪽 말을 믿지 않고 kkomtris/relay 의 지금 상태가 맞을 때만, rev 마다 한 번만(pushedRev).
+// 꼼트리스 알림 — 이어 쌓기 넘김·성공과 하루 한 판 완료.
+//   보낸 쪽 말을 믿지 않고 저장 문서를 다시 읽으며, relay는 rev마다, daily는 사람마다 한 번만 보낸다.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
@@ -11,9 +11,38 @@ const SUBJ = { u: '우댕이', k: '꼼이가' } as const;
 
 export async function POST(req: NextRequest) {
   await ensureServerFirebaseAuth();
-  let body: { event?: string; rev?: number };
+  let body: { event?: string; rev?: number; ymd?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
   const ev = body.event;
+  if (ev === 'daily') {
+    const ymd = body.ymd;
+    if (typeof ymd !== 'string' || !/^\d{8}$/.test(ymd)) return NextResponse.json({ error: 'bad request' }, { status: 400 });
+    const ref = doc(db, 'kkomtrisDaily', ymd);
+    const claim = await runTransaction(db, async (tx) => {
+      const s = await tx.get(ref);
+      const x = s.data() as Record<string, unknown> | undefined;
+      if (!x) return null;
+      // 둘 다 아직 안 보냈으면 방금 끝낸 사람(at 이 늦은 쪽)부터 — 예전 요청이 빠졌을 때 엉뚱한 사람 알림이 가지 않게
+      const atOf = (w: 'u' | 'k') => { const v = x[w === 'u' ? 'udaeng' : 'kkomi'] as { at?: { toMillis?: () => number } } | undefined; return v?.at?.toMillis?.() ?? 0; };
+      for (const from of (atOf('k') > atOf('u') ? ['k', 'u'] : ['u', 'k']) as ('u' | 'k')[]) {
+        const uid = from === 'u' ? 'udaeng' : 'kkomi';
+        const toUid = from === 'u' ? 'kkomi' : 'udaeng';
+        const saved = x[uid] as { grid?: unknown } | undefined;
+        if (typeof saved?.grid !== 'string' || x[`pushed_${uid}`] === true) continue;
+        tx.set(ref, { [`pushed_${uid}`]: true }, { merge: true });
+        const other = x[toUid] as { grid?: unknown } | undefined;
+        return { from, otherDone: typeof other?.grid === 'string' };
+      }
+      return null;
+    }).catch(() => null);
+    if (!claim) return NextResponse.json({ ok: true, skipped: 'state' });
+    const to = claim.from === 'u' ? 'k' : 'u';
+    const text = claim.otherDone
+      ? `${NAME[claim.from]}도 오늘 판 끝! 두 판을 합쳐 봐요`
+      : `${SUBJ[claim.from]} 오늘 14개를 다 쌓았어요 · 같은 14개가 기다려요`;
+    const res = await pushTo(NAME[to], '꼼트리스 · 하루 한 판', text, { url: '/kkomtris?m=daily' });
+    return NextResponse.json({ ok: true, res });
+  }
   const rev = body.rev;
   if ((ev !== 'pass' && ev !== 'won') || typeof rev !== 'number') return NextResponse.json({ error: 'bad request' }, { status: 400 });
   const ref = doc(db, 'kkomtris', 'relay');
