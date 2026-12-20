@@ -36,21 +36,20 @@ export default function DemoProvider({ children }: { children: ReactNode }) {
         </div>
       )}
       {demo && ready && !badgeHidden && (
-        <div
-          className="fixed left-1/2 -translate-x-1/2 z-[10000] flex flex-col items-center gap-1.5"
-          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 5px)' }}
-        >
+        // 화면 오른쪽 가장자리 가운데에 세로 탭 — 위 가운데에 두면 화면 제목·카드 제목을 가렸다(피클 검수 03·04, 12/21).
+        <div className="fixed right-0 top-1/2 -translate-y-1/2 z-[10000] flex flex-row-reverse items-center gap-1.5">
           <button
             type="button"
             onClick={() => setMenu((m) => !m)}
-            className="rounded-full border border-[#f6b4ca] bg-[#fff0f5]/95 px-3 py-1 text-[11px] font-bold text-[#b54f76] shadow-sm backdrop-blur"
+            className="rounded-l-xl border border-r-0 border-[#f6b4ca] bg-[#fff0f5]/95 px-1 py-2.5 text-[11px] font-bold leading-none tracking-[0.15em] text-[#b54f76] shadow-sm backdrop-blur"
+            style={{ writingMode: 'vertical-rl' }}
             aria-expanded={menu}
-            aria-label="시연 모드 메뉴"
+            aria-label="시연 모드 메뉴 — 예시 데이터로 보는 중"
           >
-            시연 모드 · 예시 데이터
+            시연 모드
           </button>
           {menu && (
-            <div className="flex gap-1.5 rounded-2xl border border-[#f6b4ca] bg-white/95 p-1.5 shadow-md backdrop-blur">
+            <div className="flex flex-col gap-1.5 rounded-2xl border border-[#f6b4ca] bg-white/95 p-1.5 shadow-md backdrop-blur">
               <button
                 type="button"
                 onClick={() => { hideDemoBadge(); setBadgeHidden(true); setMenu(false); }}
