@@ -73,6 +73,8 @@ import type { WeatherData, OutfitGuide } from '@/types';
 import { HoneybraryHomeCard } from '@/components/honeybrary/HoneybraryHomeCard';
 import { DiaryHomeCard } from '@/components/diary/DiaryHomeCard';
 import { KkomtrisHomeCard } from '@/components/kkomtris/KkomtrisHomeCard';
+import { subscribeRelay as subscribeKkomtrisRelay, whoOf as kkomtrisWho } from '@/lib/kkomtris/store';
+import { Gamepad2 } from 'lucide-react';
 import { calendarHref } from '@/lib/calendarLink';
 import { subscribeDiaryMonthMeta, diaryPageId, type DiaryMeta } from '@/lib/diary';
 import { subscribeHoneyBooks, backfillHoneyVisibility, type HoneyBook } from '@/lib/honeybrary';
@@ -262,6 +264,13 @@ export default function KkomMorningHome() {
   // 공지 읽음(설정 단추 점·홈 공지 카드가 같이 쓴다)
   const [noticeRead, markNoticeRead] = useNoticesRead(userName, NOTICE_IDS);
   const hasUnreadNotice = (userName === '우댕' || userName === '꼼이') && NOTICE_IDS.some((id) => !noticeRead[id]);
+  // 꼼트리스 머리 단추의 빨간 점 — 둘이 이어 쌓기에서 내 차례일 때
+  const [kkomtrisMyTurn, setKkomtrisMyTurn] = useState(false);
+  useEffect(() => {
+    if (userName !== '우댕' && userName !== '꼼이') return;
+    const me = kkomtrisWho(userName);
+    return subscribeKkomtrisRelay((r) => setKkomtrisMyTurn(!!r && r.status === 'playing' && r.turn === me));
+  }, [userName]);
   const [dDay, setDDay] = useState(0);
   const [dateText, setDateText] = useState('');
   const [partnerPresence, setPartnerPresence] = useState<Presence>({ lastSeenAt: null, active: false });
@@ -1225,7 +1234,7 @@ export default function KkomMorningHome() {
         </div>
 
         {/* 아래: 큰 두 얼굴(좌) + 원래 크기 단추 5개(우) */}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-2 min-[400px]:gap-3">
           <HeaderFaces
             me={userName}
             moods={moods}
@@ -1236,38 +1245,46 @@ export default function KkomMorningHome() {
             onOpenChat={() => { setChatOpen(true); setChatUnread(false); }}
           />
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 min-[400px]:gap-1.5 shrink-0">
             {/* 연결 보완: after:-inset-1 은 눈에 안 보이는 손가락 자리 넓히기(예전 단추와 같음) */}
+            {/* 12/21 꼼트리스 단추를 더해 여섯 — 375pt 에 들어가게 400pt 아래에선 단추 32·사이 4 */}
             <button type="button" onClick={() => { setChatOpen(true); setChatUnread(false); }} aria-label="꼼톡" title="꼼톡"
-              className="relative w-9 h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-[#FB7BA8] shadow-sm after:content-[''] after:absolute after:-inset-1">
+              className="relative w-8 h-8 min-[400px]:w-9 min-[400px]:h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-[#FB7BA8] shadow-sm after:content-[''] after:absolute after:-inset-1">
               <MessageCircle className="w-5 h-5" aria-hidden="true" />
               {chatUnread && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" aria-hidden="true" />}
             </button>
 
             <button type="button" onClick={() => router.push(calendarHref())} aria-label="공유 캘린더"
-              className="relative w-9 h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-purple-500 shadow-sm after:content-[''] after:absolute after:-inset-1">
+              className="relative w-8 h-8 min-[400px]:w-9 min-[400px]:h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-purple-500 shadow-sm after:content-[''] after:absolute after:-inset-1">
               <CalendarDays className="w-5 h-5" aria-hidden="true" />
             </button>
 
             <button type="button" onClick={() => router.push('/diary')} aria-label="꼼이어리" title="꼼이어리"
-              className="relative w-9 h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-[#D9822B] shadow-sm after:content-[''] after:absolute after:-inset-1">
+              className="relative w-8 h-8 min-[400px]:w-9 min-[400px]:h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-[#D9822B] shadow-sm after:content-[''] after:absolute after:-inset-1">
               <BookHeart className="w-5 h-5" aria-hidden="true" />
             </button>
 
             {/* 나만 보는 노트(12/5 우댕 「노트가 있었으면 좋겠어 … 혼자만 쓰는 기능」) */}
             {/* 자물쇠 배지(12/8 사이담 65da720) — 꼼이어리·캘린더처럼 둘이 보는 곳이 아니라 나만 보는 곳이라는 표시 */}
             <button type="button" onClick={() => router.push('/notes')} aria-label="나만 보는 노트" title="나만 보는 노트"
-              className="relative w-9 h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-teal-600 shadow-sm after:content-[''] after:absolute after:-inset-1">
+              className="relative w-8 h-8 min-[400px]:w-9 min-[400px]:h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-teal-600 shadow-sm after:content-[''] after:absolute after:-inset-1">
               <StickyNote className="w-5 h-5" aria-hidden="true" />
               <span aria-hidden="true" className="absolute right-[3px] bottom-[3px] w-3.5 h-3.5 rounded-full grid place-items-center bg-white text-teal-700 shadow-sm">
                 <Lock className="w-[9px] h-[9px]" strokeWidth={2.8} />
               </span>
             </button>
 
+            {/* 꼼트리스(임시 아이콘 — GPT 입구 회의 art/kkomtris/icon 뒤 바꿀 수 있음). 우댕 12/21 「상단에 입구가 어디있어? 꼭 설정으로 들어가야 해?」 */}
+            <button type="button" onClick={() => router.push(kkomtrisMyTurn ? '/kkomtris?m=relay' : '/kkomtris')} aria-label={kkomtrisMyTurn ? '꼼트리스 · 내 차례' : '꼼트리스'} title="꼼트리스"
+              className="relative w-8 h-8 min-[400px]:w-9 min-[400px]:h-9 rounded-full bg-white/55 backdrop-blur-md flex items-center justify-center text-sky-500 shadow-sm after:content-[''] after:absolute after:-inset-1">
+              <Gamepad2 className="w-5 h-5" aria-hidden="true" />
+              {kkomtrisMyTurn && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" aria-hidden="true" />}
+            </button>
+
             <button type="button" onClick={() => router.push('/settings')}
               aria-label={hasUnreadNotice ? '설정 · 새 공지 있음' : '설정'}
               title={hasUnreadNotice ? '설정 · 새 공지 있음' : '설정'}
-              className="relative w-8 h-8 rounded-full bg-white/35 flex items-center justify-center text-slate-500 after:content-[''] after:absolute after:-inset-1.5">
+              className="relative w-7 h-7 min-[400px]:w-8 min-[400px]:h-8 rounded-full bg-white/35 flex items-center justify-center text-slate-500 after:content-[''] after:absolute after:-inset-1.5">
               <Settings className="w-[17px] h-[17px]" aria-hidden="true" />
               {hasUnreadNotice && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white" aria-hidden="true" />}
             </button>
