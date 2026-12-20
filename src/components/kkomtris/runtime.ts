@@ -18,7 +18,7 @@ export interface Callbacks {
   onHud: (h: Hud) => void;
   onEnd: (kind: EndKind, s: Snap) => void;
   onLock?: (s: Snap) => void;
-  onHug?: (who: Who, row: number) => void;   // row = 안은 자리(판 줄, 0이 맨 위)
+  onHug?: (who: Who, row: number, col: number) => void;   // 안은 자리(판 줄·칸, 0이 맨 위·왼쪽)
   onLines?: (n: number, row: number) => void;
 }
 
@@ -36,7 +36,7 @@ export class KkomtrisRuntime {
   private piece: Falling | null = null;
   private score = 0; private lines = 0; private team = 0; private hugs = 0; private placed = 0;
   private left = 8; private honey = false; private idx = 0;
-  private running = false; private paused = false;
+  private running = false; private paused = false; private held = false;   // held = 「그만할까요?」 묻는 동안 멈춤
   private acc = 0; private speed = 760; private time = 0;
   private clear: { rows: number[]; t: number } | null = null;
   private fx: Fx[] = []; private anim: Anim[] = [];
@@ -93,7 +93,7 @@ export class KkomtrisRuntime {
   start(cfg: RunCfg) {
     this.cfg = cfg;
     this.score = 0; this.lines = 0; this.placed = 0; this.idx = 0; this.time = 0; this.acc = 0;
-    this.fx = []; this.anim = []; this.clear = null; this.piece = null;
+    this.fx = []; this.anim = []; this.clear = null; this.piece = null; this.held = false;
     if (cfg.mode === 'relay') {
       this.grid = cfg.grid.map((r) => r.map((q) => (q ? { ...q } : null)));
       this.team = cfg.team; this.hugs = cfg.hugs; this.left = cfg.left; this.honey = cfg.honey; this.speed = 680;
@@ -109,7 +109,9 @@ export class KkomtrisRuntime {
     return { grid: this.grid.map((r) => r.map((q) => (q ? { ...q } : null))), score: this.score, lines: this.lines, team: this.team, hugs: this.hugs, placed: this.placed, left: this.left, honey: this.honey };
   }
 
-  private live() { return this.running && !this.clear && !this.paused && !!this.piece; }
+  private live() { return this.running && !this.clear && !this.paused && !this.held && !!this.piece; }
+  /** 잠깐 멈춤(그만할까요? 창). 풀면 시간·낙하가 이어진다. */
+  hold(on: boolean) { this.held = on; this.lastT = 0; }
 
   private spawn() {
     const cfg = this.cfg; if (!cfg) return;
@@ -167,7 +169,7 @@ export class KkomtrisRuntime {
         this.fx.push({ k: 'heart', x0: cx, y0: cy, x1: res.heartAt[1] + 0.5, y1: res.heartAt[0] + 0.5, t: this.now });
         this.anim.push({ k: 'pop', r: res.heartAt[0], c: res.heartAt[1], t: this.now + 380 });
       }
-      this.cb.onHug?.(p.o, cy);
+      this.cb.onHug?.(p.o, cy, cx);
     }
     if (res.full.length) {
       this.lines += res.full.length; this.team += res.full.length;
@@ -206,11 +208,13 @@ export class KkomtrisRuntime {
 
   private drawChute(p: Falling, s: number) {
     const ctx = this.ctx;
-    const w = widthOf(p.cells), cx = (p.vx + w / 2) * s, py = p.vy * s, k = COL[p.o];
-    ctx.save(); ctx.translate(cx, py); if (!this.rm) ctx.rotate(Math.sin(this.now / 300) * 0.06);
+    const w = widthOf(p.cells), px = (p.vx + w / 2) * s, py = p.vy * s, k = COL[p.o];
     const cw = Math.max(0.8, w * 0.5) * s, cy = -s * 1.05, chh = s * 0.42, fy = -s * 0.42, fr = s * 0.6;
+    // 판 가장자리에선 천·얼굴을 안쪽으로 밀고 줄만 꾸러미에 닿게(잘림 방지 — Aside 검수 15)
+    const half = Math.max(cw, fr) + 3, W = COLS * s, cx = Math.min(W - half, Math.max(half, px)), dx = px - cx;
+    ctx.save(); ctx.translate(cx, py); if (!this.rm) ctx.rotate(Math.sin(this.now / 300) * 0.06);
     ctx.strokeStyle = 'rgba(110,90,100,.5)'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(-cw * 0.95, cy); ctx.lineTo(-w * s / 2 + s * 0.15, 0); ctx.moveTo(cw * 0.95, cy); ctx.lineTo(w * s / 2 - s * 0.15, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-cw * 0.95, cy); ctx.lineTo(dx - w * s / 2 + s * 0.15, 0); ctx.moveTo(cw * 0.95, cy); ctx.lineTo(dx + w * s / 2 - s * 0.15, 0); ctx.stroke();
     ctx.beginPath(); ctx.ellipse(0, cy, cw, chh, 0, Math.PI, 0); ctx.closePath(); ctx.fillStyle = k.f; ctx.fill();
     ctx.lineWidth = Math.max(1.2, s * 0.05); ctx.strokeStyle = k.s; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, cy - chh); ctx.lineTo(0, cy); ctx.moveTo(-cw * 0.5, cy - chh * 0.86); ctx.lineTo(-cw * 0.5, cy); ctx.moveTo(cw * 0.5, cy - chh * 0.86); ctx.lineTo(cw * 0.5, cy); ctx.lineWidth = 1; ctx.stroke();
@@ -259,9 +263,10 @@ export class KkomtrisRuntime {
       } else {
         ctx.globalAlpha = Math.min(1, (1 - k) * 2);
         ctx.font = `${Math.round(s * 0.62)}px "Do Hyeon",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        const y = f.y * s - k * s * 0.9;
-        ctx.lineWidth = 5; ctx.strokeStyle = '#fff'; ctx.strokeText(f.txt, f.x * s, y);
-        ctx.fillStyle = '#e0577d'; ctx.fillText(f.txt, f.x * s, y); ctx.globalAlpha = 1;
+        const y = f.y * s - k * s * 0.9, hw = ctx.measureText(f.txt).width / 2 + 4;
+        const x = Math.min(COLS * s - hw, Math.max(hw, f.x * s));
+        ctx.lineWidth = 5; ctx.strokeStyle = '#fff'; ctx.strokeText(f.txt, x, y);
+        ctx.fillStyle = '#e0577d'; ctx.fillText(f.txt, x, y); ctx.globalAlpha = 1;
       }
     }
     this.anim = this.anim.filter((a) => this.now - a.t < 700);
@@ -281,7 +286,7 @@ export class KkomtrisRuntime {
 
   private update(dt: number, rdt: number) {
     const cfg = this.cfg;
-    if (!cfg || !this.running || this.paused || this.clear) return;
+    if (!cfg || !this.running || this.paused || this.held || this.clear) return;
     if (cfg.mode === 'solo') {
       this.time += rdt;
       if (this.time >= cfg.limit * 1000) return this.end('solo');
