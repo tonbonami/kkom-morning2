@@ -72,6 +72,7 @@ import { noteSnowSaid, saysSnowing } from '@/lib/snowNow';
 import type { WeatherData, OutfitGuide } from '@/types';
 import { HoneybraryHomeCard } from '@/components/honeybrary/HoneybraryHomeCard';
 import { DiaryHomeCard } from '@/components/diary/DiaryHomeCard';
+import { KkomtrisHomeCard } from '@/components/kkomtris/KkomtrisHomeCard';
 import { calendarHref } from '@/lib/calendarLink';
 import { subscribeDiaryMonthMeta, diaryPageId, type DiaryMeta } from '@/lib/diary';
 import { subscribeHoneyBooks, backfillHoneyVisibility, type HoneyBook } from '@/lib/honeybrary';
@@ -105,6 +106,7 @@ const MODULES: ModuleDef[] = [
   { id: 'chat',     name: '꼼톡' },
   { id: 'air',      name: '미세먼지' },
   { id: 'weather',  name: '오늘 밖' },
+  { id: 'kkomtris', name: '꼼트리스' },  // 꼼이·꿀됑 낙하산 쌓기 놀이(/kkomtris, 12/21) — 2x1. 자리는 임시(입구 GPT 회의 뒤 다시)
   { id: 'skin',     name: '꿀닥터' },     // 꼼이 피부 일지 — 둘 다 보임, 안은 PIN 잠금(/skin)
   { id: 'sleep',    name: 'AS꼼R' },     // 「잠 소리」→「AS꼼R」(우댕 12/8) · 잘 때 빗소리·백색소음 — 소리는 아이폰 앱이 냄(화면 잠가도 계속), 자세히는 /sleep
   { id: 'mood',     name: '오늘의 기분' },
@@ -123,7 +125,7 @@ const MODULES: ModuleDef[] = [
 ];
 // ⚠️ 2x1 이 1x1 보다 높다(핵심). 풀폭 카드 = 2x1, 짝지은 1칸 = 1x1.
 const DEFAULT_SIZE: Record<string, CardSize> = {
-  doodle: '2x1', chat: '2x1', air: '2x1', weather: '2x1', memories: '2x1', skin: '2x1', sleep: '2x1', library: '2x1', diary: '2x1',
+  doodle: '2x1', chat: '2x1', air: '2x1', weather: '2x1', memories: '2x1', skin: '2x1', sleep: '2x1', library: '2x1', diary: '2x1', kkomtris: '2x1',
   mood: '1x1', dday: '1x1', calendar: '1x1', letter: '1x1',
   praise: '1x1', share: '1x1', wishlist: '1x1', again: '1x1', recipes: '1x1', poems: '1x1',
 };
@@ -137,7 +139,7 @@ const SIZE_CYCLE: CardSize[] = ['1x1', '2x1', '2x2'];
 const WHITE_CARDS = new Set(['chat', 'weather', 'mood', 'air', 'letter']);
 // enabledModules 저장 뒤 '나중에' 추가할 모듈 id를 여기 넣으면 기존 사용자도 기본 켬(사이담 함정 대응).
 // 지금은 첫 배포라 저장된 배치가 없음(=전부 켬) → 비워둠. 향후 카드 추가 시 그 id를 넣을 것.
-const ADDED_LATER: string[] = ['skin', 'sleep', 'library', 'diary'];
+const ADDED_LATER: string[] = ['skin', 'sleep', 'library', 'diary', 'kkomtris'];
 // 저장된 순서를 적용하되 그 뒤 추가된 모듈은 기본 순서상 '제자리'에 끼운다(맨 밑 밀림 방지).
 function applyModuleOrder(order: string[] | undefined): ModuleDef[] {
   if (!order?.length) return MODULES;
@@ -1110,6 +1112,10 @@ export default function KkomMorningHome() {
           ?? honeyBooks.find((b) => Object.values(b.readers).some((r) => r?.status === 'reading'))}
         onOpen={() => router.push('/library')}
       />
+    ),
+    // 꼼트리스 — 이어 쌓기 차례·함께 지운 줄 + 오늘의 한 판 누가 했나(카드가 직접 구독).
+    kkomtris: (
+      <KkomtrisHomeCard myName={userName === '꼼이' ? '꼼이' : '우댕'} onOpen={(m) => router.push(`/kkomtris?m=${m}`)} />
     ),
     // 다이어리 — 오늘 내 장의 첫 줄·그림, 상대가 오늘 썼는지만(횟수·연속 기록은 안 센다).
     diary: (() => {
