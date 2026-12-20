@@ -2,7 +2,7 @@
 //   판은 60자 글자(engine.encodeGrid)로 둔다.
 //   이어 쌓기는 차례인 사람만 쓴다. 넘길 때는 runTransaction 으로 「지금 내 차례가 맞나」를 확인하고 rev 를 올린 뒤 /api/kkomtris-push 로 상대에게 알린다.
 //   ⚠️ 시연 모드(?demo=1): 메모리 Firestore 라 트랜잭션·서버 알림 없이 setDoc 만(settleDemoWrite). 한 사람이 두 차례를 다 해 볼 수 있다.
-import { doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp } from 'firebase/firestore';
 import { db, usingEmulator } from '@/lib/firebase';
 import { isDemo, settleDemoWrite } from '@/lib/demo';
 import { RELAY_PER_TURN, cloudSpot, decodeGrid, encodeGrid, newGrid, other, rng32, type Grid, type Who } from './engine';
@@ -173,6 +173,21 @@ export async function saveDaily(ymd: string, me: Who, r: DailyResult): Promise<v
     if (s.data()?.[field]) return;
     tx.set(DAILY(ymd), { [field]: value }, { merge: true });
   }).catch((e) => console.error('[kkomtris daily]', e));
+}
+
+/** 하루 한 판 전적 — 둘 다 한 날만 센다(점수가 높은 쪽이 그날 승). 하루 한 문서라 모아 읽어도 작다. */
+export interface DailyRecord { 우댕: number; 꼼이: number; ties: number; days: number }
+export function subscribeDailyRecord(cb: (r: DailyRecord) => void): () => void {
+  return onSnapshot(collection(db, 'kkomtrisDaily'), (qs) => {
+    const r: DailyRecord = { 우댕: 0, 꼼이: 0, ties: 0, days: 0 };
+    qs.forEach((d) => {
+      const x = parseDaily(d.data());
+      if (!x.우댕 || !x.꼼이) return;
+      r.days++;
+      if (x.우댕.score > x.꼼이.score) r.우댕++; else if (x.꼼이.score > x.우댕.score) r.꼼이++; else r.ties++;
+    });
+    cb(r);
+  }, () => cb({ 우댕: 0, 꼼이: 0, ties: 0, days: 0 }));
 }
 
 // ── 혼자 한 판 최고 점수 ──

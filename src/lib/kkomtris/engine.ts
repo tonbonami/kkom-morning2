@@ -173,10 +173,12 @@ function shapeScore(g: Grid) {
 }
 
 /** 컴퓨터가 꾸러미를 놓아 본 판(시연 모드에서 상대 판 대신). */
-export function botPlay(seq: PieceShape[], rand: () => number): Grid {
-  let g = newGrid();
+export function botPlay(seq: PieceShape[], rand: () => number): Grid { return botRun(seq, rand).grid; }
+/** 컴퓨터가 놓아 본 판 + 점수(시연 모드 하루 한 판의 상대 몫). */
+export function botRun(seq: PieceShape[], rand: () => number): { grid: Grid; score: number; lines: number; hugs: number } {
+  let g = newGrid(), score = 0, lines = 0, hugs = 0;
   for (const pc of seq) {
-    let best: { s: number; g: Grid } | null = null;
+    let best: { s: number; g: Grid; n: number; hug: boolean } | null = null;
     let cs = pc.cells;
     for (let t = 0; t < 4; t++) {
       for (let c = 0; c <= COLS - widthOf(cs); c++) {
@@ -188,14 +190,15 @@ export function botPlay(seq: PieceShape[], rand: () => number): Grid {
         const g2 = res.full.length ? removeRows(gg, res.full) : gg;
         const e = shapeScore(g2);
         const s = res.full.length * 8 + (res.hug ? 3 : 0) - e.holes * 4 - e.agg * 0.35 - e.bump * 0.25 + rand() * 1.2;
-        if (!best || s > best.s) best = { s, g: g2 };
+        if (!best || s > best.s) best = { s, g: g2, n: res.full.length, hug: !!res.hug };
       }
       cs = rot(cs);
     }
     if (!best) break;
-    g = best.g;
+    g = best.g; lines += best.n; score += LINE_PTS[Math.min(4, best.n)];
+    if (best.hug) { hugs++; score += HUG_PTS; }
   }
-  return g;
+  return { grid: g, score, lines, hugs };
 }
 
 /** 한국 날짜 'YYYYMMDD'(하루 한 판 열쇠·씨앗). */

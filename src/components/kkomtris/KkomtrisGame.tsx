@@ -3,14 +3,14 @@
 //   우댕 12/21 「무슨 체험판이 이리 재밌어? 가보자」 → 세 방식 다, 이름 꼼트리스. 겉모양은 시안 중 2안의 홈 카드 말투, 판은 체험판(「모두 너의 추천대로」).
 //   ⚠️ 「게임 오버」라는 말은 안 쓴다 — 꽉 차면 둘이 구름 위로 밀려 올라간다.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Crown } from 'lucide-react';
 import { storedIdentity } from '@/lib/auth';
 import { isDemo } from '@/lib/demo';
 import { tapHaptic } from '@/lib/nativeHaptics';
-import { COLS, ROWS, SKY_ROWS, RELAY_GOAL, RELAY_PER_TURN, DAILY_COUNT, botPlay, dailySeq, kstYmd, newGrid, overlap, rng32, other, type Grid, type Who } from '@/lib/kkomtris/engine';
+import { COLS, ROWS, SKY_ROWS, RELAY_GOAL, RELAY_PER_TURN, DAILY_COUNT, botRun, dailySeq, kstYmd, newGrid, overlap, rng32, other, type Grid, type Who } from '@/lib/kkomtris/engine';
 import {
   subscribeRelay, startRelayRound, saveRelayProgress, passRelay, finishRelay, subscribeDaily, saveDaily,
-  subscribeSoloBest, saveSoloBest, whoOf, personOf, type RelayState, type DailyDoc, type SoloBest, type GiftKind, type Person,
+  subscribeSoloBest, saveSoloBest, subscribeDailyRecord, whoOf, personOf, type RelayState, type DailyDoc, type DailyRecord, type SoloBest, type GiftKind, type Person,
 } from '@/lib/kkomtris/store';
 import { FACE_SRC, loadFaces, paintBoard, paintMerged, sizeCanvas, type Faces } from './draw';
 import { KkomtrisRuntime, type EndKind, type Hud, type Snap } from './runtime';
@@ -89,6 +89,33 @@ const HOW = (
     <li style={{ color: MUTE }}>판에서 좌우로 밀기 · 톡 돌리기 · 아래로 쓱 떨어뜨리기</li>
   </ul>
 );
+const TOPIC: Record<Person, string> = { 우댕: '우댕은', 꼼이: '꼼이는' };
+const WITH: Record<Person, string> = { 우댕: '우댕과', 꼼이: '꼼이와' };
+// 혼자 한 판 「우리 최고 기록」 — 둘이 나란히, 더 높은 쪽에 왕관(우댕 12/21 「점수판도 있어? 누가 더 점수 높은지? 둘이지만? ㅎㅎ」)
+function BestBoard({ best }: { best: SoloBest }) {
+  const num = (p: Person, k: 's60' | 's120') => {
+    const v = best[p]?.[k], o = best[p === '우댕' ? '꼼이' : '우댕']?.[k];
+    const top = !!v && (!o || v > o);
+    return (
+      <span className="flex items-center justify-center gap-0.5 tabular-nums text-[14.5px] font-extrabold" style={{ color: v ? INK : MUTE }}>
+        {top && <Crown size={13} strokeWidth={2.4} className="text-amber-500" fill="currentColor" aria-label="더 높아요" />}{v ?? '—'}
+      </span>
+    );
+  };
+  return (
+    <div className="w-full rounded-[14px] px-3 py-2 grid grid-cols-[1fr_64px_64px] items-center gap-y-1 text-left" style={{ background: '#fff7f9', border: `1.5px solid ${LINE}` }}>
+      <span className="text-[11.5px] font-bold" style={{ color: MUTE }}>우리 최고 기록</span>
+      <span className="text-center text-[11.5px] font-bold" style={{ color: MUTE }}>1분</span>
+      <span className="text-center text-[11.5px] font-bold" style={{ color: MUTE }}>2분</span>
+      {(['우댕', '꼼이'] as Person[]).map((p) => (
+        <React.Fragment key={p}>
+          <span className="flex items-center gap-1.5 text-[13.5px] font-bold"><Face w={whoOf(p)} size={22} />{p}</span>
+          {num(p, 's60')}{num(p, 's120')}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
 function Hero({ src }: { src: string }) {
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} alt="" width={112} height={112} className="kt-hero -mt-1 -mb-1 select-none" draggable={false} />;
@@ -129,6 +156,8 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
   useEffect(() => subscribeRelay(setRelay), []);
   useEffect(() => subscribeDaily(ymd, setDaily), [ymd]);
   useEffect(() => subscribeSoloBest(setBest), []);
+  const [record, setRecord] = useState<DailyRecord | null>(null);
+  useEffect(() => subscribeDailyRecord(setRecord), []);
 
   // ── 방식별 화면 상태 ──
   const [soloLimit, setSoloLimit] = useState<60 | 120>(60);
@@ -273,13 +302,15 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
 
   // 하루 한 판 — 상대 판(시연에선 컴퓨터가 같은 꾸러미로 놓아 본 판)
   const mineDaily = daily[myName]?.grid ?? null;
-  const partnerDaily = useMemo(() => (demo ? (mineDaily ? botPlay(seq, rng32(Number(ymd) + 7)) : null) : daily[partnerName]?.grid ?? null), [demo, mineDaily, seq, ymd, daily, partnerName]);
+  const partnerRes = useMemo(() => (demo ? (mineDaily ? botRun(seq, rng32(Number(ymd) + 7)) : null) : daily[partnerName] ?? null), [demo, mineDaily, seq, ymd, daily, partnerName]);
+  const partnerDaily = partnerRes?.grid ?? null;
+  const recordLine = record && record.days > 0
+    ? `하루 한 판 전적 — 우댕 ${record.우댕}승 · 꼼이 ${record.꼼이}승${record.ties ? ` · 비김 ${record.ties}` : ''}` : null;
 
   // ── 판 위 창 ──
   let overlay: React.ReactNode = null;
   if (!playing) {
     if (mode === 'solo') {
-      const b = best[myName];
       if (soloEnd) {
         const { snap } = soloEnd;
         const isBest = soloEnd.prevBest === undefined ? snap.score > 0 : snap.score > soloEnd.prevBest;
@@ -289,7 +320,14 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
             <h2 className="font-dohyeon text-[23px] m-0">{soloEnd.kind === 'solo' ? '시간 끝!' : '꽉 찼어요!'}</h2>
             {soloEnd.kind !== 'solo' && <p className="m-0 -mt-1.5 text-[13px]" style={{ color: MUTE }}>둘이 구름 위로 밀려 올라왔어요</p>}
             <p className="m-0 text-[13.5px]">점수 <b>{snap.score}</b> · 지운 줄 <b>{snap.lines}</b> · 꼭! <b>{snap.hugs}</b></p>
-            {isBest && <p className="m-0 text-[13.5px] font-bold" style={{ color: PINK }}>{soloLimit === 60 ? '1분' : '2분'} 최고 점수예요!</p>}
+            {isBest && <p className="m-0 text-[13.5px] font-bold" style={{ color: PINK }}>{soloLimit === 60 ? '1분' : '2분'} 내 최고 점수예요!</p>}
+            {(() => {
+              const pb = best[partnerName]?.[soloLimit === 60 ? 's60' : 's120'], lim = soloLimit === 60 ? '1분' : '2분';
+              if (!pb) return <p className="m-0 text-[13px]" style={{ color: MUTE }}>{TOPIC[partnerName]} 아직 {lim} 기록이 없어요</p>;
+              if (snap.score > pb) return <p className="m-0 text-[13.5px] font-bold flex items-center gap-1" style={{ color: '#c98a00' }}><Crown size={15} fill="currentColor" />{partnerName} 최고 {pb}점을 넘었어요!</p>;
+              if (snap.score === pb) return <p className="m-0 text-[13.5px] font-bold" style={{ color: PINK }}>{WITH[partnerName]} 똑같은 점수예요!</p>;
+              return <p className="m-0 text-[13px]" style={{ color: MUTE }}>{partnerName} 최고 {pb}점 · <b style={{ color: INK }}>{pb - snap.score + 1}점</b> 더 내면 역전</p>;
+            })()}
             <div className="flex gap-2"><BigBtn onClick={() => startSolo(soloLimit)}>다시 하기</BigBtn><BigBtn onClick={() => setSoloEnd(null)} style={{ background: '#fff', color: INK, border: `2px solid ${LINE}` }}>처음으로</BigBtn></div>
           </>
         );
@@ -301,7 +339,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
             {HOW}
             <p className="m-0 text-[13.5px] font-bold">시간을 골라 시작해요</p>
             <div className="flex gap-2"><BigBtn onClick={() => startSolo(60)}>1분</BigBtn><BigBtn onClick={() => startSolo(120)}>2분</BigBtn></div>
-            {(b?.s60 || b?.s120) ? <p className="m-0 text-[12.5px]" style={{ color: MUTE }}>내 최고 — {[b?.s60 ? `1분 ${b.s60}점` : '', b?.s120 ? `2분 ${b.s120}점` : ''].filter(Boolean).join(' · ')}</p> : null}
+            <BestBoard best={best} />
           </>
         );
       }
@@ -372,11 +410,21 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
         overlay = (
           <>
             <h2 className="font-dohyeon text-[23px] m-0">{mine.blocked ? '오늘 판이 막혔어요' : '오늘의 14개 끝!'}</h2>
-            <p className="m-0 text-[13.5px]">점수 <b>{mine.score}</b> · 지운 줄 <b>{mine.lines}</b> · 꼭! <b>{mine.hugs}</b></p>
+            {(() => {
+              if (!partnerRes) return <p className="m-0 text-[13.5px]">점수 <b>{mine.score}</b> · 지운 줄 <b>{mine.lines}</b> · 꼭! <b>{mine.hugs}</b></p>;
+              const d = mine.score - partnerRes.score;
+              return <p className="m-0 text-[15px] font-extrabold flex items-center gap-1" style={{ color: d === 0 ? PINK : '#c98a00' }}>
+                {d !== 0 && <Crown size={16} fill="currentColor" />}{d > 0 ? `오늘은 ${myName} 승! (+${d}점)` : d < 0 ? `오늘은 ${partnerName} 승! (+${-d}점)` : '오늘은 비겼어요!'}
+              </p>;
+            })()}
             <div className="flex gap-3 justify-center">
-              {faces && <MiniBoard grid={myName === '우댕' ? mineDaily : partnerDaily} faces={faces} s={ms} label={<><Face w="u" size={20} /> 우댕 판</>} />}
-              {faces && <MiniBoard grid={myName === '꼼이' ? mineDaily : partnerDaily} faces={faces} s={ms} label={<><Face w="k" size={20} /> 꼼이 판</>} />}
+              {faces && (['우댕', '꼼이'] as Person[]).map((p) => {
+                const r = p === myName ? mine : partnerRes, win = !!r && !!partnerRes && r.score > (p === myName ? partnerRes.score : mine.score);
+                return <MiniBoard key={p} grid={r?.grid ?? null} faces={faces} s={ms} label={<><Face w={whoOf(p)} size={20} /> {p} {r ? <b className="tabular-nums" style={{ color: win ? '#c98a00' : INK }}>{r.score}점</b> : <span style={{ color: MUTE }}>아직</span>}</>} />;
+              })}
             </div>
+            {partnerRes && <p className="m-0 -mt-1 text-[12px]" style={{ color: MUTE }}>지운 줄 {myName} {mine.lines} · {partnerName} {partnerRes.lines} — 꼭! {mine.hugs} · {partnerRes.hugs}</p>}
+            {recordLine && <p className="m-0 text-[12.5px] font-bold" style={{ color: INK }}>{recordLine}</p>}
             {partnerDaily ? <BigBtn onClick={() => setDailyView('merge')}>두 판 합치기</BigBtn>
               : <p className="m-0 text-[13px]" style={{ color: MUTE }}>{SUBJ[other(me)]} 오늘 판을 끝내면 두 판을 합쳐 볼 수 있어요</p>}
             {demo && <p className="m-0 text-[12px]" style={{ color: MUTE }}>시연이라 {partnerName} 판은 컴퓨터가 같은 꾸러미로 놓아 본 거예요</p>}
@@ -392,6 +440,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
             <p className="m-0 text-[13.5px]">{d.getMonth() + 1}월 {d.getDate()}일 — {partnerName}도 오늘 <b>똑같은 14개</b>를 받아요.<br /><small style={{ color: MUTE }}>처음 한 번만 기록돼요. 끝나면 두 판을 합쳐 봐요.</small></p>
             {HOW}
             {daily[partnerName] && <p className="m-0 text-[13px] font-bold" style={{ color: PINK }}>{SUBJ[other(me)]} 벌써 했어요!</p>}
+            {recordLine && <p className="m-0 text-[12.5px] font-bold">{recordLine}</p>}
             <BigBtn onClick={() => startDaily(false)}>시작</BigBtn>
           </>
         );
