@@ -15,7 +15,7 @@ import { excitedFor } from './chatExcited';
 import { puppyFor } from './chatPuppy';
 
 export type ChatFxId =
-  | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'excited' | 'puppy' | 'hehe' | 'tickle' | 'dori' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
+  | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'excited' | 'puppy' | 'hehe' | 'tickle' | 'dori' | 'cold' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
 
 export interface ChatFxWord {
   key: string;
@@ -130,6 +130,12 @@ export const CHAT_FX: ChatFxInfo[] = [
     note: '「도리도리」「아니지롱」「싫지롱」「안 돼용」처럼 장난스러운 말에만 떠요. 그냥 「싫어」「안 돼」·「도리어」엔 안 떠요.',
     words: [
       { key: 'dori', label: '도리도리 · 아니지롱 · 싫지롱 · 안 돼용', test: any },
+    ] },
+  { id: 'cold', name: '추워',
+    scene: '찬바람이 휙, 눈송이가 내리면 보낸 사람 캐릭터가 덜덜 떨며 올라와요 — 꼼이는 날씨 카드의 귀마개 꼼이, 꿀됑은 패딩·방울모자·목도리로 완전 무장. 입김 호오 두 번, 웅크렸다 쏙.',
+    note: '「추워」「너무 추워」「추워 죽겠어」「손 시려」 같은 한마디에만 떠요. 「추워?」「안 추워」·「추워서 오늘 집에 있을게」엔 안 떠요.',
+    words: [
+      { key: 'cold', label: '추워 · 춥다 · 얼어 죽겠어 · 손 시려', test: any },
     ] },
   { id: 'love', name: '사랑해', scene: '꽃잎이 흩날려 내려와요.',
     words: [

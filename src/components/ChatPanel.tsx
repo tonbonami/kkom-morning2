@@ -52,6 +52,7 @@ import { puppyFor } from '@/lib/chatPuppy';
 import { heheFor } from '@/lib/chatHehe';
 import { tickleFor, tickleTarget } from '@/lib/chatTickle';
 import { doriFor } from '@/lib/chatDori';
+import { coldFor } from '@/lib/chatCold';
 import { useChatFx, chatFxFires, type ChatFxId } from '@/lib/chatFxSwitch';
 import { isXmasGreeting, xmasGiftsOpen } from '@/lib/chatXmasGift';
 import { effectFor, laughLevel, LAUGH_VARIANTS, pickVariant, xmasVariant, type LaughVariant } from '@/lib/chatEffect';
@@ -2151,7 +2152,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
         : puppyFor(last.text) && fires('puppy') ? 'puppy'
         : heheFor(last.text) && fires('hehe') ? 'hehe'
         : tickleFor(last.text) && fires('tickle') ? 'tickle'
-        : doriFor(last.text) && fires('dori') ? 'dori' : base && fires(base) ? base : null;
+        : doriFor(last.text) && fires('dori') ? 'dori'
+        : coldFor(last.text) && fires('cold') ? 'cold' : base && fires(base) ? base : null;
       if (open && recent && kind === 'rain') {
         if (RAIN_ART_READY && !rainOn.current) {
           rainOn.current = true;
@@ -2175,7 +2177,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
               : kind === 'arrive'
                 ? { id: last.id, kind, variant: arrive ?? 'kkul', mine: last.from === me }
-                : kind === 'hug' || kind === 'pat' || kind === 'cute' || kind === 'miss' || kind === 'sulk' || kind === 'excited' || kind === 'puppy' || kind === 'hehe' || kind === 'tickle' || kind === 'dori'
+                : kind === 'hug' || kind === 'pat' || kind === 'cute' || kind === 'miss' || kind === 'sulk' || kind === 'excited' || kind === 'puppy' || kind === 'hehe' || kind === 'tickle' || kind === 'dori' || kind === 'cold'
                   ? { id: last.id, kind, who: (kind === 'tickle' ? tickleTarget(last.text) : undefined) ?? (last.from === '꼼이' ? '꼼이' : '우댕'), mine: last.from === me,
                       ...(kind === 'sulk' && sulk ? { variant: sulk } : {}) }
                 : kind === 'ppaekkom'
