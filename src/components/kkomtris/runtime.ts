@@ -7,7 +7,7 @@ import { tapHaptic } from '@/lib/nativeHaptics';
 import { COL, blanket, drawCell, heartPath, rrect, sizeCanvas, sky, type Faces } from './draw';
 
 export type RunCfg =
-  | { mode: 'solo'; limit: 60 | 120 }
+  | { mode: 'solo'; limit: 60 | 120 | 0 }   // 0 = 끝까지(시간 없음)
   | { mode: 'relay'; me: Who; grid: Grid; left: number; team: number; hugs: number; honey: boolean }
   | { mode: 'daily'; seq: PieceShape[] };
 
@@ -287,7 +287,8 @@ export class KkomtrisRuntime {
 
   private hud() {
     const cfg = this.cfg; if (!cfg) return;
-    const a: [string, string] = cfg.mode === 'solo' ? ['남은 시간', `${Math.max(0, Math.ceil(cfg.limit - this.time / 1000))}초`]
+    const sec = Math.floor(this.time / 1000);
+    const a: [string, string] = cfg.mode === 'solo' ? (cfg.limit ? ['남은 시간', `${Math.max(0, Math.ceil(cfg.limit - this.time / 1000))}초`] : ['버틴 시간', `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`])
       : cfg.mode === 'relay' ? ['내 차례', `${Math.max(0, this.left)}개`]
       : ['남은', `${Math.max(0, cfg.seq.length - this.placed)}개`];
     const b: [string, string] = cfg.mode === 'relay' ? ['지운 줄', `${Math.min(RELAY_GOAL, this.team)}/${RELAY_GOAL}`] : ['점수', String(this.score)];
@@ -302,8 +303,9 @@ export class KkomtrisRuntime {
     if (!cfg || !this.running || this.paused || this.held) return;
     if (cfg.mode === 'solo') {
       this.time += rdt;
-      if (this.time >= cfg.limit * 1000) return this.end('solo');
-      this.speed = Math.max(430, 760 - (this.time / 1000) * 3);
+      if (cfg.limit && this.time >= cfg.limit * 1000) return this.end('solo');
+      // 끝까지는 2분 넘어서도 조금 더 빨라진다(끝이 나도록)
+      this.speed = Math.max(cfg.limit ? 430 : 320, 760 - (this.time / 1000) * 3);
     }
     if (this.clear) return;
     if (!this.piece) return;

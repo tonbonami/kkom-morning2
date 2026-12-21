@@ -201,16 +201,20 @@ export function subscribeDailyRecord(cb: (r: DailyRecord) => void): () => void {
 }
 
 // ── 혼자 한 판 최고 점수 ──
-export type SoloBest = Partial<Record<Person, { s60?: number; s120?: number }>>;
+// 0 = 「끝까지」(시간 없이 꽉 찰 때까지, 우댕 12/22 「끝까지 단추 넣어줘」)
+export type SoloLimit = 60 | 120 | 0;
+export type SoloKey = 's60' | 's120' | 'sEnd';
+export const soloKey = (l: SoloLimit): SoloKey => (l === 0 ? 'sEnd' : l === 60 ? 's60' : 's120');
+export type SoloBest = Partial<Record<Person, Partial<Record<SoloKey, number>>>>;
 
 export function subscribeSoloBest(cb: (b: SoloBest) => void): () => void {
   return onSnapshot(STATS(), (snap) => {
-    const x = snap.data()?.best as Record<string, { s60?: number; s120?: number }> | undefined;
+    const x = snap.data()?.best as Record<string, Partial<Record<SoloKey, number>>> | undefined;
     cb({ 우댕: x?.udaeng, 꼼이: x?.kkomi });
   }, () => cb({}));
 }
 
-export async function saveSoloBest(me: Who, limit: 60 | 120, score: number, prev: number | undefined): Promise<void> {
+export async function saveSoloBest(me: Who, limit: SoloLimit, score: number, prev: number | undefined): Promise<void> {
   if (prev !== undefined && score <= prev) return;
-  await settleDemoWrite(setDoc(STATS(), { best: { [uidOf(me)]: { [`s${limit}`]: score } } }, { merge: true }));
+  await settleDemoWrite(setDoc(STATS(), { best: { [uidOf(me)]: { [soloKey(limit)]: score } } }, { merge: true }));
 }

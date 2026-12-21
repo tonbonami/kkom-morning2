@@ -10,7 +10,7 @@ import { tapHaptic } from '@/lib/nativeHaptics';
 import { COLS, ROWS, SKY_ROWS, RELAY_GOAL, RELAY_PER_TURN, DAILY_COUNT, botRun, breathe, cloneGrid, dailySeq, kstYmd, newGrid, overlap, rng32, other, type Grid, type PieceShape, type Who } from '@/lib/kkomtris/engine';
 import {
   subscribeRelay, startRelayRound, saveRelayProgress, passRelay, finishRelay, subscribeDaily, saveDaily,
-  subscribeSoloBest, saveSoloBest, subscribeDailyRecord, whoOf, personOf, type RelayState, type DailyDoc, type DailyRecord, type SoloBest, type GiftKind, type Person,
+  subscribeSoloBest, saveSoloBest, soloKey, type SoloLimit, type SoloKey, subscribeDailyRecord, whoOf, personOf, type RelayState, type DailyDoc, type DailyRecord, type SoloBest, type GiftKind, type Person,
 } from '@/lib/kkomtris/store';
 import { FACE_SRC, loadFaces, paintBoard, paintMerged, sizeCanvas, type Faces } from './draw';
 import { KkomtrisRuntime, type EndKind, type Hud, type Snap } from './runtime';
@@ -92,8 +92,9 @@ const HOW = (
 const TOPIC: Record<Person, string> = { 우댕: '우댕은', 꼼이: '꼼이는' };
 const WITH: Record<Person, string> = { 우댕: '우댕과', 꼼이: '꼼이와' };
 // 혼자 한 판 「우리 최고 기록」 — 둘이 나란히, 더 높은 쪽에 왕관(우댕 12/21 「점수판도 있어? 누가 더 점수 높은지? 둘이지만? ㅎㅎ」)
+const LIM_LABEL: Record<SoloLimit, string> = { 60: '1분', 120: '2분', 0: '끝까지' };
 function BestBoard({ best }: { best: SoloBest }) {
-  const num = (p: Person, k: 's60' | 's120') => {
+  const num = (p: Person, k: SoloKey) => {
     const v = best[p]?.[k], o = best[p === '우댕' ? '꼼이' : '우댕']?.[k];
     const top = !!v && (!o || v > o);
     return (
@@ -103,14 +104,15 @@ function BestBoard({ best }: { best: SoloBest }) {
     );
   };
   return (
-    <div className="w-full rounded-[14px] px-3 py-2 grid grid-cols-[1fr_64px_64px] items-center gap-y-1 text-left" style={{ background: '#fff7f9', border: `1.5px solid ${LINE}` }}>
+    <div className="w-full rounded-[14px] px-3 py-2 grid grid-cols-[1fr_52px_52px_56px] items-center gap-y-1 text-left" style={{ background: '#fff7f9', border: `1.5px solid ${LINE}` }}>
       <span className="text-[12px] font-bold" style={{ color: MUTE }}>우리 최고 기록</span>
       <span className="text-center text-[12px] font-bold" style={{ color: MUTE }}>1분</span>
       <span className="text-center text-[12px] font-bold" style={{ color: MUTE }}>2분</span>
+      <span className="text-center text-[12px] font-bold" style={{ color: MUTE }}>끝까지</span>
       {(['우댕', '꼼이'] as Person[]).map((p) => (
         <React.Fragment key={p}>
           <span className="flex items-center gap-1.5 text-[14px] font-bold"><Face w={whoOf(p)} size={22} />{p}</span>
-          {num(p, 's60')}{num(p, 's120')}
+          {num(p, 's60')}{num(p, 's120')}{num(p, 'sEnd')}
         </React.Fragment>
       ))}
     </div>
@@ -198,7 +200,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
   useEffect(() => subscribeDailyRecord(setRecord), []);
 
   // ── 방식별 화면 상태 ──
-  const [soloLimit, setSoloLimit] = useState<60 | 120>(60);
+  const [soloLimit, setSoloLimit] = useState<SoloLimit>(60);
   const [soloEnd, setSoloEnd] = useState<{ kind: EndKind; snap: Snap; prevBest?: number } | null>(null);
   const [actor, setActor] = useState<Who>(me);               // 이어 쌓기에서 지금 놓는 사람(시연에선 상대 차례도 해 볼 수 있다)
   const [passSnap, setPassSnap] = useState<Snap | null>(null);
@@ -223,7 +225,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
     const m = modeRef.current, who = actorRef.current;
     if (m === 'solo') {
       const lim = soloLimitRef.current;
-      const prev = bestRef.current[myName]?.[lim === 60 ? 's60' : 's120'];
+      const prev = bestRef.current[myName]?.[soloKey(lim)];
       setSoloEnd({ kind, snap, prevBest: prev });
       void saveSoloBest(me, lim, snap.score, prev).catch(() => {});
     } else if (m === 'relay') {
@@ -312,7 +314,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
   const resume = () => { setPauseAsk(false); rt.current?.hold(false); };
 
   // ── 시작들 ──
-  const startSolo = (lim: 60 | 120) => { setSoloLimit(lim); setSoloEnd(null); setPlaying(true); rt.current?.start({ mode: 'solo', limit: lim }); };
+  const startSolo = (lim: SoloLimit) => { setSoloLimit(lim); setSoloEnd(null); setPlaying(true); rt.current?.start({ mode: 'solo', limit: lim }); };
   const startRelayTurn = (who: Who) => {
     const s = relayRef.current; if (!s) return;
     setActor(who); actorRef.current = who;
@@ -372,9 +374,9 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
             <h2 className="font-dohyeon text-[24px] m-0">{soloEnd.kind === 'solo' ? '시간 끝!' : '꽉 찼어요!'}</h2>
             {soloEnd.kind !== 'solo' && <p className="m-0 -mt-1.5 text-[14px]" style={{ color: MUTE }}>둘이 구름 위로 밀려 올라왔어요</p>}
             <p className="m-0 text-[14px]">점수 <b>{snap.score}</b> · 지운 줄 <b>{snap.lines}</b> · 꼭! <b>{snap.hugs}</b></p>
-            {isBest && <p className="m-0 text-[14px] font-bold" style={{ color: PINK }}>{soloLimit === 60 ? '1분' : '2분'} 내 최고 점수예요!</p>}
+            {isBest && <p className="m-0 text-[14px] font-bold" style={{ color: PINK }}>{soloLimit === 0 ? '끝까지 판' : LIM_LABEL[soloLimit]} 내 최고 점수예요!</p>}
             {(() => {
-              const pb = best[partnerName]?.[soloLimit === 60 ? 's60' : 's120'], lim = soloLimit === 60 ? '1분' : '2분';
+              const pb = best[partnerName]?.[soloKey(soloLimit)], lim = soloLimit === 0 ? '끝까지 판' : LIM_LABEL[soloLimit];
               if (!pb) return <p className="m-0 text-[14px]" style={{ color: MUTE }}>{TOPIC[partnerName]} 아직 {lim} 기록이 없어요</p>;
               if (snap.score > pb) return <p className="m-0 text-[14px] font-bold flex items-center gap-1" style={{ color: '#c98a00' }}><Crown size={15} fill="currentColor" />{partnerName} 최고 {pb}점을 넘었어요!</p>;
               if (snap.score === pb) return <p className="m-0 text-[14px] font-bold" style={{ color: PINK }}>{WITH[partnerName]} 똑같은 점수예요!</p>;
@@ -390,7 +392,8 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
             <h2 className="font-dohyeon text-[24px] m-0">혼자 한 판</h2>
             {HOW}
             <p className="m-0 text-[14px] font-bold">시간을 골라 시작해요</p>
-            <div className="flex gap-2"><BigBtn onClick={() => startSolo(60)}>1분</BigBtn><BigBtn onClick={() => startSolo(120)}>2분</BigBtn></div>
+            <div className="w-full grid grid-cols-3 gap-2">{([60, 120, 0] as SoloLimit[]).map((l) => <BigBtn key={l} onClick={() => startSolo(l)} style={{ minWidth: 0, paddingLeft: 6, paddingRight: 6 }}>{LIM_LABEL[l]}</BigBtn>)}</div>
+            <p className="m-0 -mt-1 text-[12px]" style={{ color: MUTE }}>끝까지는 시간 없이 꽉 찰 때까지 해요</p>
             <BestBoard best={best} />
           </>
         );
