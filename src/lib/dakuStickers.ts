@@ -348,4 +348,40 @@ export const DAKU_PACKS: DakuPack[] = [
       { id: 'frame-lean', label: '빈 액자 양옆', ratio: 0.588, w: 0.5 },
     ],
   },
+  {
+    // 색연필 한 벌 — 12/22 댕캘 방식(Codex 한 시트에 한 벌로 그리고 하나씩 오림, art/daku/pencil-1222·pencil-animals-1222).
+    //   우댕 「둘 다 해. 서랍에 넣고」. 캐릭터(꼼이·꿀됑) 없음 → 공용.
+    id: 'pencil', label: '색연필 카페', shared: true,
+    items: [
+      { id: 'croissant', label: '크루아상 샌드위치', ratio: 0.742, w: 0.3 },
+      { id: 'coffee', label: '커피 한 잔', ratio: 1.024, w: 0.26 },
+      { id: 'chair', label: '빈 의자', ratio: 1.296, w: 0.24 },
+      { id: 'hearts2', label: '하트 둘', ratio: 0.728, w: 0.26 },
+      { id: 'arrow', label: '펜 화살표', ratio: 0.442, w: 0.24 },
+      { id: 'heart-line', label: '펜 하트', ratio: 0.91, w: 0.14 },
+      { id: 'cloud', label: '빈 생각 구름', ratio: 0.776, w: 0.34 },
+      { id: 'ticket', label: '빈 티켓', ratio: 0.59, w: 0.38 },
+      { id: 'stars3', label: '별 셋', ratio: 0.875, w: 0.2 },
+      { id: 'washi-pink', label: '분홍 마테', ratio: 0.448, w: 0.4 },
+      { id: 'washi-honey', label: '노랑 마테', ratio: 0.433, w: 0.4 },
+      { id: 'washi-sage', label: '초록 마테', ratio: 0.411, w: 0.4 },
+    ],
+  },
+  {
+    id: 'pencil-animals', label: '색연필 동물', shared: true,
+    items: [
+      { id: 'puppy-face', label: '곱슬 강아지 얼굴', ratio: 0.666, w: 0.26 },
+      { id: 'puppy-sit', label: '앉은 강아지', ratio: 0.911, w: 0.26 },
+      { id: 'paws', label: '발자국', ratio: 0.779, w: 0.22 },
+      { id: 'cat-face', label: '고양이 얼굴', ratio: 0.771, w: 0.26 },
+      { id: 'cat-sleep', label: '잠자는 고양이', ratio: 0.817, w: 0.28 },
+      { id: 'cat-back', label: '뒤돌아보는 고양이', ratio: 1.202, w: 0.24 },
+      { id: 'piglet', label: '아기 돼지', ratio: 0.762, w: 0.24 },
+      { id: 'bunny', label: '토끼', ratio: 1.213, w: 0.22 },
+      { id: 'bear', label: '곰', ratio: 0.904, w: 0.24 },
+      { id: 'chick', label: '병아리', ratio: 0.816, w: 0.22 },
+      { id: 'puppy-cat', label: '볼 맞댄 강아지와 고양이', ratio: 0.706, w: 0.36 },
+      { id: 'bone', label: '뼈다귀', ratio: 0.683, w: 0.2 },
+    ],
+  },
 ];
