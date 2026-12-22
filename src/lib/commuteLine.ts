@@ -13,6 +13,8 @@ export const GYEONGCHUN_ORDER = [
 // 한 정거장에 걸리는 대략의 분 — 시간표가 없을 때만 쓴다. 코레일 평일 시각표(2026.9.1)로 맞춰 봄:
 // 8정거장 일반 24분(=3)·ITX 18분(=2.25).
 export const LOCAL_MIN_PER_STOP = 3;
+/** 평소 아침 열차가 떠난 뒤 「놓쳤으면 다음 열차」를 보여 주는 분 */
+export const MISSED_MIN = 40;
 export const ITX_MIN_PER_STOP = 2.25;
 
 export interface LiveTrain {
@@ -123,6 +125,8 @@ export interface CommuteTimetable {
   morningItx: TtRow[]; // 같은 방향 ITX 중 저녁 역에 서는 것
   evening: TtRow[]; // 저녁 역 출발 → 집 앞역 도착(일반)
   itx: TtRow[]; // 저녁 역에 서는 ITX 출발 → 집 앞역 도착
+  /** 저녁이 막차까지 다 들어 있나(아니면 마지막 열차 뒤에 「끝났다」고 하지 않는다) */
+  eveningComplete?: boolean;
 }
 
 export function parseTimetable(raw: unknown): CommuteTimetable | null {
@@ -143,6 +147,7 @@ export function parseTimetable(raw: unknown): CommuteTimetable | null {
     morningItx: rows(r.morningItx),
     evening: rows(r.evening),
     itx: rows(r.itx),
+    eveningComplete: r.eveningComplete === true,
   };
   return tt.morning.length || tt.evening.length ? tt : null;
 }
@@ -202,22 +207,31 @@ export function commuteEntryLines(s: CommuteSettings, tt: CommuteTimetable | nul
     const when = nw.i === 1 ? '내일' : `${DOW_KO[nw.dow]}요일`;
     return { main: `오늘은 쉬는 날 · ${when} ${trains.length ? `${fmtMin(trains[0])} 열차` : '출근'}`, sub };
   }
-  // 아침 — 아직 안 떠난 평소 열차가 있으면
+  // 아침 — 아직 안 떠난 평소 열차가 있으면(나갈 시각이 지났으면 몇 분 남았는지)
   const target = trains.find((x) => x - lead >= t.min) ?? trains.find((x) => x > t.min);
   if (target !== undefined) {
-    return target - lead >= t.min
-      ? { main: `${fmtMin(target - lead)}에 나가요 · ${fmtMin(target)} 열차`, sub }
-      : { main: `${fmtMin(target)} 열차 곧 출발해요`, sub };
+    if (target - lead >= t.min) return { main: `${fmtMin(target - lead)}에 나가요 · ${fmtMin(target)} 열차`, sub };
+    const left = Math.floor(target - t.min + 1e-6);
+    return { main: left <= 1 ? `${fmtMin(target)} 열차 곧 출발해요` : `${fmtMin(target)} 열차 · ${left}분 뒤 출발`, sub };
+  }
+  // 평소 열차가 막 떠난 뒤 40분 — 놓쳤을 때 다음 열차(피클·듀엣 12/22 「7:50 놓치면 다음 열차가 앱에 없다」)
+  if (trains.length && t.min <= trains[trains.length - 1] + MISSED_MIN) {
+    const nx = runsOf(tt?.morning).find((x) => x.dep >= t.min);
+    if (nx) return { main: `${fmtMin(trains[trains.length - 1])} 놓쳤으면 ${fmtMin(nx.dep)} · ${s.eveningStation} ${fmtMin(nx.arr)} 도착`, sub };
   }
   // 아침 열차를 아직 안 골랐으면 오전엔 고르라고만(퇴근 열차를 아침부터 보여 주지 않게)
   if (!trains.length && t.min < 12 * 60) return { main: '아침 탈 열차를 골라 주세요', sub: '누르면 설정이 열려요' };
   // 저녁 — 시간표의 다음 집 가는 열차(퇴근 알림 시작 전이면 그 시각부터)
-  const from = Math.max(t.min, toMin(s.pushOn ? s.pushEveningFrom : s.eveningFrom));
-  const run = runsOf(tt?.evening).find((x) => x.dep >= from);
-  if (run) return { main: `${t.min < from ? '퇴근 ' : ''}${fmtMin(run.dep)} 열차 · 집 ${fmtMin(run.arr)} 도착`, sub };
+  // 퇴근 카드가 펼쳐진 뒤(eveningFrom~)엔 위쪽 카드와 같은 「지금 다음 열차」, 그 전엔 퇴근 알림 시각부터
+  const evRuns = runsOf(tt?.evening);
+  const from = t.min >= toMin(s.eveningFrom) ? t.min : Math.max(t.min, toMin(s.pushOn ? s.pushEveningFrom : s.eveningFrom));
+  const run = evRuns.find((x) => x.dep >= from);
+  if (run) return { main: `${t.min < from ? '퇴근 ' : ''}${fmtMin(run.dep)} 열차 · ${s.homeStation} ${fmtMin(run.arr)} 도착`, sub };
+  // 시간표가 막차까지 없을 때(지금 표는 21:30 무렵까지) — 「끝났다」고 하지 않는다
+  if (evRuns.length && t.min < 23 * 60 && !tt?.eveningComplete) return { main: `${fmtMin(evRuns[evRuns.length - 1].dep)} 뒤 열차는 코레일에서 확인해요`, sub };
   const tm = new Date(Date.UTC(t.y, t.m - 1, t.d + 1));
   if (isWorkday(tm.getUTCFullYear(), tm.getUTCMonth() + 1, tm.getUTCDate())) return { main: morningOf('내일 '), sub };
-  return { main: tt ? '오늘 열차는 끝났어요' : '퇴근 무렵 열차를 알려 드려요', sub };
+  return { main: tt ? '내일은 쉬는 날이에요' : '퇴근 무렵 열차를 알려 드려요', sub };
 }
 
 // ─── 지금 무엇을 보여 줄지 ───────────────────────────────────────────
@@ -227,7 +241,7 @@ export type CommutePlan =
   | { kind: 'line'; text: string; expandable: boolean }
   /** 설정이 덜 됐다는 한 줄(누르면 설정) */
   | { kind: 'setup'; text: string }
-  | { kind: 'morning'; leaveAt: string | null; target: string; later: string | null }
+  | { kind: 'morning'; leaveAt: string | null; target: string; later: string | null; missed?: string }
   | { kind: 'evening' };
 
 export function kstToday(now: Date) {
@@ -247,7 +261,7 @@ export function commuteDayKey(now: Date): string {
   return kstToday(now).ymd;
 }
 
-export function planCommute(s: CommuteSettings, now: Date): CommutePlan {
+export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable | null): CommutePlan {
   if (!s.enabled) return { kind: 'hidden' };
   const t = kstToday(now);
   if (!isWorkday(t.y, t.m, t.d)) return { kind: 'hidden' };
@@ -260,12 +274,20 @@ export function planCommute(s: CommuteSettings, now: Date): CommutePlan {
 
   // 아침 창: 가장 이른 「나갈 시각」 2시간 전 ~ 마지막 열차 시각. 열차를 안 넣었으면 05:30~09:30 동안 설정 안내.
   const mStart = trains.length ? Math.max(240, trains[0] - lead - 120) : 330;
-  const mEnd = trains.length ? trains[trains.length - 1] : 570;
+  const missedRuns = trains.length ? runsOf(tt?.morning).filter((x) => x.dep > trains[trains.length - 1] + 0.5) : [];
+  const mEnd = trains.length ? trains[trains.length - 1] + (missedRuns.length ? MISSED_MIN : 0) : 570;
 
   if (t.min >= mStart && t.min < mEnd) {
     if (!trains.length) return { kind: 'setup', text: '평소 타는 아침 열차를 넣으면 나갈 시각을 알려 드려요' };
     const catchable = trains.find((x) => x - lead >= t.min); // 아직 나갈 시각이 안 지난 열차
-    const target = catchable ?? trains.find((x) => x > t.min)!; // 나갈 시각은 지났지만 아직 안 떠난 열차
+    const pending = catchable ?? trains.find((x) => x > t.min); // 나갈 시각은 지났지만 아직 안 떠난 열차
+    if (pending === undefined) {
+      // 평소 열차를 다 놓친 40분 — 시간표의 다음 열차
+      const i = missedRuns.findIndex((x) => x.dep >= t.min);
+      if (i < 0) return { kind: 'line', text: '퇴근 무렵에 다시 펼쳐져요', expandable: hasEveningStation };
+      return { kind: 'morning', leaveAt: null, target: fmtMin(missedRuns[i].dep), later: missedRuns[i + 1] ? fmtMin(missedRuns[i + 1].dep) : null, missed: fmtMin(trains[trains.length - 1]) };
+    }
+    const target = pending;
     const later = trains.find((x) => x > target) ?? null;
     return {
       kind: 'morning',
@@ -314,19 +336,20 @@ export function ridingStops(from?: string, to?: string): number | null {
 // ─── 꼼이 폰 알림 글 (/api/notify-commute) ──────────────────────────
 // 우댕 12/22: 「꼼이가 출근기차 타는 7:30~7:50사이, 퇴근하는 6:00~6:30 사이에는 꼼이 폰에 기차 푸시 알림」
 //            「연착이나, 파업뉴스 같은것은 알림으로」 · 우댕은 기차를 안 타서 우댕 폰엔 안 보낸다.
-export interface PushMsg { title: string; body: string }
+export interface PushMsg { title: string; body: string; /** 이 알림이 말하는 열차(같은 열차 3분 전과 겹치지 않게) */ dep?: number }
 
-/** 아침 알림 창의 「탈 열차」 — 설정에서 고른 열차 중 창 안(5분 전~끝 15분 뒤) 첫 것, 없으면 창 시작 뒤 첫 일반 열차 */
+/** at 시각에 「탈 열차」 — 카드와 같은 계산: 고른 열차 중 아직 나갈 시각이 안 지난 것 → 안 떠난 것 → 그 뒤 첫 일반 열차 */
+export function morningPick(s: CommuteSettings, tt: CommuteTimetable, at: number): (Run & { itx?: boolean }) | null {
+  const lead = s.driveMin + s.bufferMin;
+  const all = [...runsOf(tt.morning), ...runsOf(tt.morningItx).map((x) => ({ ...x, itx: true }))];
+  const chosen = s.morningTrains.map(toMin).sort((a, b) => a - b)
+    .map((c) => all.find((x) => Math.floor(x.dep) === c)).filter((x): x is Run & { itx?: boolean } => Boolean(x));
+  return chosen.find((x) => x.dep - lead >= at - 0.5) ?? chosen.find((x) => x.dep >= at)
+    ?? runsOf(tt.morning).find((x) => x.dep >= at) ?? null;
+}
+/** 아침 「3분 전」이 맡는 열차 = 아침 알림 시작 때의 탈 열차(12/22 피클 P8: 7:33 ITX 를 넣으면 7:50 의 3분 전이 사라지던 것) */
 export function morningTarget(s: CommuteSettings, tt: CommuteTimetable): (Run & { itx?: boolean }) | null {
-  const from = toMin(s.pushMorningFrom), to = toMin(s.pushMorningTo);
-  const locals = runsOf(tt.morning);
-  const itxs = runsOf(tt.morningItx).map((x) => ({ ...x, itx: true }));
-  const chosen = s.morningTrains.map(toMin).filter((m) => m >= from - 5 && m <= to + 15);
-  for (const c of chosen) {
-    const r = locals.find((x) => Math.floor(x.dep) === c) ?? itxs.find((x) => Math.floor(x.dep) === c);
-    if (r) return r;
-  }
-  return locals.find((x) => x.dep >= from) ?? null;
+  return morningPick(s, tt, toMin(s.pushMorningFrom));
 }
 
 /** 아침 — 알림 창 시작 때 한 번. 탈 열차(morningTarget, 이미 떠났으면 지금 다음 열차) + 저녁 역 도착 + 다음 열차 + ITX */
@@ -334,22 +357,31 @@ export function morningPush(s: CommuteSettings, tt: CommuteTimetable, nowMin: nu
   const locals = runsOf(tt.morning).filter((x) => x.dep >= nowMin);
   if (!locals.length) return null;
   const to = toMin(s.pushMorningTo);
-  const mt = morningTarget(s, tt);
-  const target: Run & { itx?: boolean } = mt && mt.dep >= nowMin ? mt : locals[0];
-  const next = locals.find((x) => x.dep > target.dep);
-  const itx = target.itx ? undefined : runsOf(tt.morningItx).find((x) => x.dep >= nowMin && x.dep <= to + 10);
+  const lead = s.driveMin + s.bufferMin;
+  // 카드와 같은 계산(듀엣 12/22 「알림과 카드가 다른 열차」)
+  const target: Run & { itx?: boolean } = morningPick(s, tt, nowMin) ?? locals[0];
+  const next = locals.find((x) => x.dep > target.dep + 0.5);
+  // ITX 는 지금 나가도 탈 수 있을 때만(피클·듀엣 「7:30에 ITX 7:33은 못 탄다」)
+  const itx = target.itx ? undefined : runsOf(tt.morningItx).find((x) => x.dep - lead >= nowMin && x.dep <= to + 10 && Math.abs(x.dep - target.dep) > 0.5);
+  const leaveAt = target.dep - lead;
   const left = Math.max(0, Math.floor(target.dep - nowMin + 1e-6));
+  const name = `${target.itx ? 'ITX ' : ''}${fmtMin(target.dep)}`;
   const body = [
-    left <= 0 ? '곧 출발' : `${left}분 뒤 출발`,
+    leaveAt >= nowMin - 0.5 ? null : left <= 0 ? '곧 출발' : `${left}분 뒤 출발`,
     s.eveningStation ? `${s.eveningStation} ${fmtMin(target.arr)} 도착` : null,
-    next ? `다음 ${fmtMin(next.dep)}` : null,
-    itx ? `ITX ${fmtMin(itx.dep)}` : null,
+    next ? `놓치면 다음 ${fmtMin(next.dep)}` : null,
+    itx ? `ITX ${fmtMin(itx.dep)}도 있어요` : null,
+    '시간표 기준',
   ].filter(Boolean).join(' · ');
-  return { title: `🚆 출근 열차 ${target.itx ? 'ITX ' : ''}${fmtMin(target.dep)}`, body };
+  return {
+    title: leaveAt >= nowMin - 0.5 ? `🚆 ${fmtMin(leaveAt)}에 나가요 · ${name} 열차` : `🚆 출근 열차 ${name}`,
+    body, dep: target.dep,
+  };
 }
 
 /** 저녁 — 알림 창 시작 때 한 번. 실시간이 오면 실시간, 아니면 시간표. */
-export function eveningPush(s: CommuteSettings, tt: CommuteTimetable | null, nowMin: number, live: LiveResp | null): PushMsg | null {
+/** keepDep: 꼼이가 카드에서 「3분 전 알림」을 누른 열차 — 곧 떠나도 그 열차를 말한다(역에 있다는 뜻) */
+export function eveningPush(s: CommuteSettings, tt: CommuteTimetable | null, nowMin: number, live: LiveResp | null, keepDep?: number): PushMsg | null {
   const home = s.homeStation;
   const ttLocals = runsOf(tt?.evening);
   const ttItx = runsOf(tt?.itx);
@@ -371,21 +403,26 @@ export function eveningPush(s: CommuteSettings, tt: CommuteTimetable | null, now
       itx && faster >= 10 ? `ITX ${fmtMin(itx.dep)}이 ${faster}분 빨리 도착` : null,
       homeAt !== null && home ? `${home} 도착 약 ${fmtMin(homeAt)}` : null,
     ].filter(Boolean).join(' · ');
-    return { title: `🚆 퇴근 열차 ${fmtMin(here)}`, body };
+    return { title: `🚆 퇴근 열차 ${fmtMin(here)}`, body, dep: m ? m.run.dep : here };
   }
-  const next = ttLocals.filter((x) => x.dep >= nowMin);
-  if (!next.length) return null;
+  const all = ttLocals.filter((x) => x.dep >= nowMin);
+  if (!all.length) return null;
+  // 5분 안에 떠나는 열차는 역에 있지 않으면 못 탄다(피클·듀엣 12/22 「18:00에 18:03을 권함」)
+  const kept = keepDep !== undefined && Math.abs(all[0].dep - keepDep) < 0.6;
+  const soon = all.length > 1 && all[0].dep - nowMin < 5 && !kept ? all[0] : null;
+  const next = soon ? all.slice(1) : all;
   const t = next[0];
   const itx = ttItx.find((x) => x.dep >= nowMin);
   const faster = itx ? Math.round(t.arr - itx.arr) : 0;
   const left = Math.max(0, Math.floor(t.dep - nowMin + 1e-6));
   const body = [
     `${left <= 0 ? '곧' : `${left}분 뒤`} 출발(시간표)`,
-    next[1] ? `다음 ${fmtMin(next[1].dep)}` : null,
+    soon ? `역이면 ${fmtMin(soon.dep)}도 있어요` : null,
+    !soon && next[1] ? `다음 ${fmtMin(next[1].dep)}` : null,
     itx && faster >= 10 ? `ITX ${fmtMin(itx.dep)}이 ${faster}분 빨리 도착` : null,
     home ? `${home} 도착 ${fmtMin(t.arr)}` : null,
   ].filter(Boolean).join(' · ');
-  return { title: `🚆 퇴근 열차 ${fmtMin(t.dep)}`, body };
+  return { title: `🚆 퇴근 열차 ${fmtMin(t.dep)}`, body, dep: t.dep };
 }
 
 /** 연착 — 실시간이 시간표보다 늦을 때(5분부터). 아침은 저녁 역에 닿는 서울 방향 열차로 노선이 밀리는지 본다. */
@@ -412,13 +449,35 @@ export function delayPush(kind: 'morning' | 'evening', d: { delayMin: number; sc
 }
 
 // ─── 코레일 소식(파업·운행 중지·지연) ──────────────────────────────
-// 코레일 보도자료·공지 제목만 본다. 파업 쪽은 노선과 상관없이, 그 밖엔 경춘선·ITX-청춘이 제목에 있을 때만.
-const NEWS_STRIKE = /파업|준법\s*투쟁|태업|비상\s*수송/;
-const NEWS_LINE = /경춘선|ITX-?\s?청춘/;
-const NEWS_TROUBLE = /지연|중지|중단|운휴|조정|사고|장애|재개|변경|감축|혼잡|통제/;
-export function isCommuteNews(title: string): boolean {
-  return NEWS_STRIKE.test(title) || (NEWS_LINE.test(title) && NEWS_TROUBLE.test(title));
+// 코레일 보도자료·공지 제목만 본다(빈칸·하이픈은 지우고 비교).
+//  · 철도 파업·쟁의 → strike, 그게 풀림(유보·철회·타결·합의·정상 운행) → resolved
+//  · 버스·다른 회사 파업, 예매·할인 공지는 뺀다(12/22 피클·듀엣 검수: 버스 파업 3건·ITX 예발매일 3건이 헛울림, 「쟁의행위」 2건 놓침)
+//  · 경춘선·ITX-청춘 또는 길목 역(청량리·상봉·망우) + 운행 문제 → line
+const NEWS_STRIKE = /파업|쟁의|준법투쟁|안전운행투쟁|태업|비상수송/;
+const NEWS_RESOLVED = /유보|철회|타결|잠정합의|합의|정상운행|정상화/;
+const NEWS_RAIL_LABOR = /철도노조|철도노동조합|코레일노사|노사|노조|파업|쟁의/;
+const NEWS_OTHER = /버스|서울교통공사|네트웍스|화물연대|택시/;
+const NEWS_SKIP = /예발매|발매일|예약|판매|할인|특가|이벤트|행사|셀프체크인|워크숍|채용/;
+const NEWS_LINE = /경춘선|ITX청춘|청량리|상봉|망우/;
+const NEWS_TROUBLE = /지연|중지|중단|운휴|조정|사고|장애|재개|감축|혼잡|통제|차질|단전|궤도이탈|탈선|운행시각변경|시각변경|운행변경/;
+export type CommuteNewsKind = 'strike' | 'resolved' | 'line';
+export function commuteNewsKind(title: string): CommuteNewsKind | null {
+  const t = title.replace(/[\s\-‐–]/g, '');
+  if (NEWS_RAIL_LABOR.test(t) && NEWS_RESOLVED.test(t) && !/결렬|돌입|예고|대비/.test(t) && /운행|열차|파업|쟁의|협약|교섭/.test(t)) return 'resolved';
+  if (NEWS_STRIKE.test(t)) return NEWS_OTHER.test(t) ? null : 'strike';
+  if (NEWS_SKIP.test(t)) return null;
+  if (NEWS_LINE.test(t) && NEWS_TROUBLE.test(t)) return 'line';
+  return null;
 }
+export function isCommuteNews(title: string): boolean {
+  return commuteNewsKind(title) !== null;
+}
+/** 소식 알림 제목 — 잠금화면에서 무슨 소식인지 먼저 보이게(피클·듀엣 12/22) */
+export const NEWS_PUSH_TITLE: Record<CommuteNewsKind, string> = {
+  strike: '📢 철도 파업 소식',
+  resolved: '✅ 철도 파업이 풀렸어요',
+  line: '📢 경춘선 운행 소식',
+};
 
 // ─── 3분 전 알림(타이머) ──────────────────────────────────────────────
 export const PRE_MIN = 3;

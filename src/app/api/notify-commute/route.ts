@@ -22,7 +22,7 @@ import { pushTo } from '@/lib/errandPush.server';
 import { fetchCommuteLive } from '@/lib/commuteLive.server';
 import { fetchKorailNews } from '@/lib/commuteNews.server';
 import {
-  delayFrom, delayPush, etaMinOf, eveningPush, isCommuteNews, isWorkday, kstToday, matchDelay, morningPush, morningTarget,
+  commuteNewsKind, delayFrom, delayPush, etaMinOf, eveningPush, isCommuteNews, NEWS_PUSH_TITLE, isWorkday, kstToday, matchDelay, morningPush, morningTarget,
   parseCommute, parseTimer, parseTimetable, preAlertPush, runsOf, toMin, toMinSec, PRE_MIN,
   type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type PushMsg,
 } from '@/lib/commuteLine';
@@ -101,7 +101,10 @@ export async function GET(req: NextRequest) {
   }
 
   const out: Record<string, unknown> = { at: `${t.ymd} ${Math.floor(nowMin / 60)}:${String(nowMin % 60).padStart(2, '0')}` };
+  // 이번 차례에 이미 말한 열차(같은 분에 「퇴근 열차 18:03」과 「18:03 열차 3분 전」이 겹치지 않게 — 피클 12/22)
+  const told = new Set<number>();
   const send = async (key: string, msg: PushMsg, evenIfOpen = false) => {
+    if (msg.dep !== undefined) told.add(Math.floor(msg.dep));
     if (dry) { out[key] = msg; return; }
     if (!(await stamp(t.ymd, key))) return;
     out[key] = { ...msg, r: await pushTo('꼼이', msg.title, msg.body, { url: '/', threadId: 'commute', evenIfOpen }) };
@@ -129,7 +132,8 @@ export async function GET(req: NextRequest) {
     }
     if (nowMin >= eF - 15 && nowMin < eT) {
       if (nowMin >= eF) {
-        const m = eveningPush(s, tt, nowMin, await live('down'));
+        const keep = timer && timer.day === t.ymd && !timer.fired && timer.kind === 'evening' ? toMinSec(timer.dep) : undefined;
+        const m = eveningPush(s, tt, nowMin, await live('down'), keep);
         if (m) await send('evening', m);
       }
       if (every5) {
@@ -144,7 +148,13 @@ export async function GET(req: NextRequest) {
     const mt = morningTarget(s, tt);
     if (mt && nowMin >= mt.dep - PRE_MIN - 0.5 && nowMin < mt.dep) {
       const next = runsOf(tt.morning).find((x) => x.dep > mt.dep);
-      await send(`pre-${Math.floor(mt.dep)}`, preAlertPush('morning', mt.dep, mt.dep - nowMin, { next: next?.dep ?? null, itx: mt.itx }));
+      if (told.has(Math.floor(mt.dep))) {
+        // 방금 아침 알림이 같은 열차를 말했으면 3분 전은 한 번으로(도장만)
+        if (!dry) await stamp(t.ymd, `pre-${Math.floor(mt.dep)}`);
+        out.preMerged = Math.floor(mt.dep);
+      } else {
+        await send(`pre-${Math.floor(mt.dep)}`, { ...preAlertPush('morning', mt.dep, mt.dep - nowMin, { next: next?.dep ?? null, itx: mt.itx }), dep: mt.dep });
+      }
     }
   }
   if (timer && timer.day === t.ymd && !timer.fired) {
@@ -171,8 +181,13 @@ export async function GET(req: NextRequest) {
     } else if (timer.kind === 'morning' && nowMin >= dep - PRE_MIN - 0.5 && nowMin < dep) {
       msg = preAlertPush('morning', dep, dep - nowMin, { next });
     }
-    if (msg) {
-      await send(`timer-${Math.floor(dep)}`, msg, true);
+    if (msg && told.has(Math.floor(dep))) {
+      // 같은 열차를 방금 다른 알림이 말했으면 하나만
+      if (!dry) await setDoc(doc(db, 'userPrefs', 'kkomi'), { commuteTimer: { ...timer, fired: true } }, { merge: true }).catch(() => {});
+      out.timerMerged = Math.floor(dep);
+    } else if (msg) {
+      // 아침 자동 3분 전과 같은 열차면 같은 도장(pre-…)으로 한 번만
+      await send(timer.kind === 'morning' ? `pre-${Math.floor(dep)}` : `timer-${Math.floor(dep)}`, msg, true);
       if (!dry) await setDoc(doc(db, 'userPrefs', 'kkomi'), { commuteTimer: { ...timer, fired: true } }, { merge: true }).catch(() => {});
     }
   }
@@ -182,7 +197,8 @@ export async function GET(req: NextRequest) {
   if (s.newsOn && (newsSlot || url.searchParams.get('news') === '1')) {
     const { items, errors } = await fetchKorailNews();
     const y = new Date(Date.UTC(t.y, t.m - 1, t.d - 1)).toISOString().slice(0, 10);
-    const hits = items.filter((i) => (i.date === t.ymd || i.date === y) && isCommuteNews(i.title));
+    const hits = items.filter((i) => (i.date === t.ymd || i.date === y) && isCommuteNews(i.title))
+      .map((i) => ({ ...i, kind: commuteNewsKind(i.title)! }));
     out.newsChecked = items.length;
     if (errors.length) out.newsErrors = errors;
     if (dry) out.news = hits;
@@ -190,7 +206,7 @@ export async function GET(req: NextRequest) {
       const fresh = await stampNews(hits.map((h) => h.id));
       const sent = [];
       for (const h of hits.filter((x) => fresh.includes(x.id)).slice(0, 2)) {
-        sent.push({ title: h.title, r: await pushTo('꼼이', '📢 코레일 소식', h.title, { url: '/', threadId: 'commute', evenIfOpen: true }) });
+        sent.push({ title: h.title, r: await pushTo('꼼이', NEWS_PUSH_TITLE[h.kind], h.title, { url: '/', threadId: 'commute', evenIfOpen: true }) });
       }
       if (sent.length) out.news = sent;
     }

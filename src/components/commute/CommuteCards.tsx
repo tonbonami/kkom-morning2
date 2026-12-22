@@ -40,6 +40,8 @@ export interface CommuteCardProps {
   stationName: string;
   directionLabel: string;
   leaveAt?: string;
+  /** 아침 평소 열차를 놓쳤을 때 그 열차 시각 — 「7:50 놓쳤으면 …」 */
+  missed?: string;
   driveMin?: number;
   bufferMin?: number;
   target?: TrainSlot;
@@ -481,8 +483,12 @@ export function CommuteCardHelper(p: CommuteCardProps): React.JSX.Element {
                 )}
               </p>
               <p className="break-keep text-[13px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">
-                {d.targetTime} 열차를 노릴 수 있어요
-                {d.driveMeta ? ` · ${d.driveMeta}` : ''}
+                {/* 12/22 피클·듀엣: 「노릴 수 있어요」가 무슨 뜻인지 안 읽힘 */}
+                {d.leaveTime
+                  ? `${d.targetTime} 열차${d.driveMeta ? ` · ${d.driveMeta}` : ''}`
+                  : p.missed
+                    ? `${p.missed} 열차를 놓쳤으면 · 시간표 기준`
+                    : `나갈 시각이 지났어요${d.driveMeta ? ` · ${d.driveMeta}` : ''}`}
               </p>
               {d.nextTime && (
                 <p className="text-[13px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">

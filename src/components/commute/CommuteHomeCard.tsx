@@ -204,7 +204,7 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
   const settings = preview === 'setup' ? { ...previewSettings, morningTrains: [] } : preview ? previewSettings : saved;
   const timetable = preview ? (preview === 'evening' || preview === 'itx' ? null : PREVIEW_TT) : savedTt;
   const effNow = useMemo(() => (preview ? previewNowOf(preview) : now), [preview, now]);
-  const plan = planCommute(settings, effNow);
+  const plan = planCommute(settings, effNow, timetable);
   const dayKey = commuteDayKey(effNow);
   const kind = openEvening ? 'evening' : plan.kind;
   const foldKey = `${dayKey}:${kind}`;
@@ -298,7 +298,7 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
     const props: CommuteCardProps = {
       phase: 'morning', source: 'timetable',
       stationName: settings.homeStation || '집 앞역', directionLabel: '서울 방향',
-      leaveAt: plan.leaveAt ?? undefined, driveMin: settings.driveMin, bufferMin: settings.bufferMin,
+      leaveAt: plan.leaveAt ?? undefined, missed: plan.missed, driveMin: settings.driveMin, bufferMin: settings.bufferMin,
       target: { time: plan.target, kind: 'local' },
       later: plan.later ? [{ time: plan.later, kind: 'local' }] : [],
       onToggle: me === '우댕' ? () => setUdaengOpen(false) : toggle,
