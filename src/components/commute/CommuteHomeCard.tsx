@@ -12,15 +12,19 @@
 //    &commuteOff=1 이면 쉬는 날로 시작) — 가짜 값, Firestore·실시간 안 부름.
 //  · 「오늘 쉬기」(우댕 12/22 「쉬기 넣어」): 아침 카드 단추·설정 시트 맨 위(밤엔 「내일 쉬기」) → userPrefs/kkomi.commuteOff.
 //    그날은 위쪽 카드가 「오늘은 쉬어요 · 다시 켜기」 한 줄, 크론은 그날 열차 알림을 안 보낸다(소식·직접 맞춘 3분 전은 감).
+//  · 자리(우댕 12/23): 출퇴근 몰리는 때(평일 7:20~8:00·18:00~19:00, isCommuteRush)엔 꼼이Now 바로 아래(place="top"),
+//    그 밖엔 아래 「칭찬」 위 꼼TX 칸(place="grid") — 꼼TX 입구 카드 + 그때 펼쳐진 아침·저녁 카드. 몰리는 때엔 아래 칸은 비운다.
+//    설정 시트·「꼼TX」 누르기·?commuteSettings=1 은 늘 있는 위쪽(top) 하나가 맡는다.
+//    미리보기 주소는 예전처럼 위에 카드 + 아래 입구(둘 다), &commutePlace=1 을 붙이면 실제 자리 규칙대로.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
 import { CommuteCardHelper, UdaengDriveLine, type CommuteCardProps } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
-import { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
+import KkomTxCard, { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
 import { PREVIEWS, PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, type Preview } from './commutePreview';
 import {
-  commuteDayAhead, commuteDayKey, etaMinOf, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
+  commuteDayAhead, commuteDayKey, etaMinOf, isCommuteRush, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
   toHms, toMin, toMinSec, useCommuteSettings,
   COMMUTE_DEFAULT, LOCAL_MIN_PER_STOP, ITX_MIN_PER_STOP,
   type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
@@ -202,7 +206,7 @@ function OneLine({ text, action, onClick, icon = 'train' }: { text: string; acti
   );
 }
 
-export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이' }) {
+export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '우댕' | '꼼이'; place?: 'top' | 'grid' }) {
   const [asKkomi, setAsKkomi] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -218,6 +222,7 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
   // 미리보기 쉬는 날 — &commuteOff=1 이면 그때 「쉬기」가 가리키는 날을 쉬는 날로 시작
   const [previewOff, setPreviewOff] = useState<string[] | null>(null);
   const [previewOffFlag, setPreviewOffFlag] = useState(false);
+  const [obeyPlace, setObeyPlace] = useState(true);
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
@@ -226,9 +231,10 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
     setPreview(pv);
     setAsKkomi(Boolean(pv) && sp.get('commuteAs') === 'kkomi');
     setPreviewOffFlag(Boolean(pv) && sp.get('commuteOff') === '1');
+    setObeyPlace(!pv || sp.get('commutePlace') === '1');
     setDemo(isDemo());
     try { setFold(localStorage.getItem(FOLD_KEY)); } catch {}
-    if (sp.get('commuteSettings') === '1') {
+    if (place === 'top' && sp.get('commuteSettings') === '1') {
       setSheetOpen(true);
       sp.delete('commuteSettings');
       const qs = sp.toString();
@@ -238,9 +244,9 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
     const id = window.setInterval(() => setNow(new Date()), POLL_MS);
     // 홈 아래 「꼼TX」 카드(KkomTxCard)를 누르면 이 시트를 연다
     const openSheet = () => setSheetOpen(true);
-    window.addEventListener(COMMUTE_SETTINGS_EVENT, openSheet);
+    if (place === 'top') window.addEventListener(COMMUTE_SETTINGS_EVENT, openSheet);
     return () => { window.clearInterval(id); window.removeEventListener(COMMUTE_SETTINGS_EVENT, openSheet); };
-  }, []);
+  }, [place]);
 
   const me = asKkomi ? '꼼이' : realMe;
   const off = !mounted || demo || preview !== null;
@@ -264,7 +270,14 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
   const kind = openEvening ? 'evening' : plan.kind;
   const foldKey = `${dayKey}:${kind}`;
   const folded = (kind === 'morning' || kind === 'evening') && !openEvening && fold === foldKey;
-  const wantLive = kind === 'evening' && !folded;
+  // 자리 — 몰리는 때면 위, 아니면 아래 꼼TX 칸(미리보기는 &commutePlace=1 일 때만 규칙대로, 아니면 위에 카드 + 아래 입구)
+  const rush = isCommuteRush(settings, effNow, offDays);
+  const topHasCard = obeyPlace ? rush : true;
+  const gridShown = obeyPlace ? !rush : true;
+  // 아래 칸엔 펼쳐진 아침·저녁 카드만(한 줄 안내는 꼼TX 입구 카드 아래 줄이 같은 말을 한다)
+  const cardKind = kind === 'morning' || kind === 'evening';
+  const showsHere = place === 'top' ? topHasCard : !topHasCard && cardKind;
+  const wantLive = kind === 'evening' && !folded && showsHere;
   const st = settings.eveningStation ?? '';
   const home = settings.homeStation ?? '';
 
@@ -297,7 +310,7 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
     try { if (next) localStorage.setItem(FOLD_KEY, next); else localStorage.removeItem(FOLD_KEY); } catch {}
   };
 
-  const sheet = mounted
+  const sheet = mounted && place === 'top'
     ? createPortal(
         <CommuteSettingsSheet
           open={sheetOpen}
@@ -325,7 +338,10 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
     : null;
 
   // 시연 모드엔 안 띄움(미리보기 주소만 예외). 설정을 아직 못 읽었으면 잠깐 비워 둔다(설정 안내가 번쩍이지 않게).
-  if (!mounted || (demo && !preview) || (!preview && !loaded)) return sheet;
+  if (place === 'grid') {
+    if (mounted && demo && !preview) return <KkomTxCard />;
+    if (!mounted || (!preview && !loaded) || !gridShown) return null; // 비면 칸째 숨김(홈 empty:hidden)
+  } else if (!mounted || (demo && !preview) || (!preview && !loaded) || !topHasCard) return sheet;
 
   const openSettings = () => setSheetOpen(true);
   // 「3분 전 알림」 — 꼼이 화면, 열차 알림이 켜져 있을 때만
@@ -404,6 +420,18 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
       onClick={plan.expandable ? () => setOpenEvening(true) : undefined} />;
   }
 
+  if (place === 'grid') {
+    // 밤 「남은 열차」(막차까지)는 아래 칸에서도 펼칠 수 있게 — 입구 카드 아래 줄이 「내일 …」 이라 글은 겹치지 않게 따로
+    const lateOpen = !showsHere && me === '꼼이' && plan.kind === 'line' && plan.expandable && plan.action
+      ? <OneLine text="늦은 퇴근이면 열어 보세요" action={plan.action} onClick={() => setOpenEvening(true)} />
+      : null;
+    return (
+      <div className="flex flex-col gap-4">
+        <KkomTxCard />
+        {showsHere ? content : lateOpen}
+      </div>
+    );
+  }
   return (
     <>
       {content}

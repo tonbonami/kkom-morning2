@@ -1133,7 +1133,7 @@ export default function KkomMorningHome() {
       <SleepSoundCard playing={sleep.playing} soundName={sleep.soundName} endText={sleep.endText}
         available={sleep.available} onToggle={() => { void sleep.toggle(); }} onOpen={() => router.push('/sleep')} />
     ),
-    commute: <KkomTxCard />,
+    commute: userName === '우댕' || userName === '꼼이' ? <CommuteHomeCard me={userName} place="grid" /> : <KkomTxCard />,
     skin: renderListCard({
       Icon: Stethoscope, name: '꿀닥터', onClick: () => router.push('/skin'),
       // 바깥 배너 = 꿀닥터 로고(걷는 의사 꿀됑 + 글씨, 우댕 2026-10-24 「바깥 들어가는 배너를 바꾸라는 뜻」). 카드 크기 그대로.
@@ -1400,6 +1400,11 @@ export default function KkomMorningHome() {
             {(userName === '우댕' || userName === '꼼이') && (
               <LivingKkom presence={partnerPresence} partner={partner} me={userName} tick={presenceTick} onOpenDoodle={openDoodle} />
             )}
+            {/* 출퇴근 열차 — 몰리는 때(평일 7:20~8:00·18:00~19:00)만 꼼이Now 바로 아래, 그 밖엔 아래 「칭찬」 위 꼼TX 칸(place="grid").
+                우댕 12/23 「꼼tx 가 최우선이라서, 꼼이나우 바로 밑에 위치해야해. 그시간에는. 평소에는 칭찬 위에.」 설정 시트는 늘 이 위쪽 것이 가진다. */}
+            {(userName === '우댕' || userName === '꼼이') && (
+              <CommuteHomeCard me={userName} place="top" />
+            )}
             {/* 공지 한 장 — 꼼이Now 바로 아래(사이담 홈 공지 카드, lib/notices.ts). 한 번에 한 장, ✕ = 읽음 */}
             {/* 시연 모드엔 안 띄움 — 「TestFlight 79 이상」 같은 줄이 공모전 영상·검수 화면에 그대로 떴다(피클 2편, 11/30) */}
             {(userName === '우댕' || userName === '꼼이') && !demoView && (
@@ -1409,10 +1414,6 @@ export default function KkomMorningHome() {
             {/* 시연 모드엔 안 뜸(useSurvey 가 isDemo 면 안 읽음) — ?surveyPreview={id} 일 때만 초안으로 */}
             {(userName === '우댕' || userName === '꼼이') && (
               <SurveyCard me={userName} />
-            )}
-            {/* 출퇴근 열차 — 평일 아침(나갈 시각)·저녁(갈아타는 역 실시간). 주말·공휴일엔 안 뜸(components/commute, 12/22) */}
-            {(userName === '우댕' || userName === '꼼이') && (
-              <CommuteHomeCard me={userName} />
             )}
             {/* 오늘의 조각 — 헤더 바로 아래(옛 위치토글 자리). 오늘 새로 생긴 것부터 */}
             {(userName === '우댕' || userName === '꼼이') && (
@@ -1425,7 +1426,7 @@ export default function KkomMorningHome() {
                   return [locToggleEl, <div key="air-weather" className="col-span-2">{airWeatherNode}</div>];
                 }
                 const cell = (
-                  <div key={m.id} className={SIZE_CLASS[sizes[m.id] ?? DEFAULT_SIZE[m.id] ?? '1x1']}>
+                  <div key={m.id} className={`${SIZE_CLASS[sizes[m.id] ?? DEFAULT_SIZE[m.id] ?? '1x1']}${m.id === 'commute' ? ' empty:hidden' : ''}`}>
                     {moduleNodes[m.id]}
                   </div>
                 );

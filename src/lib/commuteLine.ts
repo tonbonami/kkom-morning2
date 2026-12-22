@@ -298,6 +298,17 @@ export function commuteDayKey(now: Date): string {
   return kstToday(now).ymd;
 }
 
+// 출퇴근 몰리는 때 — 꼼TX 를 홈 꼼이Now 바로 아래로 올리고, 그 밖엔 아래 「칭찬」 카드 위 꼼TX 자리에 둔다.
+// 우댕 12/23 「아침 출근시간 7:20~8:00, 저녁 퇴근 시간 6:00~7:00 까지는 꼼tx 가 최우선이라서, 꼼이나우 바로 밑에 위치해야해. 그시간에는. 평소에는 칭찬 위에.」
+// 평일(공휴일 빼고)이고 그날 「오늘 열차 쉬기」가 아닐 때만.
+export const COMMUTE_RUSH: ReadonlyArray<readonly [number, number]> = [[7 * 60 + 20, 8 * 60], [18 * 60, 19 * 60]];
+export function isCommuteRush(s: CommuteSettings, now: Date, offDays: string[] = []): boolean {
+  if (!s.enabled) return false;
+  const t = kstToday(now);
+  if (!isWorkday(t.y, t.m, t.d) || offDays.includes(t.ymd)) return false;
+  return COMMUTE_RUSH.some(([a, b]) => t.min >= a && t.min < b);
+}
+
 export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable | null, offDays: string[] = []): CommutePlan {
   if (!s.enabled) return { kind: 'hidden' };
   const t = kstToday(now);
