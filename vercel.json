@@ -36,6 +36,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/notify-commute",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/skin/backup",
       "schedule": "55 14 * * *"
     },

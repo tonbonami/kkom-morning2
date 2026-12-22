@@ -4,16 +4,21 @@
 //  · 우댕: 아침엔 「7:43에 출발하면 돼요 · 목표 7:58」 한 줄(누르면 카드), 저녁엔 같은 카드, 나머진 안 보임.
 //  · 설정 시트는 body 로 portal(홈은 main.z-10 안이라 안 그러면 이모티콘 바 z-40 에 가린다).
 //  · 설정 화면 「출퇴근 열차」 → /?commuteSettings=1 로 시트를 연다(카드를 꺼 둬도 다시 켤 수 있게).
-//  · 미리보기: ?commute=morning|evening|itx|fail|setup|line (+ &commuteAs=kkomi 면 꼼이 화면) — 가짜 값, Firestore·실시간 안 부름.
+//  · 시간표(userPrefs/kkomi.commuteTimetable)가 있으면 저녁은 실시간이 없거나 끊겨도 시간표로 다음 열차·ITX·집 도착을 보여 주고,
+//    실시간이 오면 시간표와 맞춰 「시간표보다 n분 늦게 와요」를 붙인다.
+//  · 「3분 전 알림」 단추(꼼이 화면만): 그 열차 하나를 userPrefs/kkomi.commuteTimer 에 맞추고, 1분 크론이 3분 전에 꼼이 폰으로 보낸다.
+//    아침 탈 열차는 설정 「3분 전 알림」이 켜져 있으면 자동이라 단추를 안 띄운다.
+//  · 미리보기: ?commute=morning|evening|itx|fail|setup|line|table|tableitx|delay (+ &commuteAs=kkomi 면 꼼이 화면) — 가짜 값, Firestore·실시간 안 부름.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
 import { CommuteCardHelper, UdaengDriveLine, type CommuteCardProps } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
 import {
-  commuteDayKey, etaMinOf, fmtMin, planCommute, ridingStops, useCommuteSettings,
-  LOCAL_MIN_PER_STOP, ITX_MIN_PER_STOP,
-  type CommuteSettings, type LiveResp, type LiveTrain,
+  commuteDayKey, etaMinOf, fmtMin, matchDelay, median, morningChoices, morningTarget, planCommute, ridingStops, runsOf,
+  toHms, toMin, toMinSec, useCommuteSettings,
+  COMMUTE_DEFAULT, LOCAL_MIN_PER_STOP, ITX_MIN_PER_STOP,
+  type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
 } from '@/lib/commute';
 import { isDemo } from '@/lib/demo';
 import { kstParts } from '@/lib/kst';
@@ -23,17 +28,33 @@ const ITX_URL = 'https://www.korail.com/';
 const POLL_MS = 30_000;
 const STALE_SEC = 180;
 
-const PREVIEWS = ['morning', 'evening', 'itx', 'fail', 'setup', 'line'] as const;
+const PREVIEWS = ['morning', 'evening', 'itx', 'fail', 'setup', 'line', 'table', 'tableitx', 'delay'] as const;
 type Preview = (typeof PREVIEWS)[number];
 
 // 미리보기 값 — 실제 역 이름(설정에만 있음) 대신 노선 끝쪽 역을 쓴다.
 const PREVIEW_SETTINGS: CommuteSettings = {
+  ...COMMUTE_DEFAULT,
   enabled: true, morningTrains: ['07:35', '07:58', '08:21'], driveMin: 10, bufferMin: 5,
   eveningFrom: '17:30', eveningTo: '21:00', homeStation: '마석', eveningStation: '청량리',
 };
 const PREVIEW_NOW: Record<Preview, string> = {
   morning: '2026-12-22T07:20:00+09:00', setup: '2026-12-22T07:20:00+09:00', line: '2026-12-22T13:00:00+09:00',
   evening: '2026-12-22T18:10:00+09:00', itx: '2026-12-22T18:10:00+09:00', fail: '2026-12-22T18:10:00+09:00',
+  table: '2026-12-22T18:10:00+09:00', tableitx: '2026-12-22T18:20:00+09:00', delay: '2026-12-22T18:10:00+09:00',
+};
+// 미리보기 시간표 — 지어낸 값(실제 시간표는 Firestore 에만)
+const PREVIEW_TT: CommuteTimetable = {
+  basis: '미리보기 시간표',
+  morning: [
+    { dep: '07:12:00', arr: '07:40:00' }, { dep: '07:35:00', arr: '08:03:00' }, { dep: '07:58:30', arr: '08:26:30' },
+    { dep: '08:21:00', arr: '08:49:00' }, { dep: '08:44:00', arr: '09:12:00' },
+  ],
+  morningItx: [{ dep: '07:40:00', arr: '08:00:00' }],
+  evening: [
+    { dep: '18:05:00', arr: '18:31:00' }, { dep: '18:19:00', arr: '18:45:00' }, { dep: '18:33:00', arr: '18:59:00' },
+    { dep: '18:47:30', arr: '19:13:30' }, { dep: '19:02:00', arr: '19:28:00' },
+  ],
+  itx: [{ dep: '18:24:00', arr: '18:42:00' }, { dep: '19:24:00', arr: '19:42:00' }],
 };
 const PREVIEW_LIVE: Partial<Record<Preview, LiveResp>> = {
   evening: { configured: true, ok: true, ageSec: 20, trains: [
@@ -45,6 +66,12 @@ const PREVIEW_LIVE: Partial<Record<Preview, LiveResp>> = {
     { dest: '춘천', kind: 'local', stopsAway: 8, etaSec: 1620 },
   ] },
   fail: { configured: true, ok: false, trains: [] },
+  table: { configured: false, ok: false, trains: [] },
+  tableitx: { configured: false, ok: false, trains: [] },
+  delay: { configured: true, ok: true, ageSec: 20, trains: [
+    { dest: '춘천', kind: 'local', stopsAway: 4, etaSec: 900 },
+    { dest: '춘천', kind: 'local', stopsAway: 10, etaSec: null },
+  ] },
 };
 
 type Live = { resp: LiveResp; at: number } | null;
@@ -54,38 +81,83 @@ const kstMin = (d: Date) => {
   return p.hour * 60 + p.minute;
 };
 
-/** 실시간 → 카드 값. 카드 대신 한 줄이면 { line } */
-function eveningView(s: CommuteSettings, live: Live, now: Date): { props: Partial<CommuteCardProps> } | { line: string } {
-  if (!live) return { line: '집 가는 열차를 불러오는 중이에요' };
+/** 시간표만으로 저녁 카드 값 — 다음 일반 열차·그다음·ITX(집에 더 일찍 닿을 때)·집 도착 */
+function timetableEvening(s: CommuteSettings, tt: CommuteTimetable | null, nowMin: number) {
+  if (!tt) return null;
+  const locals = runsOf(tt.evening).filter((x) => x.dep >= nowMin);
+  const next = locals[0];
+  if (!next) return null;
+  const itxRun = runsOf(tt.itx).find((x) => x.dep >= nowMin);
+  const props: Partial<CommuteCardProps> & { depMin: number } = {
+    depMin: next.dep,
+    target: { time: fmtMin(next.dep), kind: 'local', minutesLeft: Math.max(0, Math.floor(next.dep - nowMin + 1e-6)) },
+    later: locals[1] ? [{ time: fmtMin(locals[1].dep), kind: 'local' }] : [],
+    itx: itxRun ? { time: fmtMin(itxRun.dep), fasterByMin: Math.round(next.arr - itxRun.arr) } : null,
+    homeArrive: s.homeStation ? `${s.homeStation} 도착 ${fmtMin(next.arr)}` : undefined,
+  };
+  return props;
+}
+
+/** 실시간(+시간표) → 카드 값. 카드 대신 한 줄이면 { line } */
+type EveningProps = Partial<CommuteCardProps> & { depMin?: number };
+function eveningView(s: CommuteSettings, live: Live, now: Date, tt: CommuteTimetable | null):
+  { props: EveningProps } | { line: string } {
+  const nowMin = kstMin(now);
+  const table = timetableEvening(s, tt, nowMin);
+  const tableCard = table ? { props: { ...table, source: 'timetable' as const } } : null;
+
+  if (!live) return tableCard ?? { line: '집 가는 열차를 불러오는 중이에요' };
   const r = live.resp;
-  if (!r.configured) return { line: '저녁 실시간은 준비 중이에요' };
+  if (!r.configured) return tableCard ?? { line: '저녁 실시간은 준비 중이에요' };
   const ageSec = r.ageSec ?? Math.round((Date.now() - live.at) / 1000);
-  if (!r.ok) return { props: { liveState: 'fail', updatedAgoSec: ageSec } };
+  // 끊김·늦음 — 시간표가 있으면 「시간표로 보면 …」과 다음 시간표 열차를 같이
+  const broken = (state: 'fail' | 'stale') => ({
+    props: { liveState: state, updatedAgoSec: ageSec, target: table?.target, later: table?.later ?? [], depMin: table?.depMin },
+  });
+  if (!r.ok) return broken('fail');
   const locals = r.trains.filter((t) => t.kind === 'local');
   const itxs = r.trains.filter((t) => t.kind === 'itx');
   const target: LiveTrain | undefined = locals[0] ?? r.trains[0];
   const te = target ? etaMinOf(target) : null;
-  if (!target || !te) return { line: '지금 들어오는 열차 정보가 없어요' };
-  if (ageSec > STALE_SEC) return { props: { liveState: 'stale', updatedAgoSec: ageSec } };
+  if (!target || !te) return tableCard ?? { line: '지금 들어오는 열차 정보가 없어요' };
+  if (ageSec > STALE_SEC) return broken('stale');
 
-  const nowMin = kstMin(now);
   const nextLocal = locals[1] ? etaMinOf(locals[1]) : null;
   const stops = ridingStops(s.eveningStation, s.homeStation);
+  const arriveHere = nowMin + te.min; // 이 역에 닿는 짐작 시각(분)
+
+  // 시간표와 맞추기 — 이 역 도착 짐작보다 1분 늦은 것까지 중 가장 늦은 시간표 열차(30분 안). 짐작 분(approx)이면 늦음은 안 말한다.
+  const ttLocals = tt ? runsOf(tt.evening) : [];
+  const m = matchDelay(arriveHere, ttLocals, 'dep');
+  const matched = m?.run;
+  const delayMin = m && !te.approx ? m.delayMin : 0;
+  const ride = matched ? matched.arr - matched.dep
+    : median(ttLocals.map((x) => x.arr - x.dep)) ?? (stops ? stops * LOCAL_MIN_PER_STOP : null);
+  const homeAt = ride !== null ? arriveHere + ride : null;
+
+  // ITX — 실시간에 있으면 그 열차, 없으면 시간표에서 아직 탈 수 있는 첫 ITX. 집 도착끼리 비교한다.
   let itx: CommuteCardProps['itx'] = null;
   const it = itxs[0];
   const ie = it ? etaMinOf(it) : null;
-  if (ie && stops && target.kind === 'local') {
-    const fasterBy = Math.round(te.min + stops * LOCAL_MIN_PER_STOP - (ie.min + stops * ITX_MIN_PER_STOP));
-    itx = { time: fmtMin(nowMin + ie.min), fasterByMin: fasterBy };
+  const itxRide = median(tt ? runsOf(tt.itx).map((x) => x.arr - x.dep) : []) ?? (stops ? stops * ITX_MIN_PER_STOP : null);
+  if (target.kind === 'local' && homeAt !== null) {
+    if (ie && itxRide !== null) {
+      itx = { time: fmtMin(nowMin + ie.min), fasterByMin: Math.round(homeAt - (nowMin + ie.min + itxRide)) };
+    } else if (tt) {
+      const ti = runsOf(tt.itx).find((x) => x.dep >= nowMin + 1);
+      if (ti) itx = { time: fmtMin(ti.dep), fasterByMin: Math.round(homeAt - ti.arr) };
+    }
   }
   return {
     props: {
+      depMin: matched?.dep ?? arriveHere,
       liveState: 'ok',
       updatedAgoSec: ageSec,
-      target: { time: fmtMin(nowMin + te.min), kind: target.kind, minutesLeft: te.min, approx: te.approx, stopsAway: target.stopsAway ?? undefined },
+      target: { time: fmtMin(arriveHere), kind: target.kind, minutesLeft: te.min, approx: te.approx, stopsAway: target.stopsAway ?? undefined },
       later: nextLocal ? [{ time: fmtMin(nowMin + nextLocal.min), kind: 'local' }] : [],
       itx,
-      homeArrive: stops && s.homeStation ? `${s.homeStation} 도착 약 ${fmtMin(nowMin + te.min + stops * LOCAL_MIN_PER_STOP)}` : undefined,
+      delayMin: delayMin >= 3 && delayMin <= 30 ? delayMin : undefined,
+      homeArrive: homeAt !== null && s.homeStation ? `${s.homeStation} 도착 약 ${fmtMin(homeAt)}` : undefined,
     },
   };
 }
@@ -150,8 +222,10 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
 
   const me = asKkomi ? '꼼이' : realMe;
   const off = !mounted || demo || preview !== null;
-  const { settings: saved, loaded, save } = useCommuteSettings(off);
+  const { settings: saved, timetable: savedTt, timer: savedTimer, loaded, save, setTimer } = useCommuteSettings(off);
+  const [previewTimer, setPreviewTimer] = useState<CommuteTimer | null>(null);
   const settings = preview === 'setup' ? { ...previewSettings, morningTrains: [] } : preview ? previewSettings : saved;
+  const timetable = preview ? (preview === 'evening' || preview === 'itx' ? null : PREVIEW_TT) : savedTt;
   const effNow = useMemo(() => (preview ? new Date(PREVIEW_NOW[preview]) : now), [preview, now]);
   const plan = planCommute(settings, effNow);
   const dayKey = commuteDayKey(effNow);
@@ -196,6 +270,8 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
         <CommuteSettingsSheet
           open={sheetOpen}
           value={settings}
+          choices={morningChoices(timetable)}
+          choicesNote={timetable?.basis}
           saving={saving}
           onClose={() => setSheetOpen(false)}
           onSave={async (next) => {
@@ -214,6 +290,20 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
   if (!mounted || (demo && !preview) || (!preview && !loaded)) return sheet;
 
   const openSettings = () => setSheetOpen(true);
+  // 「3분 전 알림」 — 꼼이 화면, 열차 알림이 켜져 있을 때만
+  const timer = preview ? previewTimer : savedTimer;
+  const timerFor = (kind: CommuteTimer['kind'], depMin: number | undefined): Pick<CommuteCardProps, 'timerState' | 'onTimer'> => {
+    if (me !== '꼼이' || !settings.pushOn || depMin === undefined || !Number.isFinite(depMin)) return {};
+    const same = timer && timer.day === dayKey && Math.abs(toMinSec(timer.dep) - depMin) < 0.6;
+    return {
+      timerState: same ? (timer.fired ? 'sent' : 'on') : 'off',
+      onTimer: () => {
+        const next: CommuteTimer | null = same ? null : { day: dayKey, kind, dep: toHms(depMin) };
+        if (preview) setPreviewTimer(next);
+        else void setTimer(next);
+      },
+    };
+  };
   const toggle = () => {
     if (openEvening) { setOpenEvening(false); return; }
     setFolded(true);
@@ -236,17 +326,24 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
       onToggle: me === '우댕' ? () => setUdaengOpen(false) : toggle,
       onOpenSettings: openSettings,
     };
+    // 시간표에서 그 열차의 정확한 출발(초까지). 설정 「3분 전 알림」이 그 열차를 이미 자동으로 맡으면 단추는 안 띄운다.
+    const tm = toMin(plan.target.padStart(5, '0'));
+    const run = timetable ? runsOf(timetable.morning).find((x) => Math.floor(x.dep) === tm) : undefined;
+    const dep = run?.dep ?? tm;
+    const auto = settings.preAlertOn && timetable ? morningTarget(settings, timetable) : null;
+    if (!(auto && Math.abs(auto.dep - dep) < 0.6)) Object.assign(props, timerFor('morning', dep));
     content = me === '우댕' && plan.leaveAt && !udaengOpen
       ? <UdaengDriveLine departAt={plan.leaveAt} targetTime={plan.target} onOpen={() => setUdaengOpen(true)} />
       : <CommuteCardHelper {...props} />;
   } else if (kind === 'evening') {
-    const v = eveningView(settings, live, effNow);
+    const v = eveningView(settings, live, effNow, timetable);
     content = 'line' in v
       ? <OneLine text={v.line} action={openEvening ? '접기' : undefined} onClick={openEvening ? () => setOpenEvening(false) : undefined} />
       : <CommuteCardHelper
           phase="evening" source="live"
           stationName={settings.eveningStation || '갈아타는 역'} directionLabel="집 방향"
           {...v.props}
+          {...timerFor('evening', v.props.depMin)}
           onToggle={toggle}
           onOpenSettings={openSettings}
           onOpenItx={() => window.open(ITX_URL, '_blank', 'noopener')}

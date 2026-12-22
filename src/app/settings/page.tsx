@@ -78,7 +78,7 @@ export default function SettingsPage() {
           <Row icon={<Smile size={17} />} label="이모티콘 관리"
                desc="서랍에 띄울 팩·입력할 때 추천·탭 순서" onClick={() => router.push('/settings/emoticons')} />
           <Row icon={<TrainFront size={17} />} label="출퇴근 열차"
-               desc="평소 타는 열차·역까지 시간·역 이름 · 카드 켜고 끄기" onClick={() => router.push('/?commuteSettings=1')} />
+               desc="평소 타는 열차·역 이름·꼼이 폰 기차 알림 · 카드 켜고 끄기" onClick={() => router.push('/?commuteSettings=1')} />
         </Section>
 
         {/* 숨은 말 효과 — 우댕만(꼼이에겐 숨은 효과라 줄 자체를 안 그린다, 12/19 우댕 「나만」) */}

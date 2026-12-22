@@ -1,6 +1,7 @@
 'use client';
 // 출퇴근 열차 설정 시트 — 제미나이 시안(2026-12-22). 바꾼 것: 「역 이름」 구역(집 앞역·저녁에 타는 역) 추가,
 // 설정 모양은 lib/commute.ts 로 옮김, 미리보기 기본 내보내기 뺌. 홈에선 CommuteHomeCard 가 body 로 portal 해서 연다.
+// 12/22 더함: 시간표가 있으면 「시각 더하기」에서 시간표 열차를 눌러 고름(choices), 「꼼이 폰 알림」 구역(열차 알림 창·코레일 소식).
 
 import type React from 'react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -53,13 +54,14 @@ function normalizeTrains(list: string[]): string[] {
   return Array.from(unique).sort();
 }
 
-// 「상봉역」→「상봉」. 서울시 실시간은 역 이름에 「역」을 안 붙인다.
+// 「청량리역」→「청량리」. 서울시 실시간은 역 이름에 「역」을 안 붙인다.
 function cleanStation(v?: string): string {
   return (v ?? '').trim().replace(/\s+/g, '').replace(/역$/, '').slice(0, 12);
 }
 
 function normalizeSettings(input: CommuteSettings): CommuteSettings {
   return {
+    ...input,
     enabled: Boolean(input.enabled),
     morningTrains: normalizeTrains(input.morningTrains),
     driveMin: clamp(Math.round(input.driveMin), DRIVE_MIN, DRIVE_MAX),
@@ -80,6 +82,13 @@ function isSameSettings(a: CommuteSettings, b: CommuteSettings): boolean {
     a.eveningTo !== b.eveningTo ||
     cleanStation(a.homeStation) !== cleanStation(b.homeStation) ||
     cleanStation(a.eveningStation) !== cleanStation(b.eveningStation) ||
+    a.pushOn !== b.pushOn ||
+    a.pushMorningFrom !== b.pushMorningFrom ||
+    a.pushMorningTo !== b.pushMorningTo ||
+    a.pushEveningFrom !== b.pushEveningFrom ||
+    a.pushEveningTo !== b.pushEveningTo ||
+    a.newsOn !== b.newsOn ||
+    a.preAlertOn !== b.preAlertOn ||
     a.morningTrains.length !== b.morningTrains.length
   ) {
     return false;
@@ -134,6 +143,44 @@ function buildPreview(settings: CommuteSettings, isEveningValid: boolean): Previ
     target,
     leave,
   };
+}
+
+function ToggleRow(p: { label: string; on: boolean; reduced: boolean; onToggle: () => void }): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={p.on}
+      onClick={p.onToggle}
+      className="mt-2 flex min-h-[44px] w-full items-center justify-between gap-4 rounded-[12px] py-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-rel)] disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <span className="text-[15px] font-medium text-[var(--sd-ink)]">{p.label}</span>
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-[30px] w-[50px] shrink-0 items-center rounded-full p-[3px] transition-colors duration-200 ${
+          p.on ? 'bg-[var(--sd-rel)]' : 'bg-[var(--sd-line)]'
+        }`}
+      >
+        <motion.span
+          animate={{ x: p.on ? 20 : 0 }}
+          transition={p.reduced ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 34 }}
+          className="block h-6 w-6 rounded-full bg-[var(--sd-card-solid)] shadow-[var(--sd-shadow-btn)]"
+        />
+      </span>
+    </button>
+  );
+}
+
+function RangeRow(p: { label: string; from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void }): React.JSX.Element {
+  const cls = 'min-h-[44px] w-full min-w-0 rounded-[12px] border border-[var(--sd-line)] bg-[var(--sd-surface-2)] px-2.5 text-[15px] font-semibold tabular-nums text-[var(--sd-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--sd-rel)] disabled:cursor-not-allowed';
+  return (
+    <div className="grid grid-cols-[40px_1fr_auto_1fr] items-center gap-2">
+      <span className="text-[14px] font-medium text-[var(--sd-muted)]">{p.label}</span>
+      <input type="time" aria-label={`${p.label} 알림 시작`} value={p.from} onChange={(e) => p.onFrom(e.target.value)} className={cls} />
+      <span aria-hidden="true" className="text-[15px] text-[var(--sd-muted)]">~</span>
+      <input type="time" aria-label={`${p.label} 알림 끝`} value={p.to} onChange={(e) => p.onTo(e.target.value)} className={cls} />
+    </div>
+  );
 }
 
 interface MinutesStepperProps {
@@ -214,8 +261,12 @@ export function CommuteSettingsSheet(p: {
   onClose: () => void;
   onSave: (next: CommuteSettings) => void | Promise<void>;
   saving?: boolean;
+  /** 시간표 아침 열차('HH:MM') — 있으면 「시각 더하기」에서 눌러 고른다 */
+  choices?: string[];
+  /** 시간표 출처 한 줄 */
+  choicesNote?: string;
 }): React.JSX.Element {
-  const { open, value, onClose, onSave, saving = false } = p;
+  const { open, value, onClose, onSave, saving = false, choices = [], choicesNote } = p;
   const shouldReduceMotion = useReducedMotion();
 
   const titleId = useId();
@@ -285,9 +336,12 @@ export function CommuteSettingsSheet(p: {
     isValidTime(draft.eveningFrom) &&
     isValidTime(draft.eveningTo) &&
     toMinutes(draft.eveningFrom) < toMinutes(draft.eveningTo);
+  const rangeOk = (a: string, b: string) => isValidTime(a) && isValidTime(b) && toMinutes(a) < toMinutes(b);
+  const isPushValid = !draft.pushOn || (rangeOk(draft.pushMorningFrom, draft.pushMorningTo) && rangeOk(draft.pushEveningFrom, draft.pushEveningTo));
+  const openChoices = choices.filter((c) => !draft.morningTrains.includes(c));
 
   const isDirty = !isSameSettings(draft, baseline);
-  const canSave = isDirty && isEveningValid && !saving;
+  const canSave = isDirty && isEveningValid && isPushValid && !saving;
   const preview = useMemo(() => buildPreview(draft, isEveningValid), [draft, isEveningValid]);
 
   const handleClose = () => {
@@ -490,11 +544,32 @@ export function CommuteSettingsSheet(p: {
 
                   {isAddingTime ? (
                     <div className="mt-3 rounded-[16px] border border-[var(--sd-line)] bg-[var(--sd-surface-2)] p-3">
+                      {openChoices.length > 0 ? (
+                        <div className="mb-3">
+                          <p className="text-[13px] font-medium text-[var(--sd-muted)]">시간표에서 누르면 바로 넣어요</p>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {openChoices.map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                onClick={() => setDraft((prev) => ({ ...prev, morningTrains: normalizeTrains([...prev.morningTrains, c]) }))}
+                                aria-label={`${formatShortTime(c)} 열차 넣기`}
+                                className="inline-flex min-h-[40px] min-w-[56px] items-center justify-center rounded-full border border-[var(--sd-line)] bg-[var(--sd-card-solid)] px-3 text-[14px] font-semibold tabular-nums text-[var(--sd-ink)] transition-colors active:scale-[0.97] hover:border-[var(--sd-rel)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--sd-rel)]"
+                              >
+                                {formatShortTime(c)}
+                              </button>
+                            ))}
+                          </div>
+                          {choicesNote ? (
+                            <p className="mt-2 text-[12px] text-[var(--sd-faint)]">{choicesNote}</p>
+                          ) : null}
+                        </div>
+                      ) : null}
                       <label
                         htmlFor={addTimeInputId}
                         className="block text-[13px] font-medium text-[var(--sd-muted)]"
                       >
-                        탈 열차 시각을 골라 주세요
+                        {openChoices.length > 0 ? '시간표에 없으면 직접 넣기' : '탈 열차 시각을 골라 주세요'}
                       </label>
                       <div className="mt-2 flex items-center gap-2">
                         <input
@@ -638,6 +713,59 @@ export function CommuteSettingsSheet(p: {
                   ) : (
                     <p className="mt-2.5 text-[13px] leading-snug text-[var(--sd-muted)]">
                       이 시간 사이에 퇴근 카드가 펼쳐져요.
+                    </p>
+                  )}
+                </section>
+
+                {/* 6. 꼼이 폰 알림 — 우댕 12/22 「출근 7:30~7:50, 퇴근 6:00~6:30 사이 꼼이 폰에 기차 알림 · 연착·파업 소식도」 */}
+                <section className="border-t border-[var(--sd-line)] py-5">
+                  <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-[var(--sd-cardlabel)]">
+                    꼼이 폰 알림
+                  </h3>
+                  <ToggleRow
+                    label="열차 알림"
+                    on={draft.pushOn}
+                    reduced={Boolean(shouldReduceMotion)}
+                    onToggle={() => setDraft((prev) => ({ ...prev, pushOn: !prev.pushOn }))}
+                  />
+                  {draft.pushOn ? (
+                    <div className="mt-1 space-y-2">
+                      <RangeRow
+                        label="아침"
+                        from={draft.pushMorningFrom}
+                        to={draft.pushMorningTo}
+                        onFrom={(v) => setDraft((prev) => ({ ...prev, pushMorningFrom: v }))}
+                        onTo={(v) => setDraft((prev) => ({ ...prev, pushMorningTo: v }))}
+                      />
+                      <RangeRow
+                        label="저녁"
+                        from={draft.pushEveningFrom}
+                        to={draft.pushEveningTo}
+                        onFrom={(v) => setDraft((prev) => ({ ...prev, pushEveningFrom: v }))}
+                        onTo={(v) => setDraft((prev) => ({ ...prev, pushEveningTo: v }))}
+                      />
+                      <ToggleRow
+                        label="아침 탈 열차 3분 전 알림"
+                        on={draft.preAlertOn}
+                        reduced={Boolean(shouldReduceMotion)}
+                        onToggle={() => setDraft((prev) => ({ ...prev, preAlertOn: !prev.preAlertOn }))}
+                      />
+                    </div>
+                  ) : null}
+                  <ToggleRow
+                    label="연착·파업 소식"
+                    on={draft.newsOn}
+                    reduced={Boolean(shouldReduceMotion)}
+                    onToggle={() => setDraft((prev) => ({ ...prev, newsOn: !prev.newsOn }))}
+                  />
+                  {!isPushValid ? (
+                    <p role="alert" className="mt-2.5 flex items-center gap-1.5 text-[13px] font-medium text-[var(--sd-crit)]">
+                      <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                      <span>알림 끝 시각은 시작 시각보다 늦게 정해 주세요.</span>
+                    </p>
+                  ) : (
+                    <p className="mt-2.5 text-[13px] leading-snug text-[var(--sd-muted)]">
+                      평일, 시작 시각에 꼼이 폰으로 탈 열차를 한 번 알려요. 아침 탈 열차는 3분 전에 한 번 더, 저녁엔 카드의 「3분 전 알림」을 누른 열차만 알려요. 실시간이 시간표보다 5분 넘게 늦거나 코레일이 파업·경춘선 운행 소식을 올리면 그때도 알려요.
                     </p>
                   )}
                 </section>

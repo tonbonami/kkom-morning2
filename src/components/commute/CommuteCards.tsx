@@ -2,11 +2,14 @@
 // 꼼이 출퇴근 열차 카드 — 제미나이 시안 C 「판단 도우미형」(2026-12-22 우댕 「판단 도우미형으로 해」).
 // 시안에서 바꾼 것: 안 고른 A·B안·갤러리 뺌, 실시간 분이 추정일 때 「약」(approx), 저녁 「집 앞역 도착 약 …」 줄(homeArrive),
 // JSX.Element → React.JSX.Element(React 19 타입 이름). 계산·데이터는 lib/commute.ts, 홈 연결은 CommuteHomeCard.tsx.
+// 12/22 시간표(코레일) 붙이며: 저녁 시간표 갈래(「n분 뒤 출발 · 시간표」·집 도착), 시간표 ITX 도 ITX 갈래로, 「시간표보다 n분 늦게 와요」 줄.
 
 import React, { type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
+  Bell,
+  BellRing,
   Car,
   ChevronDown,
   ChevronRight,
@@ -48,8 +51,13 @@ export interface CommuteCardProps {
   onOpenItx?: () => void;
   onOpenSettings?: () => void;
   charImg?: string;
-  /** 저녁 — 「평내호평 도착 약 18:50」 같은 한 줄(집 앞역을 설정에 넣었을 때만) */
+  /** 저녁 — 「(집 앞역) 도착 약 18:50」 같은 한 줄(집 앞역을 설정에 넣었을 때만) */
   homeArrive?: string;
+  /** 저녁 실시간 — 시간표보다 늦게 오는 분(3분부터). 시간표가 있을 때만 */
+  delayMin?: number;
+  /** 「3분 전 알림」 단추 — 'off' 맞추기 전, 'on' 맞춤, 'sent' 보냄. 없으면 단추 없음 */
+  timerState?: 'off' | 'on' | 'sent';
+  onTimer?: () => void;
 }
 
 interface DerivedCommute {
@@ -120,7 +128,7 @@ function deriveCommute(p: CommuteCardProps): DerivedCommute {
     .filter(Boolean)
     .join(' · ');
 
-  // 저녁 실시간은 시간표가 아직 없다(피클 조사 중) — 시간표 문구는 열차 시각을 받았을 때만
+  // 시간표가 있으면 홈 카드가 target 에 시간표 다음 열차를 넣어 준다 — 그때만 「시간표로 보면」
   const failMessage = p.liveState === 'stale'
     ? '실시간이 늦게 오고 있어요 · 잠시 뒤 다시 볼게요'
     : p.target?.time
@@ -230,7 +238,7 @@ function CardFooter({
   d: DerivedCommute;
   prominentItx?: boolean;
 }): React.JSX.Element | null {
-  const hasLeft = Boolean(d.showItx || p.onOpenSettings || p.onToggle);
+  const hasLeft = Boolean(d.showItx || p.onOpenSettings || p.onToggle || p.onTimer);
   if (!hasLeft && !p.charImg) return null;
 
   return (
@@ -252,6 +260,26 @@ function CardFooter({
               aria-hidden="true"
             />
             ITX 확인하기
+          </button>
+        )}
+
+        {p.onTimer && p.timerState && (
+          <button
+            type="button"
+            onClick={p.onTimer}
+            aria-pressed={p.timerState !== 'off'}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-[14px] px-2.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-rel)] ${
+              p.timerState === 'off'
+                ? 'text-[var(--sd-muted)] hover:bg-[var(--sd-surface-2)] hover:text-[var(--sd-ink)]'
+                : 'bg-[var(--sd-rel-soft)] text-[var(--sd-rel)]'
+            }`}
+          >
+            {p.timerState === 'off' ? (
+              <Bell className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <BellRing className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+            )}
+            {p.timerState === 'off' ? '3분 전 알림' : p.timerState === 'on' ? '3분 전 알림 켬' : '알림 보냄'}
           </button>
         )}
 
@@ -411,7 +439,29 @@ export function CommuteCardHelper(p: CommuteCardProps): React.JSX.Element {
                 </p>
               )}
             </div>
-          ) : p.phase === 'morning' || !d.isLive ? (
+          ) : p.phase === 'evening' && !d.isLive && !d.showItx ? (
+            <div className="space-y-1">
+              <p className="break-keep text-[19px] font-bold leading-snug text-[var(--sd-ink)] tabular-nums">
+                <span className="text-[28px] leading-none tracking-tight">{d.targetTime}</span> 열차예요
+              </p>
+              <p className="break-keep text-[13px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">
+                {p.target?.minutesLeft !== undefined
+                  ? p.target.minutesLeft <= 0 ? '곧 출발' : `${p.target.minutesLeft}분 뒤 출발`
+                  : '출발 예정'}
+                {' · 시간표 기준'}
+              </p>
+              {d.nextTime && (
+                <p className="text-[13px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">
+                  다음 열차 {d.nextTime}
+                </p>
+              )}
+              {p.homeArrive && (
+                <p className="text-[13px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">
+                  {p.homeArrive}
+                </p>
+              )}
+            </div>
+          ) : p.phase === 'morning' ? (
             <div className="space-y-1">
               <p className="break-keep text-[19px] font-bold leading-snug text-[var(--sd-ink)] tabular-nums">
                 {d.leaveTime ? (
@@ -456,8 +506,8 @@ export function CommuteCardHelper(p: CommuteCardProps): React.JSX.Element {
                     일반 열차는{' '}
                     <span className="text-[28px] leading-none tracking-tight">
                       {d.targetTime}
-                    </span>
-                    예요
+                    </span>{' '}
+                    출발이에요
                   </>
                 )}
               </p>
@@ -493,6 +543,12 @@ export function CommuteCardHelper(p: CommuteCardProps): React.JSX.Element {
                 {d.stopsText ? `${d.stopsText} · ` : ''}
                 {d.targetTime} 출발 예정
               </p>
+              {p.delayMin !== undefined && p.delayMin >= 3 && (
+                <p className="flex items-center gap-1 text-[13px] font-semibold leading-snug text-[var(--sd-crit)] tabular-nums">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  시간표보다 {p.delayMin}분 늦게 와요
+                </p>
+              )}
               {d.nextTime && (
                 <p className="text-[13px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">
                   다음 열차 {d.nextTime}
