@@ -17,6 +17,8 @@ import {
   ChevronUp,
   Clock,
   ExternalLink,
+  RotateCcw,
+  SkipForward,
   SlidersHorizontal,
   TrainFront,
 } from 'lucide-react';
@@ -63,6 +65,45 @@ export interface CommuteCardProps {
   onTimer?: () => void;
   /** 「오늘 쉬기」(우댕 12/22 「쉬기 넣어」) — 연차·재택 날 그날 열차 알림 끄기. 없으면 단추 없음 */
   onDayOff?: () => void;
+  /** 「열차 놓쳤어요」(우댕 12/23) — 누르면 확인 창 뒤 다음 열차로. 없으면 단추 없음 */
+  onMissed?: () => void;
+  /** 놓쳐서 바꾼 뒤 — 「7:50 → 8:02 열차로 바꿨어요 · 되돌리기」 */
+  swap?: SwapInfo;
+}
+
+export interface SwapInfo { from: string; to: string; onUndo: () => void }
+
+/** 놓쳐서 바꾼 열차 한 줄 + 되돌리기(아침 카드·갈아타기 카드 같이 씀) */
+export function SwapRow({ swap }: { swap: SwapInfo }): React.JSX.Element {
+  return (
+    <div className="mt-3 flex items-center justify-between gap-2 rounded-[14px] bg-[var(--sd-rel-soft)] py-1 pl-3.5 pr-1">
+      <span className="min-w-0 break-keep text-[13px] font-semibold leading-snug text-[var(--sd-ink)] tabular-nums">
+        {swap.from} → {swap.to} 열차로 바꿨어요
+      </span>
+      <button
+        type="button"
+        onClick={swap.onUndo}
+        className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[12px] px-2.5 text-[13px] font-semibold text-[var(--sd-rel)] transition-colors hover:bg-[var(--sd-surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-rel)]"
+      >
+        <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+        되돌리기
+      </button>
+    </div>
+  );
+}
+
+/** 「열차 놓쳤어요」 단추(아침 카드·갈아타기 카드 같이 씀) */
+export function MissedButton({ onClick }: { onClick: () => void }): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-[14px] px-2.5 text-[13px] font-medium text-[var(--sd-muted)] transition-colors hover:bg-[var(--sd-surface-2)] hover:text-[var(--sd-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-line)]"
+    >
+      <SkipForward className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+      열차 놓쳤어요
+    </button>
+  );
 }
 
 interface DerivedCommute {
@@ -243,7 +284,7 @@ function CardFooter({
   d: DerivedCommute;
   prominentItx?: boolean;
 }): React.JSX.Element | null {
-  const hasLeft = Boolean(d.showItx || p.onOpenSettings || p.onToggle || p.onTimer || p.onDayOff);
+  const hasLeft = Boolean(d.showItx || p.onOpenSettings || p.onToggle || p.onTimer || p.onDayOff || p.onMissed);
   if (!hasLeft && !p.charImg) return null;
 
   return (
@@ -287,6 +328,8 @@ function CardFooter({
             {p.timerState === 'off' ? '3분 전 알림' : p.timerState === 'on' ? '3분 전 알림 켬' : '알림 보냄'}
           </button>
         )}
+
+        {p.onMissed && <MissedButton onClick={p.onMissed} />}
 
         {p.onDayOff && (
           <button
@@ -505,7 +548,9 @@ export function CommuteCardHelper(p: CommuteCardProps): React.JSX.Element {
                 {/* 12/22 피클·듀엣: 「노릴 수 있어요」가 무슨 뜻인지 안 읽힘 */}
                 {d.leaveTime
                   ? `${d.targetTime} 열차${d.driveMeta ? ` · ${d.driveMeta}` : ''}`
-                  : p.missed
+                  : p.swap
+                    ? '오늘만 바꾼 열차 · 시간표 기준'
+                    : p.missed
                     ? `${p.missed} 열차를 놓쳤으면 · 시간표 기준`
                     : `나갈 시각이 지났어요${d.driveMeta ? ` · ${d.driveMeta}` : ''}`}
               </p>
@@ -590,6 +635,7 @@ export function CommuteCardHelper(p: CommuteCardProps): React.JSX.Element {
         </div>
       </div>
 
+      {p.swap && <SwapRow swap={p.swap} />}
       <CardFooter p={p} d={d} prominentItx />
     </CommuteShell>
   );

@@ -6,7 +6,7 @@
 // 누르면 홈 위쪽 CommuteHomeCard 가 가진 설정 시트를 연다(window 이벤트 — 시트는 그 카드가 document.body 로 띄움).
 import React, { useEffect, useState } from 'react';
 import { ChevronRight, Train } from 'lucide-react';
-import { commuteDayAhead, commuteEntryLines, useCommuteSettings } from '@/lib/commute';
+import { commuteDayAhead, commuteEntryLines, useCommuteSettings, withMissed } from '@/lib/commute';
 import { isDemo } from '@/lib/demo';
 import { PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, readCommutePreview, type Preview } from './commutePreview';
 
@@ -56,9 +56,10 @@ export default function KkomTxCard() {
     return () => window.clearInterval(id);
   }, []);
   const saved = useCommuteSettings(demo || preview !== null);
-  const settings = preview ? (preview.pv === 'setup' ? { ...PREVIEW_SETTINGS, morningTrains: [] } : PREVIEW_SETTINGS) : saved.settings;
-  const timetable = preview ? PREVIEW_TT : saved.timetable;
   const at = preview ? preview.at : now;
+  // 「열차 놓쳤어요」로 오늘 바꾼 열차가 있으면 그 열차로
+  const settings = preview ? (preview.pv === 'setup' ? { ...PREVIEW_SETTINGS, morningTrains: [] } : PREVIEW_SETTINGS) : withMissed(saved.settings, saved.missed, at);
+  const timetable = preview ? PREVIEW_TT : saved.timetable;
   // 쉬는 날(userPrefs/kkomi.commuteOff). 미리보기는 &commuteOff=1 이면 그때 「쉬기」가 가리키는 날.
   const previewOffDay = preview && preview.off ? commuteDayAhead(settings, at)?.ymd : undefined;
   const offDays = preview ? (previewOffDay ? [previewOffDay] : []) : saved.offDays;

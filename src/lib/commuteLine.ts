@@ -607,6 +607,29 @@ export const NEWS_PUSH_TITLE: Record<CommuteNewsKind, string> = {
 // ─── 3분 전 알림(타이머) ──────────────────────────────────────────────
 export const PRE_MIN = 3;
 /** 카드 「3분 전 알림」 단추로 맞춘 열차 — userPrefs/kkomi.commuteTimer. dep = 시간표(없으면 짐작) 출발 'HH:MM:SS' */
+// 「열차 놓쳤어요」(우댕 12/23 「7:50 열차 놓칠 때가 있어. 놓침 버튼 누르면 그다음 열차 순차적으로 … 확인 창 띄우고, 되돌리기도」)
+// 그날만 평소 아침 열차 대신 탈 열차 — 놓칠 때마다 하나씩 쌓이고, 되돌리기는 하나씩 뺀다. userPrefs/kkomi.commuteMissed
+// 카드·꼼TX 입구·크론(3분 전 자동 알림)이 모두 withMissed 로 바꾼 설정을 본다(설정 시트에 저장되는 평소 열차는 그대로).
+/** from = 처음 놓친 열차 'HH:MM', deps = 바꾼 열차들 'HH:MM:SS'(마지막이 지금 탈 열차) */
+export interface CommuteMissed { day: string; from: string; deps: string[] }
+export function parseMissed(raw: unknown): CommuteMissed | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.day) || !Array.isArray(r.deps)) return null;
+  const deps = r.deps.filter((x): x is string => typeof x === 'string' && HMS.test(x)).slice(-8);
+  const from = typeof r.from === 'string' && /^\d{1,2}:\d{2}$/.test(r.from) ? r.from : '';
+  return deps.length && from ? { day: r.day, from, deps } : null;
+}
+/** 오늘 놓친 게 있으면 아침 열차를 마지막으로 바꾼 열차 하나로 */
+export function withMissed(s: CommuteSettings, m: CommuteMissed | null | undefined, now: Date): CommuteSettings {
+  if (!m || !m.deps.length || m.day !== kstToday(now).ymd) return s;
+  return { ...s, morningTrains: [m.deps[m.deps.length - 1].slice(0, 5)] };
+}
+/** 탈 열차(분, 초는 소수) 다음 시간표 열차 — 「놓쳤어요」를 누르면 바꿀 열차 */
+export function nextMorningRun(tt: CommuteTimetable | null | undefined, depMin: number): Run | null {
+  return runsOf(tt?.morning).find((x) => Math.floor(x.dep + 1e-6) > Math.floor(depMin + 1e-6)) ?? null;
+}
+
 export interface CommuteTimer { day: string; kind: 'morning' | 'evening'; dep: string; fired?: boolean }
 export function parseTimer(raw: unknown): CommuteTimer | null {
   if (!raw || typeof raw !== 'object') return null;

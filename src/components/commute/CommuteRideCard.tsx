@@ -5,8 +5,9 @@
 // 「지금쯤」은 시간표로 짐작한다(실시간 위치는 서울시 키가 들어오면). 시간표가 없는 칸(1호선 등)은 「약」.
 import { ChevronUp, SlidersHorizontal, TrainFront } from 'lucide-react';
 import { fmtMin, type MorningRide } from '@/lib/commute';
+import { MissedButton, SwapRow, type SwapInfo } from './CommuteCards';
 
-export function CommuteRideCard({ ride, nowMin, train, missedNext, onToggle, onOpenSettings }: {
+export function CommuteRideCard({ ride, nowMin, train, missedNext, onToggle, onOpenSettings, onMissed, swap }: {
   ride: MorningRide;
   /** 지금(KST, 분 — 초는 소수) */
   nowMin: number;
@@ -16,6 +17,10 @@ export function CommuteRideCard({ ride, nowMin, train, missedNext, onToggle, onO
   missedNext: string | null;
   onToggle?: () => void;
   onOpenSettings?: () => void;
+  /** 「열차 놓쳤어요」 — 확인 창 뒤 다음 열차로(꼼이 화면만) */
+  onMissed?: () => void;
+  /** 놓쳐서 바꾼 뒤 되돌리기 줄 */
+  swap?: SwapInfo;
 }) {
   const { steps } = ride;
   // 지금 타고 있을 구간 — 시간표상 아직 안 내린 첫 구간
@@ -100,8 +105,11 @@ export function CommuteRideCard({ ride, nowMin, train, missedNext, onToggle, onO
           {last.approx ? ` · ${last.line || '마지막 구간'}은 짐작 시각` : ''}
         </p>
 
-        {(onOpenSettings || onToggle) && (
+        {swap && <SwapRow swap={swap} />}
+
+        {(onOpenSettings || onToggle || onMissed) && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
+            {onMissed && <MissedButton onClick={onMissed} />}
             {onOpenSettings && (
               <button
                 type="button"

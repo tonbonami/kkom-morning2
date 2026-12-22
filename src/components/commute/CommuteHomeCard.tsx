@@ -19,17 +19,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
-import { CommuteCardHelper, UdaengDriveLine, type CommuteCardProps } from './CommuteCards';
+import { CommuteCardHelper, UdaengDriveLine, type CommuteCardProps, type SwapInfo } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
 import { CommuteRideCard } from './CommuteRideCard';
 import KkomTxCard, { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
 import { PREVIEWS, PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, type Preview } from './commutePreview';
 import {
   commuteDayAhead, commuteDayKey, etaMinOf, isCommuteRush, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
-  toHms, toMin, toMinSec, useCommuteSettings,
+  nextMorningRun, toHms, toMin, toMinSec, useCommuteSettings, withMissed,
   COMMUTE_DEFAULT, LOCAL_MIN_PER_STOP, ITX_MIN_PER_STOP,
-  type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
+  type CommuteMissed, type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
 } from '@/lib/commute';
+import { CommuteMissedConfirm } from './CommuteMissedConfirm';
 import { isDemo } from '@/lib/demo';
 import { kstParts } from '@/lib/kst';
 import { stripDemoSteps, stripStations } from '@/lib/commuteStrip';
@@ -222,6 +223,9 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   const [previewSettings, setPreviewSettings] = useState<CommuteSettings>(PREVIEW_SETTINGS);
   // 미리보기 쉬는 날 — &commuteOff=1 이면 그때 「쉬기」가 가리키는 날을 쉬는 날로 시작
   const [previewOff, setPreviewOff] = useState<string[] | null>(null);
+  // 「열차 놓쳤어요」 — 미리보기는 화면에서만, 확인 창은 누른 열차·바꿀 열차를 들고 뜬다
+  const [previewMissed, setPreviewMissed] = useState<CommuteMissed | null>(null);
+  const [askMissed, setAskMissed] = useState<{ from: string; to: string; dep: string } | null>(null);
   const [previewOffFlag, setPreviewOffFlag] = useState(false);
   const [obeyPlace, setObeyPlace] = useState(true);
 
@@ -251,11 +255,15 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
 
   const me = asKkomi ? '꼼이' : realMe;
   const off = !mounted || demo || preview !== null;
-  const { settings: saved, timetable: savedTt, timer: savedTimer, loaded, save, setTimer, offDays: savedOff, setDayOff } = useCommuteSettings(off);
+  const { settings: saved, timetable: savedTt, timer: savedTimer, loaded, save, setTimer, offDays: savedOff, setDayOff, missed: savedMissed, setMissed } = useCommuteSettings(off);
   const [previewTimer, setPreviewTimer] = useState<CommuteTimer | null>(null);
-  const settings = preview === 'setup' ? { ...previewSettings, morningTrains: [] } : preview ? previewSettings : saved;
-  const timetable = preview ? (preview === 'evening' || preview === 'itx' ? null : PREVIEW_TT) : savedTt;
   const effNow = useMemo(() => (preview ? previewNowOf(preview) : now), [preview, now]);
+  // 설정 시트엔 평소 열차(baseSettings), 카드·자리 계산엔 오늘 「놓쳤어요」로 바꾼 열차(settings)
+  const baseSettings = preview === 'setup' ? { ...previewSettings, morningTrains: [] } : preview ? previewSettings : saved;
+  const missedNow = preview ? previewMissed : savedMissed;
+  const settings = withMissed(baseSettings, missedNow, effNow);
+  const swappedToday = Boolean(missedNow && missedNow.day === commuteDayKey(effNow));
+  const timetable = preview ? (preview === 'evening' || preview === 'itx' ? null : PREVIEW_TT) : savedTt;
   const dayAhead = commuteDayAhead(settings, effNow);
   const offDays = preview ? (previewOff ?? (previewOffFlag && dayAhead ? [dayAhead.ymd] : [])) : savedOff;
   const toggleOff = (ymd: string, on: boolean) => {
@@ -273,8 +281,10 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   const folded = (kind === 'morning' || kind === 'evening' || kind === 'ride') && !openEvening && fold === foldKey;
   // 자리 — 몰리는 때면 위, 아니면 아래 꼼TX 칸(미리보기는 &commutePlace=1 일 때만 규칙대로, 아니면 위에 카드 + 아래 입구)
   const rush = isCommuteRush(settings, effNow, offDays);
-  const topHasCard = obeyPlace ? rush : true;
-  const gridShown = obeyPlace ? !rush : true;
+  // 출근 중(갈아타기)과 「놓쳤어요」로 바꾼 열차를 기다리는 동안도 위(우댕 12/23 「위에 둬」)
+  const onTop = rush || plan.kind === 'ride' || (swappedToday && plan.kind === 'morning');
+  const topHasCard = obeyPlace ? onTop : true;
+  const gridShown = obeyPlace ? !onTop : true;
   // 아래 칸엔 펼쳐진 아침·저녁 카드만(한 줄 안내는 꼼TX 입구 카드 아래 줄이 같은 말을 한다)
   const cardKind = kind === 'morning' || kind === 'evening' || kind === 'ride';
   const showsHere = place === 'top' ? topHasCard : !topHasCard && cardKind;
@@ -315,7 +325,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     ? createPortal(
         <CommuteSettingsSheet
           open={sheetOpen}
-          value={settings}
+          value={baseSettings}
           choices={morningChoices(timetable)}
           itxChoices={morningItxTimes(timetable)}
           choicesNote={timetable?.basis}
@@ -363,6 +373,41 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     if (openEvening) { setOpenEvening(false); return; }
     setFolded(true);
   };
+  // 「열차 놓쳤어요」 — 꼼이 화면만. 지금 탈 열차(시간표 초까지)의 다음 열차가 있을 때만 단추.
+  const writeMissed = (m: CommuteMissed | null) => {
+    if (preview) setPreviewMissed(m);
+    else void setMissed(m);
+  };
+  const missedFor = (train: string): Pick<CommuteCardProps, 'onMissed' | 'swap'> => {
+    const out: Pick<CommuteCardProps, 'onMissed' | 'swap'> = {};
+    if (me !== '꼼이' || !timetable) return out;
+    const tm = toMin(train.padStart(5, '0'));
+    const dep = runsOf(timetable.morning).find((x) => Math.floor(x.dep) === tm)?.dep ?? tm;
+    const nx = nextMorningRun(timetable, dep);
+    if (nx) out.onMissed = () => setAskMissed({ from: fmtMin(dep), to: fmtMin(nx.dep), dep: toHms(nx.dep) });
+    if (swappedToday && missedNow) {
+      const m = missedNow;
+      out.swap = {
+        from: m.from,
+        to: fmtMin(toMinSec(m.deps[m.deps.length - 1])),
+        // 하나씩 되돌린다(8:02 → 8:21 로 두 번 바꿨으면 8:02 로)
+        onUndo: () => writeMissed(m.deps.length > 1 ? { ...m, deps: m.deps.slice(0, -1) } : null),
+      } satisfies SwapInfo;
+    }
+    return out;
+  };
+  const confirmMissed = askMissed ? (
+    <CommuteMissedConfirm
+      from={askMissed.from}
+      to={askMissed.to}
+      onCancel={() => setAskMissed(null)}
+      onConfirm={() => {
+        const keep = swappedToday && missedNow ? missedNow : null;
+        writeMissed({ day: dayKey, from: keep?.from ?? askMissed.from, deps: [...(keep?.deps ?? []), askMissed.dep] });
+        setAskMissed(null);
+      }}
+    />
+  ) : null;
 
   let content: React.ReactNode = null;
   if (kind === 'setup' && plan.kind === 'setup') {
@@ -382,6 +427,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
       onOpenSettings: openSettings,
       // 「오늘 쉬기」 — 꼼이 화면만(연차·재택 날 그날 열차 알림 끄기, 자정 지나면 저절로 다시 켜짐)
       onDayOff: me === '꼼이' && dayAhead?.label === '오늘' ? () => toggleOff(dayAhead.ymd, true) : undefined,
+      ...missedFor(plan.target),
     };
     // 시간표에서 그 열차의 정확한 출발(초까지). 설정 「3분 전 알림」이 그 열차를 이미 자동으로 맡으면 단추는 안 띄운다.
     const tm = toMin(plan.target.padStart(5, '0'));
@@ -412,6 +458,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
         missedNext={plan.missedNext}
         onToggle={toggle}
         onOpenSettings={openSettings}
+        {...missedFor(plan.train)}
       />
     );
   } else if (kind === 'evening') {
@@ -443,6 +490,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
       <div className="flex flex-col gap-4">
         <KkomTxCard />
         {showsHere ? content : lateOpen}
+        {confirmMissed}
       </div>
     );
   }
@@ -450,6 +498,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     <>
       {content}
       {sheet}
+      {confirmMissed}
     </>
   );
 }

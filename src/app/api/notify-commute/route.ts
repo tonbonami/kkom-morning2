@@ -23,7 +23,7 @@ import { fetchCommuteLive } from '@/lib/commuteLive.server';
 import { fetchKorailNews } from '@/lib/commuteNews.server';
 import {
   commuteNewsKind, delayFrom, delayPush, etaMinOf, eveningPush, isCommuteNews, NEWS_PUSH_TITLE, isWorkday, kstToday, matchDelay, morningPush, morningTarget,
-  parseCommute, parseOffDays, parseTimer, parseTimetable, preAlertPush, runsOf, toMin, toMinSec, PRE_MIN,
+  parseCommute, parseMissed, parseOffDays, parseTimer, parseTimetable, preAlertPush, withMissed, runsOf, toMin, toMinSec, PRE_MIN,
   type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type PushMsg,
 } from '@/lib/commuteLine';
 
@@ -98,7 +98,8 @@ export async function GET(req: NextRequest) {
     await ensureServerFirebaseAuth();
     const raw = (await getDoc(doc(db, 'userPrefs', 'kkomi'))).data();
     if (!raw?.commute) return NextResponse.json({ skip: 'no settings' });
-    s = parseCommute(raw.commute);
+    // 「열차 놓쳤어요」로 그날 바꾼 아침 열차가 있으면 그 열차로(3분 전 자동 알림이 새 열차를 말하게)
+    s = withMissed(parseCommute(raw.commute), parseMissed(raw.commuteMissed), now);
     tt = parseTimetable(raw.commuteTimetable);
     timer = parseTimer(raw.commuteTimer);
     offDays = parseOffDays(raw.commuteOff);
