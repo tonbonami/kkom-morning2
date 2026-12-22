@@ -452,13 +452,13 @@ export function delayPush(kind: 'morning' | 'evening', d: { delayMin: number; sc
 // 코레일 보도자료·공지 제목만 본다(빈칸·하이픈은 지우고 비교).
 //  · 철도 파업·쟁의 → strike, 그게 풀림(유보·철회·타결·합의·정상 운행) → resolved
 //  · 버스·다른 회사 파업, 예매·할인 공지는 뺀다(12/22 피클·듀엣 검수: 버스 파업 3건·ITX 예발매일 3건이 헛울림, 「쟁의행위」 2건 놓침)
-//  · 경춘선·ITX-청춘 또는 길목 역(청량리·상봉·망우) + 운행 문제 → line
+//  · 경춘선·ITX-청춘 또는 경춘선 역 이름(GYEONGCHUN_ORDER) + 운행 문제 → line
 const NEWS_STRIKE = /파업|쟁의|준법투쟁|안전운행투쟁|태업|비상수송/;
 const NEWS_RESOLVED = /유보|철회|타결|잠정합의|합의|정상운행|정상화/;
 const NEWS_RAIL_LABOR = /철도노조|철도노동조합|코레일노사|노사|노조|파업|쟁의/;
 const NEWS_OTHER = /버스|서울교통공사|네트웍스|화물연대|택시/;
 const NEWS_SKIP = /예발매|발매일|예약|판매|할인|특가|이벤트|행사|셀프체크인|워크숍|채용/;
-const NEWS_LINE = /경춘선|ITX청춘|청량리|상봉|망우/;
+const NEWS_LINE = new RegExp(['경춘선', 'ITX청춘', ...GYEONGCHUN_ORDER].join('|'));
 const NEWS_TROUBLE = /지연|중지|중단|운휴|조정|사고|장애|재개|감축|혼잡|통제|차질|단전|궤도이탈|탈선|운행시각변경|시각변경|운행변경/;
 export type CommuteNewsKind = 'strike' | 'resolved' | 'line';
 export function commuteNewsKind(title: string): CommuteNewsKind | null {
