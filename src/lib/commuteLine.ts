@@ -349,7 +349,7 @@ export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable
   }
 
   if (t.min >= evFrom && t.min < evTo) {
-    if (!hasEveningStation) return { kind: 'setup', text: '저녁에 타는 역을 넣으면 집 가는 열차를 실시간으로 보여 드려요' };
+    if (!hasEveningStation) return { kind: 'setup', text: '퇴근길 경춘선 타는 역을 넣으면 집 가는 열차를 보여 드려요' };
     return { kind: 'evening' };
   }
 

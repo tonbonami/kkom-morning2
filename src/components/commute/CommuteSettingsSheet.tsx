@@ -510,7 +510,8 @@ export function CommuteSettingsSheet(p: {
                     </div>
                     <div className="min-w-0">
                       <label htmlFor={eveningStationId} className="mb-1.5 block text-[13px] font-medium text-[var(--sd-muted)]">
-                        저녁에 타는 역
+                        {/* 12/23 꼼이가 이 칸에 회사 앞 지하철역을 넣음(「저녁에 타는 역」이 회사 앞역으로 읽힘) → 경춘선 타는 역이라고 못 박음 */}
+                        퇴근길 경춘선 타는 역
                       </label>
                       <input
                         id={eveningStationId}
@@ -518,7 +519,7 @@ export function CommuteSettingsSheet(p: {
                         inputMode="text"
                         autoComplete="off"
                         maxLength={13}
-                        placeholder="갈아타는 역"
+                        placeholder="경춘선 갈아타는 역"
                         value={draft.eveningStation ?? ''}
                         onChange={(e) => setDraft((prev) => ({ ...prev, eveningStation: e.target.value }))}
                         className="min-h-[44px] w-full rounded-[12px] border border-[var(--sd-line)] bg-[var(--sd-surface-2)] px-3 text-[15px] font-semibold text-[var(--sd-ink)] placeholder:font-medium placeholder:text-[var(--sd-faint)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--sd-rel)] disabled:cursor-not-allowed"
@@ -526,7 +527,7 @@ export function CommuteSettingsSheet(p: {
                     </div>
                   </div>
                   <p className="mt-2.5 text-[13px] leading-snug text-[var(--sd-muted)]">
-                    저녁 실시간은 「저녁에 타는 역」 경춘선 기준이에요. 집 앞역을 넣으면 도착 시각도 짐작해 드려요.
+                    회사 앞역이 아니라 경춘선으로 갈아타는 역이에요. 저녁 실시간·열차 시각이 이 역 기준이에요.
                   </p>
                 </section>
 
