@@ -6,7 +6,7 @@
 // 앱 잠금 켜고 끄기(11/29) — 사이담처럼 기기 설정(lib/appLock.ts → 네이티브 AppLock 플러그인, TestFlight 80부터). 웹(브라우저)에선 줄을 안 그린다.
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, Megaphone, LayoutGrid, Smile, Smartphone, Lock, LockOpen, Info, ChevronRight, LoaderCircle, Sparkles } from 'lucide-react';
+import { ChevronLeft, Megaphone, LayoutGrid, Smile, Smartphone, Lock, LockOpen, Info, ChevronRight, LoaderCircle, Sparkles, TrainFront } from 'lucide-react';
 import { lockSupport, getLock, setLock, type LockSupport } from '@/lib/appLock';
 import { honeyMe } from '@/lib/honeybrary';
 import { useNoticesRead } from '@/lib/noticeRead';
@@ -77,6 +77,8 @@ export default function SettingsPage() {
                desc="홈 카드 순서·크기·보이기를 바꿔요" onClick={() => router.push('/?layout=1')} />
           <Row icon={<Smile size={17} />} label="이모티콘 관리"
                desc="서랍에 띄울 팩·입력할 때 추천·탭 순서" onClick={() => router.push('/settings/emoticons')} />
+          <Row icon={<TrainFront size={17} />} label="출퇴근 열차"
+               desc="평소 타는 열차·역까지 시간·역 이름 · 카드 켜고 끄기" onClick={() => router.push('/?commuteSettings=1')} />
         </Section>
 
         {/* 숨은 말 효과 — 우댕만(꼼이에겐 숨은 효과라 줄 자체를 안 그린다, 12/19 우댕 「나만」) */}
