@@ -27,6 +27,8 @@ import {
 } from '@/lib/commute';
 import { isDemo } from '@/lib/demo';
 import { kstParts } from '@/lib/kst';
+import { stripDemoSteps, stripStations } from '@/lib/commuteStrip';
+import { LiveLineStrip } from './LiveLineStrip';
 
 const FOLD_KEY = 'kkom-commute-fold';
 const ITX_URL = 'https://www.korail.com/';
@@ -137,6 +139,41 @@ function eveningView(s: CommuteSettings, live: Live, now: Date, tt: CommuteTimet
       homeArrive: homeAt !== null && s.homeStation ? `${s.homeStation} 도착 약 ${fmtMin(homeAt)}` : undefined,
     },
   };
+}
+
+/**
+ * 「열차가 들어오는 띠」 시연(?commute=live) — 가짜 열차가 띠 첫 역에서 내 역까지 2.2초마다 한 칸씩, 도착하면 잠깐 쉬고 다시.
+ * &strip=delay 면 「3분 늦어요」, &strip=stale 면 끊김 모습. 실시간 키가 오면 이 자리에 realtimePosition 값을 넣는다.
+ */
+function StripDemo({ home, target }: { home: string; target: string }) {
+  const win = stripStations(home, true);
+  const [step, setStep] = useState(0);
+  const [mode, setMode] = useState<'ok' | 'delay' | 'stale'>('ok');
+  const steps = win ? stripDemoSteps(win.stations, win.myIndex) : [];
+  const n = steps.length;
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('strip');
+    if (q === 'delay' || q === 'stale') setMode(q);
+  }, []);
+  useEffect(() => {
+    if (!n || mode === 'stale') return;
+    // 도착한 뒤 두 박자 쉬고 처음부터
+    const id = window.setInterval(() => setStep((s) => (s + 1) % (n + 2)), 2200);
+    return () => window.clearInterval(id);
+  }, [n, mode]);
+  if (!win || !n) return null;
+  const train = steps[Math.min(step, n - 1)];
+  return (
+    <LiveLineStrip
+      stations={win.stations}
+      myIndex={win.myIndex}
+      train={mode === 'stale' ? steps[Math.max(0, n - 4)] : train}
+      caption={`꼼TX · ${target} 열차 · ${home}역으로 오는 중`}
+      basis="시연 화면"
+      delayMin={mode === 'delay' ? 3 : undefined}
+      stale={mode === 'stale'}
+    />
+  );
 }
 
 /** 접힌 한 줄·설정 안내 한 줄 — 시안의 접힌 줄과 같은 모양 */
@@ -337,6 +374,15 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
     content = me === '우댕' && plan.leaveAt && !udaengOpen
       ? <UdaengDriveLine departAt={plan.leaveAt} targetTime={plan.target} onOpen={() => setUdaengOpen(true)} />
       : <CommuteCardHelper {...props} />;
+    // 「열차가 들어오는 띠」 시연 — 아침 카드 바로 아래(우댕 12/23 「2안으로」)
+    if (preview === 'live' && settings.homeStation) {
+      content = (
+        <div className="flex flex-col gap-3">
+          {content}
+          <StripDemo home={settings.homeStation} target={plan.target} />
+        </div>
+      );
+    }
   } else if (kind === 'evening') {
     const v = eveningView(settings, live, effNow, timetable);
     content = 'line' in v

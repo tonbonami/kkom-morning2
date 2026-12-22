@@ -1,7 +1,7 @@
 // 출퇴근 카드 미리보기 값(?commute=…) — 홈 출퇴근 카드와 꼼TX 카드가 같이 쓴다. 가짜 값, Firestore·실시간 안 부름.
 import { COMMUTE_DEFAULT, type CommuteSettings, type CommuteTimetable } from '@/lib/commute';
 
-export const PREVIEWS = ['morning', 'evening', 'itx', 'fail', 'setup', 'line', 'table', 'tableitx', 'delay'] as const;
+export const PREVIEWS = ['morning', 'evening', 'itx', 'fail', 'setup', 'line', 'table', 'tableitx', 'delay', 'live'] as const;
 export type Preview = (typeof PREVIEWS)[number];
 
 // 미리보기 값 — 실제 역 이름(설정에만 있음) 대신 노선 끝쪽 역을 쓴다.
@@ -14,6 +14,8 @@ export const PREVIEW_NOW: Record<Preview, string> = {
   morning: '2026-12-22T07:20:00+09:00', setup: '2026-12-22T07:20:00+09:00', line: '2026-12-22T13:00:00+09:00',
   evening: '2026-12-22T18:10:00+09:00', itx: '2026-12-22T18:10:00+09:00', fail: '2026-12-22T18:10:00+09:00',
   table: '2026-12-22T18:10:00+09:00', tableitx: '2026-12-22T18:20:00+09:00', delay: '2026-12-22T18:10:00+09:00',
+  // 「열차가 들어오는 띠」 시연(우댕 12/23 2안) — 아침 역으로 가는 길
+  live: '2026-12-22T07:18:00+09:00',
 };
 // 미리보기 시간표 — 지어낸 값(실제 시간표는 Firestore 에만)
 export const PREVIEW_TT: CommuteTimetable = {
