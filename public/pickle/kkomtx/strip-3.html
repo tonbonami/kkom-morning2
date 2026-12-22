@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>꼼TX 시안 3안 - 세로 정거장 목록</title>
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --paper: #FAF7F6;
+      --text: #2E1D26;
+      --text-muted: #6E5457;
+      --line: #E4D2D2;
+      --surface: #F1EBEA;
+      --coral: #E4685E;
+      --coral-soft: #FDEBE6;
+      --honey: #F2C44D;
+      --honey-soft: #FFF7DC;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 40px;
+      background: var(--paper);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .phone-frame {
+      width: 100%;
+      max-width: 375px;
+      margin: 0 auto;
+    }
+
+    .kkom-card {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 16px;
+      box-shadow: 0 6px 20px rgba(46, 29, 38, 0.05);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .route-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--honey-soft);
+      border: 1px solid #EED894;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .delay-badge {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--coral-soft);
+      color: var(--coral);
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .kkom-card.is-delayed .delay-badge {
+      display: inline-flex;
+    }
+
+    .status-line {
+      margin: 0 0 12px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      word-break: keep-all;
+    }
+
+    .kkom-card.is-stale .status-line {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    /* 세로 정거장 목록 영역 */
+    .vertical-board {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid #ECE2E1;
+      border-radius: 16px;
+      padding: 10px 12px 10px 10px;
+    }
+
+    .station-list {
+      position: relative;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* 세로 선로 (중앙 정렬: left 62px) */
+    .v-rail-bg {
+      position: absolute;
+      left: 62px;
+      top: 22px;
+      bottom: 22px;
+      width: 4px;
+      border-radius: 999px;
+      background: var(--line);
+      transform: translateX(-50%);
+    }
+
+    .v-rail-progress {
+      position: absolute;
+      left: 62px;
+      top: 22px;
+      width: 4px;
+      height: 0px;
+      border-radius: 999px;
+      background: var(--coral);
+      transform: translateX(-50%);
+      transition: height 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .kkom-card.is-stale .v-rail-bg {
+      background: transparent;
+      width: 0;
+      border-left: 2px dashed #C7B3B4;
+    }
+
+    .kkom-card.is-stale .v-rail-progress {
+      background: transparent;
+      width: 0;
+      border-left: 2px dashed #B5989B;
+      opacity: 0.65;
+    }
+
+    /* 꿀됑 열차 (선로 왼쪽에서 오른쪽 역 이름을 보며 내려옴) */
+    .train-carrier {
+      position: absolute;
+      left: 6px;
+      top: 22px;
+      transform: translateY(-50%);
+      transition: top 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .kkom-card.is-stale .train-carrier {
+      opacity: 0.55;
+      filter: saturate(0.55);
+    }
+
+    .train-img {
+      display: block;
+      width: 44px;
+      height: auto;
+      aspect-ratio: 275 / 252;
+      transform-origin: center bottom;
+    }
+
+    .train-carrier.is-hop .train-img {
+      animation: vertical-happy-hop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 1;
+    }
+
+    @keyframes vertical-happy-hop {
+      0% { transform: translateY(0) rotate(0deg); }
+      40% { transform: translateY(-6px) rotate(-4deg); }
+      75% { transform: translateY(1px) rotate(2deg); }
+      100% { transform: translateY(0) rotate(0deg); }
+    }
+
+    /* 역 한 줄 (고정 높이 44px로 좌표 계산 정확도 확보) */
+    .station-row {
+      position: relative;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      padding-left: 78px;
+      padding-right: 8px;
+      border-radius: 11px;
+    }
+
+    .station-row.is-my {
+      background: var(--coral-soft);
+      border: 1px solid #F4C9C2;
+    }
+
+    .row-dot {
+      position: absolute;
+      left: 62px;
+      top: 50%;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 2.5px solid #CBB6B7;
+      transform: translate(-50%, -50%);
+      z-index: 2;
+      transition: border-color 0.3s ease, background-color 0.3s ease;
+    }
+
+    .station-row.is-passed .row-dot {
+      background: var(--coral);
+      border-color: var(--coral);
+    }
+
+    .station-row.is-my .row-dot {
+      width: 15px;
+      height: 15px;
+      background: var(--bg);
+      border: 3.5px solid var(--coral);
+      box-shadow: 0 0 0 3px rgba(228, 104, 94, 0.16);
+    }
+
+    .row-main {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .row-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .station-row.is-passed .row-name {
+      color: var(--text);
+    }
+
+    .station-row.is-my .row-name {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .my-flag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--coral);
+      color: var(--bg);
+      font-size: 10px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .row-state {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--coral);
+      flex-shrink: 0;
+    }
+
+    .row-time {
+      margin-left: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .station-row.is-my .row-time {
+      color: var(--coral);
+      font-weight: 700;
+    }
+
+    .kkom-card.is-delayed .row-time.is-future {
+      color: var(--coral);
+    }
+
+    .card-meta {
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* 시연 단추 (카드 밖) */
+    .demo-controls {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    .demo-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 13px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .demo-btn:active {
+      transform: translateY(1px);
+    }
+
+    .demo-btn.is-active {
+      background: var(--coral-soft);
+      border-color: var(--coral);
+      color: var(--coral);
+    }
+
+    .demo-btn.is-primary {
+      background: var(--text);
+      border-color: var(--text);
+      color: var(--bg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .v-rail-progress,
+      .train-carrier,
+      .row-dot {
+        transition: none !important;
+      }
+      .train-carrier.is-hop .train-img {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="phone-frame">
+    <section class="kkom-card" id="card" aria-label="세로 정거장 열차 목록">
+      <div class="card-top">
+        <span class="route-tag">꼼TX · 마루행 3104</span>
+        <span class="delay-badge">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M6 3.3V6.3L7.9 7.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          3분 늦어요
+        </span>
+      </div>
+
+      <p class="status-line" id="statusLine">4정거장 전 출발 · 약 7분</p>
+
+      <div class="vertical-board">
+        <div class="station-list" id="stationList">
+          <div class="v-rail-bg"></div>
+          <div class="v-rail-progress" id="vRailProgress"></div>
+
+          <div class="train-carrier" id="trainCarrier">
+            <img class="train-img" src="/emo/kkuldaeng/kkomtx/driver.webp" alt="꿀됑 열차" width="275" height="252">
+          </div>
+
+          <li class="station-row" data-idx="0">
+            <span class="row-dot"></span>
+            <div class="row-main">
+              <span class="row-name">가람역</span>
+              <span class="row-state"></span>
+            </div>
+            <span class="row-time" data-base="18:13">18:13</span>
+          </li>
+          <li class="station-row" data-idx="1">
+            <span class="row-dot"></span>
+            <div class="row-main">
+              <span class="row-name">나루역</span>
+              <span class="row-state"></span>
+            </div>
+            <span class="row-time" data-base="18:15">18:15</span>
+          </li>
+          <li class="station-row" data-idx="2">
+            <span class="row-dot"></span>
+            <div class="row-main">
+              <span class="row-name">다솜역</span>
+              <span class="row-state"></span>
+            </div>
+            <span class="row-time" data-base="18:17">18:17</span>
+          </li>
+          <li class="station-row" data-idx="3">
+            <span class="row-dot"></span>
+            <div class="row-main">
+              <span class="row-name">별하역</span>
+              <span class="row-state"></span>
+            </div>
+            <span class="row-time" data-base="18:19">18:19</span>
+          </li>
+          <li class="station-row is-my" data-idx="4">
+            <span class="row-dot"></span>
+            <div class="row-main">
+              <span class="row-name">라온역</span>
+              <span class="my-flag-pill">
+                <svg width="8.5" height="8.5" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M2.5 1.5V10.5M2.5 2H9.5L8 4.5L9.5 7H2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                내 역
+              </span>
+              <span class="row-state"></span>
+            </div>
+            <span class="row-time" data-base="18:21">18:21</span>
+          </li>
+          <li class="station-row" data-idx="5">
+            <span class="row-dot"></span>
+            <div class="row-main">
+              <span class="row-name">마루역</span>
+              <span class="row-state"></span>
+            </div>
+            <span class="row-time" data-base="18:23">18:23</span>
+          </li>
+        </div>
+      </div>
+
+      <div class="card-meta">
+        <span id="stationDetail">가람역 출발</span>
+        <span>예상 시각 · 18:14 기준</span>
+      </div>
+    </section>
+
+    <div class="demo-controls" aria-label="시연 조작">
+      <button type="button" class="demo-btn is-primary" id="btnNext">다음 →</button>
+      <button type="button" class="demo-btn" id="btnAuto" aria-pressed="false">자동</button>
+      <button type="button" class="demo-btn" id="btnDelay" aria-pressed="false">지연</button>
+      <button type="button" class="demo-btn" id="btnStale" aria-pressed="false">끊김</button>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var ROW_HEIGHT = 44;
+      var FIRST_CENTER = 22;
+
+      var STEPS = [
+        { pos: 0.46, passed: 0, activeIdx: 0, badge: "출발", text: "4정거장 전 출발 · 약 7분", detail: "가람역 출발", hop: false },
+        { pos: 0.78, passed: 0, activeIdx: 1, badge: "진입", text: "3정거장 전 진입 · 약 6분", detail: "나루역 진입", hop: false },
+        { pos: 1.00, passed: 1, activeIdx: 1, badge: "도착", text: "3정거장 전 · 약 5분", detail: "나루역 도착", hop: false },
+        { pos: 1.46, passed: 1, activeIdx: 1, badge: "출발", text: "3정거장 전 출발 · 약 5분", detail: "나루역 출발", hop: false },
+        { pos: 1.78, passed: 1, activeIdx: 2, badge: "진입", text: "2정거장 전 진입 · 약 4분", detail: "다솜역 진입", hop: false },
+        { pos: 2.00, passed: 2, activeIdx: 2, badge: "도착", text: "2정거장 전 · 약 4분", detail: "다솜역 도착", hop: false },
+        { pos: 2.46, passed: 2, activeIdx: 2, badge: "출발", text: "2정거장 전 출발 · 약 3분", detail: "다솜역 출발", hop: false },
+        { pos: 2.78, passed: 2, activeIdx: 3, badge: "진입", text: "1정거장 전 진입 · 약 2분", detail: "별하역 진입", hop: false },
+        { pos: 3.00, passed: 3, activeIdx: 3, badge: "도착", text: "1정거장 전 · 약 2분", detail: "별하역 도착", hop: false },
+        { pos: 3.46, passed: 3, activeIdx: 3, badge: "출발", text: "1정거장 전 출발 · 약 1분", detail: "별하역 출발", hop: false },
+        { pos: 3.78, passed: 3, activeIdx: 4, badge: "진입", text: "곧 들어와요", detail: "라온역 진입", hop: true },
+        { pos: 4.00, passed: 4, activeIdx: 4, badge: "도착", text: "도착했어요", detail: "라온역 도착", hop: false }
+      ];
+
+      var stepIdx = 0;
+      var autoTimer = null;
+      var isDelayed = false;
+      var isStale = false;
+
+      var card = document.getElementById("card");
+      var statusLine = document.getElementById("statusLine");
+      var stationDetail = document.getElementById("stationDetail");
+      var vRailProgress = document.getElementById("vRailProgress");
+      var trainCarrier = document.getElementById("trainCarrier");
+      var rows = document.querySelectorAll(".station-row");
+
+      var btnNext = document.getElementById("btnNext");
+      var btnAuto = document.getElementById("btnAuto");
+      var btnDelay = document.getElementById("btnDelay");
+      var btnStale = document.getElementById("btnStale");
+
+      function addMinutes(hhmm, mins) {
+        var parts = hhmm.split(":");
+        var total = Number(parts[0]) * 60 + Number(parts[1]) + mins;
+        var h = String(Math.floor(total / 60) % 24).padStart(2, "0");
+        var m = String(total % 60).padStart(2, "0");
+        return h + ":" + m;
+      }
+
+      function render() {
+        var s = STEPS[stepIdx];
+        var travelPx = s.pos * ROW_HEIGHT;
+
+        vRailProgress.style.height = travelPx + "px";
+        trainCarrier.style.top = (FIRST_CENTER + travelPx) + "px";
+
+        trainCarrier.classList.remove("is-hop");
+        if (s.hop && !isStale) {
+          void trainCarrier.offsetWidth;
+          trainCarrier.classList.add("is-hop");
+        }
+
+        rows.forEach(function (row) {
+          var idx = Number(row.getAttribute("data-idx"));
+          var stateEl = row.querySelector(".row-state");
+          var timeEl = row.querySelector(".row-time");
+          var baseTime = timeEl.getAttribute("data-base");
+          var isFuture = idx > s.passed;
+
+          row.classList.toggle("is-passed", idx <= s.passed);
+          stateEl.textContent = idx === s.activeIdx ? s.badge : "";
+
+          timeEl.classList.toggle("is-future", isFuture);
+          timeEl.textContent = (isDelayed && isFuture)
+            ? addMinutes(baseTime, 3)
+            : baseTime;
+        });
+
+        card.classList.toggle("is-delayed", isDelayed);
+        card.classList.toggle("is-stale", isStale);
+
+        statusLine.textContent = isStale
+          ? "실시간이 잠깐 멈췄어요 · 18:14 기준"
+          : s.text;
+        stationDetail.textContent = s.detail;
+      }
+
+      function nextStep() {
+        stepIdx = (stepIdx + 1) % STEPS.length;
+        render();
+      }
+
+      btnNext.addEventListener("click", nextStep);
+
+      btnAuto.addEventListener("click", function () {
+        if (autoTimer) {
+          clearInterval(autoTimer);
+          autoTimer = null;
+          btnAuto.classList.remove("is-active");
+          btnAuto.setAttribute("aria-pressed", "false");
+        } else {
+          autoTimer = setInterval(nextStep, 2500);
+          btnAuto.classList.add("is-active");
+          btnAuto.setAttribute("aria-pressed", "true");
+        }
+      });
+
+      btnDelay.addEventListener("click", function () {
+        isDelayed = !isDelayed;
+        btnDelay.classList.toggle("is-active", isDelayed);
+        btnDelay.setAttribute("aria-pressed", String(isDelayed));
+        render();
+      });
+
+      btnStale.addEventListener("click", function () {
+        isStale = !isStale;
+        btnStale.classList.toggle("is-active", isStale);
+        btnStale.setAttribute("aria-pressed", String(isStale));
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

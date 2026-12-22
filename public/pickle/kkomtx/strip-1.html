@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>꼼TX 시안 1안 - 가로 미니 띠</title>
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --paper: #FAF7F6;
+      --text: #2E1D26;
+      --text-muted: #6E5457;
+      --line: #E4D2D2;
+      --surface: #F1EBEA;
+      --coral: #E4685E;
+      --coral-soft: #FDEBE6;
+      --honey: #F2C44D;
+      --honey-soft: #FFF7DC;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 40px;
+      background: var(--paper);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .phone-frame {
+      width: 100%;
+      max-width: 375px;
+      margin: 0 auto;
+    }
+
+    .kkom-card {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 16px;
+      box-shadow: 0 6px 20px rgba(46, 29, 38, 0.05);
+    }
+
+    /* 상단: 노선 배지 + 상태 한 줄 + 지연 배지 */
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--honey-soft);
+      border: 1px solid #EED894;
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      flex-shrink: 0;
+    }
+
+    .brand-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--honey);
+    }
+
+    .delay-badge {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--coral-soft);
+      color: var(--coral);
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .kkom-card.is-delayed .delay-badge {
+      display: inline-flex;
+    }
+
+    .status-line {
+      margin: 0 0 14px;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.35;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      word-break: keep-all;
+    }
+
+    .kkom-card.is-stale .status-line {
+      color: var(--text-muted);
+      font-size: 14.5px;
+    }
+
+    /* 가로 미니 노선 띠 */
+    .track-box {
+      position: relative;
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 46px 18px 14px;
+      border: 1px solid #ECE2E1;
+    }
+
+    .track-inner {
+      position: relative;
+      height: 54px;
+    }
+
+    /* 열차 이동 레일 (양쪽 여백 16px 확보) */
+    .rail-area {
+      position: relative;
+      margin: 0 16px;
+      height: 100%;
+    }
+
+    .rail-bg {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 10px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--line);
+    }
+
+    .rail-progress {
+      position: absolute;
+      left: 0;
+      top: 10px;
+      height: 4px;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--coral);
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 실시간 멈춤 상태 */
+    .kkom-card.is-stale .rail-bg {
+      background: transparent;
+      height: 0;
+      top: 11px;
+      border-top: 2px dashed #C7B3B4;
+    }
+
+    .kkom-card.is-stale .rail-progress {
+      background: transparent;
+      height: 0;
+      top: 11px;
+      border-top: 2px dashed #B5989B;
+      opacity: 0.65;
+    }
+
+    /* 열차 래퍼: 진행 비율(%)로 이동 */
+    .train-carrier {
+      position: absolute;
+      top: -36px;
+      left: 0%;
+      transform: translateX(-50%);
+      transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .kkom-card.is-stale .train-carrier {
+      opacity: 0.55;
+      filter: saturate(0.55);
+    }
+
+    .train-img {
+      display: block;
+      width: 46px;
+      height: auto;
+      aspect-ratio: 275 / 252;
+      transform-origin: center bottom;
+    }
+
+    /* 내 역 진입 시 딱 한 번 반가운 몸짓 */
+    .train-carrier.is-hop .train-img {
+      animation: kkom-happy-hop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 1;
+    }
+
+    @keyframes kkom-happy-hop {
+      0% { transform: translateY(0) rotate(0deg); }
+      40% { transform: translateY(-7px) rotate(-4deg); }
+      75% { transform: translateY(1px) rotate(2deg); }
+      100% { transform: translateY(0) rotate(0deg); }
+    }
+
+    /* 역 점과 이름 */
+    .station-node {
+      position: absolute;
+      top: 5px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 46px;
+      z-index: 2;
+    }
+
+    .station-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 2.5px solid #CBB6B7;
+      transition: border-color 0.3s ease, background-color 0.3s ease;
+    }
+
+    .station-node.is-passed .station-dot {
+      background: var(--coral);
+      border-color: var(--coral);
+    }
+
+    .station-node.is-my .station-dot {
+      width: 16px;
+      height: 16px;
+      margin-top: -2px;
+      background: var(--coral-soft);
+      border: 3px solid var(--coral);
+      box-shadow: 0 0 0 3px rgba(228, 104, 94, 0.16);
+    }
+
+    .station-label {
+      margin-top: 8px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      white-space: nowrap;
+      letter-spacing: -0.02em;
+    }
+
+    .station-node.is-my .station-label {
+      margin-top: 5px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--coral);
+      color: var(--bg);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .flag-icon {
+      width: 9px;
+      height: 9px;
+      flex-shrink: 0;
+    }
+
+    /* 카드 하단 보조 정보 */
+    .card-meta {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* 시연 단추 (카드 밖) */
+    .demo-controls {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    .demo-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 13px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .demo-btn:active {
+      transform: translateY(1px);
+    }
+
+    .demo-btn.is-active {
+      background: var(--coral-soft);
+      border-color: var(--coral);
+      color: var(--coral);
+    }
+
+    .demo-btn.is-primary {
+      background: var(--text);
+      border-color: var(--text);
+      color: var(--bg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .rail-progress,
+      .train-carrier,
+      .station-dot {
+        transition: none !important;
+      }
+      .train-carrier.is-hop .train-img {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="phone-frame">
+    <section class="kkom-card" id="card" aria-label="내 열차 위치">
+      <div class="card-top">
+        <span class="brand-pill">
+          <span class="brand-dot" aria-hidden="true"></span>
+          꼼TX · 마루행
+        </span>
+        <span class="delay-badge" id="delayBadge">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M6 3.3V6.3L7.9 7.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          3분 늦어요
+        </span>
+      </div>
+
+      <p class="status-line" id="statusLine">4정거장 전 출발 · 약 7분</p>
+
+      <div class="track-box">
+        <div class="track-inner">
+          <div class="rail-area" id="railArea">
+            <div class="rail-bg"></div>
+            <div class="rail-progress" id="railProgress"></div>
+
+            <div class="train-carrier" id="trainCarrier">
+              <img class="train-img" src="/emo/kkuldaeng/kkomtx/driver.webp" alt="꿀됑 열차" width="275" height="252">
+            </div>
+
+            <div class="station-node" data-idx="0" style="left: 0%;">
+              <span class="station-dot"></span>
+              <span class="station-label">가람</span>
+            </div>
+            <div class="station-node" data-idx="1" style="left: 20%;">
+              <span class="station-dot"></span>
+              <span class="station-label">나루</span>
+            </div>
+            <div class="station-node" data-idx="2" style="left: 40%;">
+              <span class="station-dot"></span>
+              <span class="station-label">다솜</span>
+            </div>
+            <div class="station-node" data-idx="3" style="left: 60%;">
+              <span class="station-dot"></span>
+              <span class="station-label">별하</span>
+            </div>
+            <div class="station-node is-my" data-idx="4" style="left: 80%;">
+              <span class="station-dot"></span>
+              <span class="station-label">
+                <svg class="flag-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M2.5 1.5V10.5M2.5 2H9.5L8 4.5L9.5 7H2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                라온
+              </span>
+            </div>
+            <div class="station-node" data-idx="5" style="left: 100%;">
+              <span class="station-dot"></span>
+              <span class="station-label">마루</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-meta">
+        <span id="stationDetail">가람역 출발</span>
+        <span id="trainNumber">열차 3104 · 18:14 기준</span>
+      </div>
+    </section>
+
+    <div class="demo-controls" aria-label="시연 조작">
+      <button type="button" class="demo-btn is-primary" id="btnNext">다음 →</button>
+      <button type="button" class="demo-btn" id="btnAuto" aria-pressed="false">자동</button>
+      <button type="button" class="demo-btn" id="btnDelay" aria-pressed="false">지연</button>
+      <button type="button" class="demo-btn" id="btnStale" aria-pressed="false">끊김</button>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var STEPS = [
+        { pos: 0.46, passed: 0, text: "4정거장 전 출발 · 약 7분", detail: "가람역 출발", hop: false },
+        { pos: 0.78, passed: 0, text: "3정거장 전 진입 · 약 6분", detail: "나루역 진입", hop: false },
+        { pos: 1.00, passed: 1, text: "3정거장 전 · 약 5분", detail: "나루역 도착", hop: false },
+        { pos: 1.46, passed: 1, text: "3정거장 전 출발 · 약 5분", detail: "나루역 출발", hop: false },
+        { pos: 1.78, passed: 1, text: "2정거장 전 진입 · 약 4분", detail: "다솜역 진입", hop: false },
+        { pos: 2.00, passed: 2, text: "2정거장 전 · 약 4분", detail: "다솜역 도착", hop: false },
+        { pos: 2.46, passed: 2, text: "2정거장 전 출발 · 약 3분", detail: "다솜역 출발", hop: false },
+        { pos: 2.78, passed: 2, text: "1정거장 전 진입 · 약 2분", detail: "별하역 진입", hop: false },
+        { pos: 3.00, passed: 3, text: "1정거장 전 · 약 2분", detail: "별하역 도착", hop: false },
+        { pos: 3.46, passed: 3, text: "1정거장 전 출발 · 약 1분", detail: "별하역 출발", hop: false },
+        { pos: 3.78, passed: 3, text: "곧 들어와요", detail: "라온역 진입", hop: true },
+        { pos: 4.00, passed: 4, text: "도착했어요", detail: "라온역 도착", hop: false }
+      ];
+
+      var stepIdx = 0;
+      var autoTimer = null;
+      var isDelayed = false;
+      var isStale = false;
+
+      var card = document.getElementById("card");
+      var statusLine = document.getElementById("statusLine");
+      var stationDetail = document.getElementById("stationDetail");
+      var railProgress = document.getElementById("railProgress");
+      var trainCarrier = document.getElementById("trainCarrier");
+      var nodes = document.querySelectorAll(".station-node");
+
+      var btnNext = document.getElementById("btnNext");
+      var btnAuto = document.getElementById("btnAuto");
+      var btnDelay = document.getElementById("btnDelay");
+      var btnStale = document.getElementById("btnStale");
+
+      function render() {
+        var s = STEPS[stepIdx];
+        var pct = (s.pos / 5) * 100;
+
+        railProgress.style.width = pct + "%";
+        trainCarrier.style.left = pct + "%";
+
+        trainCarrier.classList.remove("is-hop");
+        if (s.hop && !isStale) {
+          void trainCarrier.offsetWidth;
+          trainCarrier.classList.add("is-hop");
+        }
+
+        nodes.forEach(function (node) {
+          var idx = Number(node.getAttribute("data-idx"));
+          node.classList.toggle("is-passed", idx <= s.passed);
+        });
+
+        card.classList.toggle("is-delayed", isDelayed);
+        card.classList.toggle("is-stale", isStale);
+
+        statusLine.textContent = isStale
+          ? "실시간이 잠깐 멈췄어요 · 18:14 기준"
+          : s.text;
+        stationDetail.textContent = s.detail;
+      }
+
+      function nextStep() {
+        stepIdx = (stepIdx + 1) % STEPS.length;
+        render();
+      }
+
+      btnNext.addEventListener("click", nextStep);
+
+      btnAuto.addEventListener("click", function () {
+        if (autoTimer) {
+          clearInterval(autoTimer);
+          autoTimer = null;
+          btnAuto.classList.remove("is-active");
+          btnAuto.setAttribute("aria-pressed", "false");
+        } else {
+          autoTimer = setInterval(nextStep, 2500);
+          btnAuto.classList.add("is-active");
+          btnAuto.setAttribute("aria-pressed", "true");
+        }
+      });
+
+      btnDelay.addEventListener("click", function () {
+        isDelayed = !isDelayed;
+        btnDelay.classList.toggle("is-active", isDelayed);
+        btnDelay.setAttribute("aria-pressed", String(isDelayed));
+        render();
+      });
+
+      btnStale.addEventListener("click", function () {
+        isStale = !isStale;
+        btnStale.classList.toggle("is-active", isStale);
+        btnStale.setAttribute("aria-pressed", String(isStale));
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
