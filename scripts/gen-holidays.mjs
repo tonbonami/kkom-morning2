@@ -10,13 +10,19 @@ const p=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1
 const f=dt=>dt.toISOString().slice(0,10);
 const add=(s,n)=>{const dt=p(s);dt.setUTCDate(dt.getUTCDate()+n);return f(dt);};
 const dow=s=>p(s).getUTCDay();
-const SUB_OK=new Set(['삼일절','어린이날','부처님오신날','광복절','개천절','한글날','성탄절','설날','추석']);
+const SUB_OK=new Set(['삼일절','노동절','어린이날','부처님오신날','제헌절','광복절','개천절','한글날','성탄절','설날','추석']);
+// 2026년부터 노동절(5/1)·제헌절(7/17)이 관공서 공휴일(인사혁신처 2026-04-29). 둘 다 대체공휴일 대상(2027 달력: 5/3·7/19).
+const FROM_2026=[['05-01','노동절'],['07-17','제헌절']];
+// 규칙으로 못 구하는 날(선거일·임시공휴일)
+const MANUAL={'2026-06-03':'지방선거'};
 function gen(year){
   const L=LUNAR[year], base=[];
   const push=(d,n)=>base.push({date:d,name:n});
   push(`${year}-01-01`,'신정'); push(`${year}-03-01`,'삼일절'); push(`${year}-05-05`,'어린이날');
   push(`${year}-06-06`,'현충일'); push(`${year}-08-15`,'광복절'); push(`${year}-10-03`,'개천절');
   push(`${year}-10-09`,'한글날'); push(`${year}-12-25`,'성탄절');
+  if(year>=2026) for(const [md,n] of FROM_2026) push(`${year}-${md}`,n);
+  for(const [d,n] of Object.entries(MANUAL)) if(d.startsWith(`${year}-`)) push(d,n);
   if(L){ for(const o of[-1,0,1])push(add(L.seol,o),'설날'); for(const o of[-1,0,1])push(add(L.chuseok,o),'추석'); push(L.buddha,'부처님오신날'); }
   const byDate={}; for(const {date,name} of base){(byDate[date]=byDate[date]||[]).push(name);}
   const hset=new Set(Object.keys(byDate)), subs={};
@@ -44,7 +50,7 @@ for(const y of Object.keys(LUNAR).map(Number)) Object.assign(all,gen(y));
 const sorted=Object.keys(all).sort();
 const lines=sorted.map(d=>`  '${d}': '${all[d]}',`).join('\n');
 const ts=`// 한국 공휴일 (자동 표시용). 음력 본일=공표값, 연휴 3일+대체공휴일=규칙 계산(scripts/gen-holidays).
-// 대체공휴일 대상: 삼일절·어린이날·부처님오신날·광복절·개천절·한글날·성탄절·설날/추석연휴 (신정·현충일 제외).
+// 대체공휴일 대상: 삼일절·노동절·어린이날·부처님오신날·제헌절·광복절·개천절·한글날·성탄절·설날/추석연휴 (신정·현충일 제외). 노동절·제헌절은 2026년부터.
 // 연도 추가하려면 생성 스크립트의 LUNAR에 설날/추석/부처님 양력만 넣고 재생성.
 export const KR_HOLIDAYS: Record<string, string> = {
 ${lines}

@@ -5,7 +5,7 @@
 // GPT 회의(art/kkuldaeng/kkomtx/plan/gpt-answer.md): 꼼이는 그림에 안 넣음(작게 뭉개짐), 정지 그림 먼저, 누르면 기존 설정 시트.
 // 누르면 홈 위쪽 CommuteHomeCard 가 가진 설정 시트를 연다(window 이벤트 — 시트는 그 카드가 document.body 로 띄움).
 import React, { useEffect, useState } from 'react';
-import { Train } from 'lucide-react';
+import { ChevronRight, Train } from 'lucide-react';
 import { commuteEntryLines, useCommuteSettings } from '@/lib/commute';
 import { isDemo } from '@/lib/demo';
 import { PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, readCommutePreview, type Preview } from './commutePreview';
@@ -66,6 +66,11 @@ export default function KkomTxCard() {
       style={{ background: 'var(--sd-card)' }}
       aria-label={`꼼TX 출퇴근 열차 설정 열기 · ${main}`}>
       <KkomTxLogo />
+      {/* 12/22 피클·듀엣: 누르면 설정이 열린다는 표시가 없음 */}
+      <span aria-hidden className="absolute top-3 right-3 inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11.5px] font-bold"
+        style={{ color: 'var(--sd-faint)', background: 'var(--sd-cardlabel-bg, rgba(0,0,0,.04))' }}>
+        설정<ChevronRight size={13} strokeWidth={2.4} />
+      </span>
       <div className="mt-auto pt-2">
         <p className="text-[13.5px] font-bold line-clamp-1" style={{ color: 'var(--sd-ink)' }}>{main}</p>
         <p className="text-[12px] font-bold mt-0.5 line-clamp-1" style={{ color: 'var(--sd-faint)' }}>{sub}</p>
