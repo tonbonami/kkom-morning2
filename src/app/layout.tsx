@@ -16,8 +16,13 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, statusBarStyle: 'default', title: 'Kkom-Morning' },
 };
 
+// maximumScale 1 — 글씨 16px 보다 작은 입력칸을 누르면 아이폰이 화면을 확대·옆으로 옮겼다 되돌리며
+// 입력칸이 좌우로 흔들리던 것(12/22 우댕 「입력하는 란이 좌우로 움직이고 흔들리는 오류」). 앱은 원래 확대가 꺼져 있다.
 export const viewport: Viewport = {
   themeColor: '#10b981',
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
 };
 
 // ⚠️ 배포가 폰에 바로 반영되게 — 정적 프리렌더/ISR 엣지 캐시를 끈다.

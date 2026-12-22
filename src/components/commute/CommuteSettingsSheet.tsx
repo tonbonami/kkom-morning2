@@ -447,7 +447,7 @@ export function CommuteSettingsSheet(p: {
             </div>
 
             {/* 스크롤 본문 */}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[var(--sd-line)] px-5">
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain border-t border-[var(--sd-line)] px-5">
               {/* 꺼짐 상태일 때 세부 설정 구역이 흐려짐 */}
               <fieldset
                 disabled={!draft.enabled || saving}
