@@ -2,6 +2,7 @@
 //  · 첫 쓰임: 꼼TX 2차를 위한 꼼이 출퇴근 설문(12/23, 우댕 「내일 아침에 꼼이한테 설문 받자 … gpt랑 혹은 다른 AI랑 상의해서」).
 //    회의 기록 art/commute/survey(안티그래비티·제미나이 안 → 합친 안), 문항 글은 우댕 OK 뒤에만 Firestore 에 넣는다.
 //  · surveys/{id} = { open, for: '우댕'|'꼼이', title, intro, outro, questions[] } — open 이고 for 가 나일 때만 홈에 띄운다.
+//    문항마다 why(왜 묻는지)를 적으면 문항 아래에 같이 보인다.
 //  · 답: surveys/{id}/answers/{udaeng|kkomi} = { answers: { [문항 id]: string | string[] }, done, updatedAt }
 //  · 미리보기(?surveyPreview={id}): localStorage 'kkom-survey-draft:{id}' 의 JSON 으로 띄우고 답은 저장하지 않는다(검수·시험용).
 import { useCallback, useEffect, useState } from 'react';
@@ -15,6 +16,8 @@ export interface SurveyQuestion {
   id: string;
   text: string;
   hint?: string;
+  /** 왜 묻는지 — 문항 아래 작은 상자로 보인다(12/23 우댕 「왜 이걸 묻나. 이런것도 표시해줘야해」) */
+  why?: string;
   type: 'single' | 'multi' | 'text';
   options?: string[];
   /** 앞 문항에서 고른 보기로 보기를 만든다(예: 「그중 제일 자주 타는 곳」). options 를 같이 주면 그 뒤에 붙는다 */
@@ -53,6 +56,7 @@ export function parseSurvey(id: string, raw: unknown): Survey | null {
     questions.push({
       id: qid, text, type,
       hint: str(o.hint, 200) || undefined,
+      why: str(o.why, 200) || undefined,
       options: Array.isArray(o.options) ? o.options.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 80)).slice(0, 12) : undefined,
       optionsFrom: str(o.optionsFrom, 40) || undefined,
       showIf: si && typeof si.id === 'string'

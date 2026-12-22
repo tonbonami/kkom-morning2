@@ -2,6 +2,7 @@
 // 앱 안 1분 설문 — 홈 카드 한 장 + 한 화면에 한 문항씩 넘기는 시트(12/23, 꼼TX 2차를 위한 꼼이 출퇴근 설문).
 //  · 문항은 Firestore surveys/{id} 에만(lib/survey.ts). open 이고 for 가 나일 때, 다 끝내기 전까지만 카드가 뜬다.
 //  · 한 화면에 하나·누르기 위주·건너뛰기·진행 띠(기관사 꿀됑이 선로를 따라 감) — 회의 안(art/commute/survey) 그대로.
+//  · 문항마다 「왜 물어요?」 한 줄(why) — 우댕 12/23 「왜 이걸 묻나. 이런것도 표시해줘야해」.
 //  · 답은 넘길 때마다 저장(중간에 닫아도 이어서). 미리보기(?surveyPreview=id)·연습 모드는 저장 안 함.
 //  · 홈은 main.z-10 안이라 시트는 body 로 portal(gotcha-home-overlay-portal).
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -216,7 +217,12 @@ function SurveySheet({ open, onClose, title, intro, outro, survey, initial, save
               {q && (
                 <div className="pt-3">
                   <h2 className="break-keep text-[19px] font-bold leading-snug tracking-[-0.02em] [text-wrap:balance]">{q.text}</h2>
-                  <p className="mt-1.5 min-h-[20px] text-[13px] leading-snug text-[var(--sd-muted)]">
+                  {q.why && (
+                    <p className="mt-2.5 break-keep rounded-[12px] bg-[var(--sd-surface-2)] px-3 py-2 text-[13px] leading-snug text-[var(--sd-muted)]">
+                      <span className="mr-1.5 font-bold text-[var(--sd-rel)]">왜 물어요?</span>{q.why}
+                    </p>
+                  )}
+                  <p className="mt-2 min-h-[20px] text-[13px] leading-snug text-[var(--sd-muted)]">
                     {q.hint ?? (q.type === 'multi' ? '여러 개 골라도 돼요' : '')}
                   </p>
                   {q.type === 'text' ? (
