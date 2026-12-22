@@ -9,7 +9,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
   Bell,
-  BellOff,
+  CalendarOff,
   BellRing,
   Car,
   ChevronDown,
@@ -294,12 +294,13 @@ function CardFooter({
             onClick={p.onDayOff}
             className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-[14px] px-2.5 text-[13px] font-medium text-[var(--sd-muted)] transition-colors hover:bg-[var(--sd-surface-2)] hover:text-[var(--sd-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-line)]"
           >
-            <BellOff
+            {/* 종 빗금은 옆 「3분 전 알림」 끄기로 읽혀(12/23 뮤즈·듀엣·피클) 달력 빗금 + 「오늘 열차 쉬기」 */}
+            <CalendarOff
               className="h-3.5 w-3.5 shrink-0"
               strokeWidth={1.9}
               aria-hidden="true"
             />
-            오늘 쉬기
+            오늘 열차 쉬기
           </button>
         )}
 

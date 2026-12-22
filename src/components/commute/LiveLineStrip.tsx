@@ -45,9 +45,9 @@ const CSS = `
 .kx2-signs{position:absolute;left:30px;right:30px;bottom:6px;height:36px}
 .kx2-post{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
 .kx2-pole{width:2px;height:7px;background:#A99092}
-.kx2-board{padding:2px 6px;border-radius:6px;background:#fff;border:1px solid var(--sd-line,#E4D2D2);font-size:10.5px;font-weight:600;
+.kx2-board{padding:2px 6px;border-radius:6px;background:#fff;border:1px solid var(--sd-line,#E4D2D2);font-size:11px;font-weight:600;
   color:var(--sd-muted,#6E5457);white-space:nowrap;line-height:1.25;box-shadow:0 1px 2px rgba(46,29,38,.06)}
-.kx2-long .kx2-board{font-size:9.5px;padding:2px 4px;letter-spacing:-.02em}
+.kx2-long .kx2-board{font-size:10.5px;padding:2px 4px;letter-spacing:-.02em}
 .kx2-passed .kx2-board{border-color:#EBB5AF;color:var(--sd-ink,#2E1D26)}
 .kx2-my .kx2-pole{background:var(--sd-rel,#E4685E);height:6px}
 .kx2-my .kx2-board{background:var(--sd-rel,#E4685E);border-color:var(--sd-rel,#E4685E);color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:2px}
@@ -88,7 +88,7 @@ export function LiveLineStrip({ stations, myIndex, train, caption, basis, delayM
       <style>{CSS}</style>
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="truncate text-[11.5px] font-semibold text-[var(--sd-muted)]">{caption}</div>
+          <div className="truncate text-[12px] font-semibold text-[var(--sd-muted)]">{caption}</div>
           <p className={`m-0 break-keep font-bold tracking-[-0.02em] ${stale ? 'text-[14px] text-[var(--sd-muted)]' : 'text-[16px] text-[var(--sd-ink)]'}`} aria-live="polite">
             {headline}
             {late && headline !== '도착했어요' && headline !== '내 역을 지났어요' && (
@@ -148,7 +148,7 @@ export function LiveLineStrip({ stations, myIndex, train, caption, basis, delayM
         </div>
       </div>
 
-      <div className="mt-2.5 flex items-center justify-between gap-2 text-[11.5px] text-[var(--sd-muted)]">
+      <div className="mt-2.5 flex items-center justify-between gap-2 text-[12px] text-[var(--sd-muted)]">
         <span className="truncate">{stripDetail(stations, myIndex, train)}</span>
         <span className="shrink-0">{basis}</span>
       </div>

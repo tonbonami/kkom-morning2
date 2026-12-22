@@ -106,7 +106,7 @@ export function activeQuestions(s: Survey, answers: Record<string, SurveyAnswer>
       continue;
     }
     if (q.optionsFrom) {
-      const opts = asList(answers[q.optionsFrom]).filter((x) => !VAGUE.test(x));
+      const opts = asList(answers[q.optionsFrom]).filter((x) => !VAGUE.test(x) && !/그 외/.test(x));
       if (opts.length < 2) continue;
       out.push({ ...q, options: [...opts, ...(q.options ?? [])] }); // options 는 뒤에 붙는 보기(예: 「비슷해요」)
       continue;

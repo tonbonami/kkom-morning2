@@ -135,7 +135,9 @@ function SurveySheet({ open, onClose, title, intro, outro, survey, initial, save
   const toggleMulti = (opt: string) => {
     if (!q) return;
     const has = list.includes(opt);
-    const nextList = has ? list.filter((x) => x !== opt) : [...list, opt];
+    // 「기준은 없어요·잘 모르겠어요·그때그때 달라요·갈아타지 않아요」는 혼자만 — 고르면 나머지를 풀고, 다른 걸 고르면 이것을 푼다(12/23 피클·듀엣)
+    const alone = (x: string) => /없어요|모르겠어요|달라요|않아요/.test(x);
+    const nextList = has ? list.filter((x) => x !== opt) : alone(opt) ? [opt] : [...list.filter((x) => !alone(x)), opt];
     const next = { ...answers };
     if (nextList.length) next[q.id] = nextList; else delete next[q.id];
     setAnswers(next);

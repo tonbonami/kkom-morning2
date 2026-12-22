@@ -350,13 +350,13 @@ export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable
 
   // 저녁 창이 끝난 밤 — 내일이 출근날이면 내일 아침 한 줄. 「늦은 열차」로 막차까지 펼친다(시간표가 있으면 남은 열차가 있을 때만).
   const late = hasEveningStation && (!tt || runsOf(tt.evening).some((x) => x.dep >= t.min));
-  const lateLine = (text: string): CommutePlan => ({ kind: 'line', text, expandable: late, action: late ? '늦은 열차' : undefined });
+  const lateLine = (text: string): CommutePlan => ({ kind: 'line', text, expandable: late, action: late ? '남은 열차' : undefined });
   const tm = new Date(Date.UTC(t.y, t.m - 1, t.d + 1));
   const tmYmd = `${tm.getUTCFullYear()}-${pad(tm.getUTCMonth() + 1)}-${pad(tm.getUTCDate())}`;
   if (!trains.length) return late ? lateLine('늦은 퇴근이면 열어 보세요') : { kind: 'hidden' };
   if (!isWorkday(tm.getUTCFullYear(), tm.getUTCMonth() + 1, tm.getUTCDate())) return late ? lateLine('내일은 쉬는 날이에요') : { kind: 'hidden' };
   if (offDays.includes(tmYmd)) return lateLine('내일은 쉬어요 · 기차 알림 꺼 둠');
-  return lateLine(`내일 첫 열차 ${fmtMin(trains[0])} · ${fmtMin(trains[0] - lead)}에 나가면 돼요`);
+  return lateLine(`내일 ${fmtMin(trains[0] - lead)}에 나가요 · ${fmtMin(trains[0])} 열차`) // 「첫 열차」는 그날 첫차로 읽혀서(12/23 듀엣), 꼼TX 카드와 같은 말로;
 }
 
 // ─── 실시간 ─────────────────────────────────────────────────────────

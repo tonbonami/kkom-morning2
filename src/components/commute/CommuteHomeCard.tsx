@@ -157,8 +157,8 @@ function StripDemo({ home, target }: { home: string; target: string }) {
   }, []);
   useEffect(() => {
     if (!n || mode === 'stale') return;
-    // 도착한 뒤 두 박자 쉬고 처음부터
-    const id = window.setInterval(() => setStep((s) => (s + 1) % (n + 2)), 2200);
+    // 도착한 뒤 한 박자 쉬고 처음부터(한 바퀴 약 20초 — 12/23 피클: 도착에 6.6초 머물러 24초였음)
+    const id = window.setInterval(() => setStep((s) => (s + 1) % (n + 1)), 2200);
     return () => window.clearInterval(id);
   }, [n, mode]);
   if (!win || !n) return null;
@@ -168,7 +168,8 @@ function StripDemo({ home, target }: { home: string; target: string }) {
       stations={win.stations}
       myIndex={win.myIndex}
       train={mode === 'stale' ? steps[Math.max(0, n - 4)] : train}
-      caption={`꼼TX · ${target} 열차 · ${home}역으로 오는 중`}
+      // 도착한 뒤엔 「오는 중」이 「도착했어요」와 반대말(12/23 듀엣)
+      caption={`꼼TX · ${target} 열차 · ${home}역${mode !== 'stale' && train.at === home && train.status === 1 ? '에 서 있어요' : '으로 오는 중'}`}
       basis="시연 화면"
       delayMin={mode === 'delay' ? 3 : undefined}
       stale={mode === 'stale'}
