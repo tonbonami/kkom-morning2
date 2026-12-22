@@ -79,6 +79,7 @@ import { subscribeDiaryMonthMeta, diaryPageId, type DiaryMeta } from '@/lib/diar
 import { subscribeHoneyBooks, backfillHoneyVisibility, type HoneyBook } from '@/lib/honeybrary';
 import { enterDemo, isDemo, leaveDemo } from '@/lib/demo';
 import CommuteHomeCard from '@/components/commute/CommuteHomeCard';
+import KkomTxCard from '@/components/commute/KkomTxCard';
 import { airFamily, isBadAir } from '@/lib/airGrade';
 import HeaderFaces from '@/components/home/HeaderFaces';
 
@@ -117,6 +118,7 @@ const MODULES: ModuleDef[] = [
   { id: 'memories', name: '추억' },
   { id: 'library',  name: '허니브러리' }, // 둘의 책장(사이담 사이브러리를 옮김, /library) — 2x1, 로고+요즘 읽는 책
   { id: 'diary',    name: '다이어리' },  // 다꾸 다이어리(/diary) — 2x1, 오늘 내 장 한 줄 + 다음 일정 한 줄(누르면 다이어리 달력). 꼼캘과 따로 쓴다(사이캘·사이어리처럼)
+  { id: 'commute',  name: '꼼TX' },     // 출퇴근 열차 입구(12/22 우댕 「꼼tx 카드 만들어」→「우선 칭찬 카드 위에」) — 기관사 꿀됑 + 한 줄, 누르면 출퇴근 설정 시트
   { id: 'praise',   name: '칭찬' },
   { id: 'share',    name: '공유 리스트' },
   { id: 'wishlist', name: '위시리스트' },
@@ -126,7 +128,7 @@ const MODULES: ModuleDef[] = [
 ];
 // ⚠️ 2x1 이 1x1 보다 높다(핵심). 풀폭 카드 = 2x1, 짝지은 1칸 = 1x1.
 const DEFAULT_SIZE: Record<string, CardSize> = {
-  doodle: '2x1', chat: '2x1', air: '2x1', weather: '2x1', memories: '2x1', skin: '2x1', sleep: '2x1', library: '2x1', diary: '2x1',
+  doodle: '2x1', chat: '2x1', air: '2x1', weather: '2x1', memories: '2x1', skin: '2x1', sleep: '2x1', library: '2x1', diary: '2x1', commute: '2x1',
   mood: '1x1', dday: '1x1', calendar: '1x1', letter: '1x1',
   praise: '1x1', share: '1x1', wishlist: '1x1', again: '1x1', recipes: '1x1', poems: '1x1',
 };
@@ -140,7 +142,9 @@ const SIZE_CYCLE: CardSize[] = ['1x1', '2x1', '2x2'];
 const WHITE_CARDS = new Set(['chat', 'weather', 'mood', 'air', 'letter']);
 // enabledModules 저장 뒤 '나중에' 추가할 모듈 id를 여기 넣으면 기존 사용자도 기본 켬(사이담 함정 대응).
 // 지금은 첫 배포라 저장된 배치가 없음(=전부 켬) → 비워둠. 향후 카드 추가 시 그 id를 넣을 것.
-const ADDED_LATER: string[] = ['skin', 'sleep', 'library', 'diary'];
+const ADDED_LATER: string[] = ['skin', 'sleep', 'library', 'diary', 'commute'];
+// 저장된 배치에 없던 카드를 기본 순서 자리 대신 「이 카드 바로 위」에 끼울 것(우댕 12/22 「우선 칭찬 카드 위에 놓아줘」).
+const INSERT_BEFORE: Record<string, string> = { commute: 'praise' };
 // 저장된 순서를 적용하되 그 뒤 추가된 모듈은 기본 순서상 '제자리'에 끼운다(맨 밑 밀림 방지).
 function applyModuleOrder(order: string[] | undefined): ModuleDef[] {
   if (!order?.length) return MODULES;
@@ -149,6 +153,8 @@ function applyModuleOrder(order: string[] | undefined): ModuleDef[] {
   const present = new Set(result.map((m) => m.id));
   MODULES.forEach((m, i) => {
     if (present.has(m.id)) return;
+    const before = INSERT_BEFORE[m.id] ? result.findIndex((r) => r.id === INSERT_BEFORE[m.id]) : -1;
+    if (before >= 0) { result.splice(before, 0, m); present.add(m.id); return; }
     let insertAt = result.length;
     for (let j = i - 1; j >= 0; j--) {
       const idx = result.findIndex((r) => r.id === MODULES[j].id);
@@ -1126,6 +1132,7 @@ export default function KkomMorningHome() {
       <SleepSoundCard playing={sleep.playing} soundName={sleep.soundName} endText={sleep.endText}
         available={sleep.available} onToggle={() => { void sleep.toggle(); }} onOpen={() => router.push('/sleep')} />
     ),
+    commute: <KkomTxCard />,
     skin: renderListCard({
       Icon: Stethoscope, name: '꿀닥터', onClick: () => router.push('/skin'),
       // 바깥 배너 = 꿀닥터 로고(걷는 의사 꿀됑 + 글씨, 우댕 2026-10-24 「바깥 들어가는 배너를 바꾸라는 뜻」). 카드 크기 그대로.

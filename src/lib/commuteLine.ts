@@ -176,6 +176,48 @@ export function matchDelay(arriveHere: number, runs: Run[], key: 'dep' | 'arr'):
   return run ? { run, delayMin: Math.round(arriveHere - run[key]) } : null;
 }
 
+// ─── 홈 「꼼TX」 입구 카드 한 줄 (12/22 우댕 「입구가 없잖아 … 꼼tx 카드 만들어」) ─────
+// 위쪽 출퇴근 카드는 정해진 시간에만 뜬다. 꼼TX 카드는 늘 있고, 지금 기준 다음 할 일 한 줄 + 알림 상태 한 줄.
+const DOW_KO = ['일', '월', '화', '수', '목', '금', '토'];
+export function commuteEntryLines(s: CommuteSettings, tt: CommuteTimetable | null, now: Date): { main: string; sub: string } {
+  const sub = s.pushOn
+    ? `꼼이 폰 기차 알림 켬 · 아침 ${fmtMin(toMin(s.pushMorningFrom))} · 저녁 ${fmtMin(toMin(s.pushEveningFrom))}`
+    : '꼼이 폰 기차 알림 꺼짐';
+  if (!s.homeStation || !s.eveningStation) return { main: '역과 평소 열차를 먼저 정해요', sub: '누르면 설정이 열려요' };
+  const t = kstToday(now);
+  const lead = s.driveMin + s.bufferMin;
+  const trains = s.morningTrains.map(toMin).sort((a, b) => a - b);
+  const morningOf = (prefix: string) =>
+    trains.length ? `${prefix}${fmtMin(trains[0] - lead)}에 나가요 · ${fmtMin(trains[0])} 열차` : `${prefix}아침 열차를 골라 주세요`;
+  const nextWorkday = () => {
+    for (let i = 1; i <= 14; i++) {
+      const d = new Date(Date.UTC(t.y, t.m - 1, t.d + i));
+      if (isWorkday(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate())) return { i, dow: d.getUTCDay() };
+    }
+    return null;
+  };
+  if (!isWorkday(t.y, t.m, t.d)) {
+    const nw = nextWorkday();
+    if (!nw) return { main: '오늘은 출퇴근 없는 날이에요', sub };
+    const when = nw.i === 1 ? '내일' : `${DOW_KO[nw.dow]}요일`;
+    return { main: `오늘은 쉬는 날 · ${when} ${trains.length ? `${fmtMin(trains[0])} 열차` : '출근'}`, sub };
+  }
+  // 아침 — 아직 안 떠난 평소 열차가 있으면
+  const target = trains.find((x) => x - lead >= t.min) ?? trains.find((x) => x > t.min);
+  if (target !== undefined) {
+    return target - lead >= t.min
+      ? { main: `${fmtMin(target - lead)}에 나가요 · ${fmtMin(target)} 열차`, sub }
+      : { main: `${fmtMin(target)} 열차 곧 출발해요`, sub };
+  }
+  // 저녁 — 시간표의 다음 집 가는 열차(퇴근 알림 시작 전이면 그 시각부터)
+  const from = Math.max(t.min, toMin(s.pushOn ? s.pushEveningFrom : s.eveningFrom));
+  const run = runsOf(tt?.evening).find((x) => x.dep >= from);
+  if (run) return { main: `${t.min < from ? '퇴근 ' : ''}${fmtMin(run.dep)} 열차 · 집 ${fmtMin(run.arr)} 도착`, sub };
+  const tm = new Date(Date.UTC(t.y, t.m - 1, t.d + 1));
+  if (isWorkday(tm.getUTCFullYear(), tm.getUTCMonth() + 1, tm.getUTCDate())) return { main: morningOf('내일 '), sub };
+  return { main: tt ? '오늘 열차는 끝났어요' : '퇴근 무렵 열차를 알려 드려요', sub };
+}
+
 // ─── 지금 무엇을 보여 줄지 ───────────────────────────────────────────
 export type CommutePlan =
   | { kind: 'hidden' }

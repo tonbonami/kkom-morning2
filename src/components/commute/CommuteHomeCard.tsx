@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
 import { CommuteCardHelper, UdaengDriveLine, type CommuteCardProps } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
+import { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
 import {
   commuteDayKey, etaMinOf, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
   toHms, toMin, toMinSec, useCommuteSettings,
@@ -217,7 +218,10 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
     }
     setMounted(true);
     const id = window.setInterval(() => setNow(new Date()), POLL_MS);
-    return () => window.clearInterval(id);
+    // 홈 아래 「꼼TX」 카드(KkomTxCard)를 누르면 이 시트를 연다
+    const openSheet = () => setSheetOpen(true);
+    window.addEventListener(COMMUTE_SETTINGS_EVENT, openSheet);
+    return () => { window.clearInterval(id); window.removeEventListener(COMMUTE_SETTINGS_EVENT, openSheet); };
   }, []);
 
   const me = asKkomi ? '꼼이' : realMe;
