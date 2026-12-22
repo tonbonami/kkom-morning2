@@ -24,10 +24,11 @@ export interface SurveyQuestion {
   optionsFrom?: string;
   /** 앞 문항 답이 조건에 맞을 때만 묻는다 */
   showIf?: { id: string; includes?: string; minCount?: number };
-  /** 앞 문항에서 고른 보기마다 한 번씩 묻는다 — text 의 {보기} 자리에 그 보기를 넣고, 답은 「id:보기」 칸에.
-   *  고른 게 없거나 「그 외·그때그때·모르」뿐이면 textAlt 로 한 번만(id 그대로) */
+  /** 앞 문항에서 고른 보기마다 한 번씩 묻는다 — textEach 의 {보기} 자리에 그 보기를 넣고, 답은 「id:보기」 칸에.
+   *  고른 게 없거나 「그 외·그때그때·모르」뿐이면 text 로 한 번만(id 그대로).
+   *  text 는 {보기} 없는 일반 문장으로 둔다 — repeatFrom 을 모르는 옛 앱도 그 문장을 그대로 보여 준다. */
   repeatFrom?: string;
-  textAlt?: string;
+  textEach?: string;
   required?: boolean;
   placeholder?: string;
 }
@@ -66,7 +67,7 @@ export function parseSurvey(id: string, raw: unknown): Survey | null {
       options: Array.isArray(o.options) ? o.options.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 80)).slice(0, 12) : undefined,
       optionsFrom: str(o.optionsFrom, 40) || undefined,
       repeatFrom: str(o.repeatFrom, 40) || undefined,
-      textAlt: str(o.textAlt, 200) || undefined,
+      textEach: str(o.textEach, 200) || undefined,
       showIf: si && typeof si.id === 'string'
         ? { id: si.id, includes: typeof si.includes === 'string' ? si.includes : undefined, minCount: typeof si.minCount === 'number' ? si.minCount : undefined }
         : undefined,
@@ -101,8 +102,9 @@ export function activeQuestions(s: Survey, answers: Record<string, SurveyAnswer>
     }
     if (q.repeatFrom) {
       const picks = asList(answers[q.repeatFrom]).filter((x) => !VAGUE.test(x) && !/그 외/.test(x)).slice(0, 4);
-      if (!picks.length) out.push({ ...q, text: q.textAlt ?? q.text.replaceAll('{보기}', '그 역') });
-      for (const p of picks) out.push({ ...q, id: `${q.id}:${p}`, text: q.text.replaceAll('{보기}', p) });
+      const each = q.textEach ?? q.text;
+      if (!picks.length || !each.includes('{보기}')) out.push(q);
+      else for (const p of picks) out.push({ ...q, id: `${q.id}:${p}`, text: each.replaceAll('{보기}', p) });
       continue;
     }
     if (q.optionsFrom) {
