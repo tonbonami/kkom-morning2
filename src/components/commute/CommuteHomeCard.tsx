@@ -21,6 +21,7 @@ import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
 import { CommuteCardHelper, UdaengDriveLine, type CommuteCardProps } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
+import { CommuteRideCard } from './CommuteRideCard';
 import KkomTxCard, { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
 import { PREVIEWS, PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, type Preview } from './commutePreview';
 import {
@@ -269,13 +270,13 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   const dayKey = commuteDayKey(effNow);
   const kind = openEvening ? 'evening' : plan.kind;
   const foldKey = `${dayKey}:${kind}`;
-  const folded = (kind === 'morning' || kind === 'evening') && !openEvening && fold === foldKey;
+  const folded = (kind === 'morning' || kind === 'evening' || kind === 'ride') && !openEvening && fold === foldKey;
   // 자리 — 몰리는 때면 위, 아니면 아래 꼼TX 칸(미리보기는 &commutePlace=1 일 때만 규칙대로, 아니면 위에 카드 + 아래 입구)
   const rush = isCommuteRush(settings, effNow, offDays);
   const topHasCard = obeyPlace ? rush : true;
   const gridShown = obeyPlace ? !rush : true;
   // 아래 칸엔 펼쳐진 아침·저녁 카드만(한 줄 안내는 꼼TX 입구 카드 아래 줄이 같은 말을 한다)
-  const cardKind = kind === 'morning' || kind === 'evening';
+  const cardKind = kind === 'morning' || kind === 'evening' || kind === 'ride';
   const showsHere = place === 'top' ? topHasCard : !topHasCard && cardKind;
   const wantLive = kind === 'evening' && !folded && showsHere;
   const st = settings.eveningStation ?? '';
@@ -400,6 +401,19 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
         </div>
       );
     }
+  } else if (kind === 'ride' && plan.kind === 'ride') {
+    // 평소 아침 열차가 떠난 뒤 — 갈아탈 열차·회사 도착(12/23 우댕 「갈아탈 열차가 나와야」)
+    const kp = kstParts(effNow);
+    content = (
+      <CommuteRideCard
+        ride={plan.ride}
+        nowMin={kp.hour * 60 + kp.minute + effNow.getUTCSeconds() / 60}
+        train={plan.train}
+        missedNext={plan.missedNext}
+        onToggle={toggle}
+        onOpenSettings={openSettings}
+      />
+    );
   } else if (kind === 'evening') {
     const v = eveningView(settings, live, effNow, timetable);
     content = 'line' in v

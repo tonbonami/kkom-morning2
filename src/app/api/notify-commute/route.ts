@@ -45,6 +45,7 @@ const FAKE_TT: CommuteTimetable = {
   morningItx: [{ dep: '07:40:00', arr: '08:00:00' }],
   evening: [{ dep: '18:05:00', arr: '18:31:00' }, { dep: '18:19:00', arr: '18:45:00' }, { dep: '18:33:00', arr: '18:59:00' }],
   itx: [{ dep: '18:24:00', arr: '18:42:00' }],
+  morningLegs: [],
 };
 
 const pushRef = () => doc(db, 'commutePush', 'kkomi');

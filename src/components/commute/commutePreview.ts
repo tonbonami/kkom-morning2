@@ -1,7 +1,7 @@
 // 출퇴근 카드 미리보기 값(?commute=…) — 홈 출퇴근 카드와 꼼TX 카드가 같이 쓴다. 가짜 값, Firestore·실시간 안 부름.
 import { COMMUTE_DEFAULT, type CommuteSettings, type CommuteTimetable } from '@/lib/commute';
 
-export const PREVIEWS = ['morning', 'evening', 'itx', 'fail', 'setup', 'line', 'table', 'tableitx', 'delay', 'live'] as const;
+export const PREVIEWS = ['morning', 'evening', 'itx', 'fail', 'setup', 'line', 'table', 'tableitx', 'delay', 'live', 'ride'] as const;
 export type Preview = (typeof PREVIEWS)[number];
 
 // 미리보기 값 — 실제 역 이름(설정에만 있음) 대신 노선 끝쪽 역을 쓴다.
@@ -16,6 +16,8 @@ export const PREVIEW_NOW: Record<Preview, string> = {
   table: '2026-12-22T18:10:00+09:00', tableitx: '2026-12-22T18:20:00+09:00', delay: '2026-12-22T18:10:00+09:00',
   // 「열차가 들어오는 띠」 시연(우댕 12/23 2안) — 아침 역으로 가는 길
   live: '2026-12-22T07:18:00+09:00',
+  // 출근 갈아타기(12/23) — 평소 마지막 열차(8:21)를 탄 뒤
+  ride: '2026-12-22T08:30:00+09:00',
 };
 // 미리보기 시간표 — 지어낸 값(실제 시간표는 Firestore 에만)
 export const PREVIEW_TT: CommuteTimetable = {
@@ -32,6 +34,12 @@ export const PREVIEW_TT: CommuteTimetable = {
     { dep: '22:10:00', arr: '22:36:00' }, { dep: '23:50:00', arr: '00:16:00' },
   ],
   itx: [{ dep: '18:24:00', arr: '18:42:00' }, { dep: '19:24:00', arr: '19:42:00' }],
+  // 출근 갈아타기 — 지어낸 길(실제 길은 Firestore 에만)
+  morningLegs: [
+    { line: '경의중앙선', from: '청량리', to: '왕십리', transferMin: 1,
+      runs: [{ dep: '08:51:00', arr: '08:56:00' }, { dep: '09:01:30', arr: '09:06:30' }, { dep: '09:12:00', arr: '09:17:00' }] },
+    { line: '2호선', from: '왕십리', to: '시청', runs: [], transferMin: 2, waitMin: 3, rideMin: 11 },
+  ],
 };
 
 /** 주소의 ?commute= 미리보기 이름(없으면 null). */
