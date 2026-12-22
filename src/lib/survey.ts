@@ -100,6 +100,22 @@ export function activeQuestions(s: Survey, answers: Record<string, SurveyAnswer>
   return out;
 }
 
+/** Firestore REST 값 → 보통 값(미리보기에서 문항 읽을 때만) */
+function fromRest(v: unknown): unknown {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if ('stringValue' in o) return o.stringValue;
+  if ('booleanValue' in o) return o.booleanValue;
+  if ('integerValue' in o) return Number(o.integerValue);
+  if ('doubleValue' in o) return o.doubleValue;
+  if ('arrayValue' in o) return (((o.arrayValue as { values?: unknown[] })?.values) ?? []).map(fromRest);
+  if ('mapValue' in o) {
+    const f = ((o.mapValue as { fields?: Record<string, unknown> })?.fields) ?? {};
+    return Object.fromEntries(Object.entries(f).map(([k, x]) => [k, fromRest(x)]));
+  }
+  return null;
+}
+
 const whoKey = (me: '우댕' | '꼼이') => (me === '우댕' ? 'udaeng' : 'kkomi');
 const DRAFT_KEY = (id: string) => `kkom-survey-draft:${id}`;
 
@@ -114,11 +130,22 @@ export function useSurvey(id: string, me: '우댕' | '꼼이' | null, preview = 
 
   useEffect(() => {
     if (preview) {
-      try {
-        const raw = localStorage.getItem(DRAFT_KEY(id));
-        setSurvey(raw ? parseSurvey(id, { ...JSON.parse(raw), open: true }) : null);
-      } catch { setSurvey(null); }
-      return;
+      let raw: string | null = null;
+      try { raw = localStorage.getItem(DRAFT_KEY(id)); } catch { /* */ }
+      if (raw) {
+        try { setSurvey(parseSurvey(id, { ...JSON.parse(raw), open: true })); } catch { setSurvey(null); }
+        return;
+      }
+      // 기기 안 초안이 없으면 넣어 둔 문항을 읽기만(시연 모드는 Firestore 네트워크를 꺼 두므로 REST 로) — 피클 검수용
+      let alive = true;
+      const pid = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+      if (pid) {
+        fetch(`https://firestore.googleapis.com/v1/projects/${pid}/databases/(default)/documents/surveys/${encodeURIComponent(id)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => { if (alive) setSurvey(j?.fields ? parseSurvey(id, { ...(fromRest({ mapValue: { fields: j.fields } }) as object), open: true }) : null); })
+          .catch(() => { if (alive) setSurvey(null); });
+      }
+      return () => { alive = false; };
     }
     if (!me || isDemo()) return;
     const offS = onSnapshot(doc(db, 'surveys', id), (snap) => setSurvey(parseSurvey(id, snap.data())), () => setSurvey(null));
