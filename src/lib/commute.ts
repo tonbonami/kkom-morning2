@@ -7,12 +7,12 @@
 //    있으면 아침 열차를 눌러 고르고, 저녁은 실시간이 없거나 끊겨도 시간표로 보여 주고, ITX·도착 시각도 시간표로.
 //  · 꼼이 폰 열차 알림·연착·코레일 소식은 /api/notify-commute(5분 크론) — 글은 commuteLine.ts morningPush 등.
 //  · 기획: art/commute/gpt-answer.md(평일만·출퇴근 무렵만 펼침·ITX 는 10분 넘게 빠를 때만), 시안 art/commute/DESIGN_ROUTE.md
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { deleteField, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { isDemo, settleDemoWrite } from './demo';
 import { isPractice } from './practice';
-import { parseCommute, parseTimer, parseTimetable, COMMUTE_DEFAULT, type CommuteSettings, type CommuteTimer, type CommuteTimetable } from './commuteLine';
+import { commuteDayKey, parseCommute, parseOffDays, parseTimer, parseTimetable, COMMUTE_DEFAULT, type CommuteSettings, type CommuteTimer, type CommuteTimetable } from './commuteLine';
 
 // 계산·설정 모양은 서버 크론과 같이 쓰려고 commuteLine.ts(순수)에 있다.
 export * from './commuteLine';
@@ -41,10 +41,15 @@ export function useCommuteSettings(off = false): {
   save: (next: CommuteSettings) => Promise<boolean>;
   /** 카드 「3분 전 알림」 — 열차 하나 맞추기(null 이면 끄기). 크론(/api/notify-commute)이 보고 알린다. */
   setTimer: (t: CommuteTimer | null) => Promise<boolean>;
+  /** 쉬는 날 'YYYY-MM-DD' 목록(userPrefs/kkomi.commuteOff) — 그날 열차 알림을 크론이 안 보낸다 */
+  offDays: string[];
+  setDayOff: (ymd: string, on: boolean) => Promise<boolean>;
 } {
   const [settings, setSettings] = useState<CommuteSettings>(COMMUTE_DEFAULT);
   const [timetable, setTimetable] = useState<CommuteTimetable | null>(null);
   const [timer, setTimerState] = useState<CommuteTimer | null>(null);
+  const [offDays, setOffDays] = useState<string[]>([]);
+  const offRef = useRef<string[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -63,6 +68,9 @@ export function useCommuteSettings(off = false): {
         setSettings(next);
         setTimetable(tt);
         setTimerState(parseTimer(snap.data()?.commuteTimer));
+        const od = parseOffDays(snap.data()?.commuteOff);
+        offRef.current = od;
+        setOffDays(od);
         setLoaded(true);
         try {
           localStorage.setItem(CACHE_KEY, JSON.stringify(next));
@@ -98,5 +106,20 @@ export function useCommuteSettings(off = false): {
     }
   }, [off]);
 
-  return { settings, timetable, timer, loaded, save, setTimer };
+  // 「오늘 쉬기」·「내일 쉬기」(우댕 12/22 「쉬기 넣어」). 지난 날은 쓸 때 같이 지운다.
+  const setDayOff = useCallback(async (ymd: string, on: boolean) => {
+    const today = commuteDayKey(new Date());
+    const next = Array.from(new Set([...offRef.current.filter((d) => d >= today && d !== ymd), ...(on ? [ymd] : [])])).sort();
+    offRef.current = next;
+    setOffDays(next);
+    if (off || isPractice()) return true; // 연습 모드는 화면에서만
+    try {
+      await settleDemoWrite(setDoc(doc(db, 'userPrefs', PREF_DOC), { commuteOff: next }, { merge: true }));
+      return true;
+    } catch {
+      return false;
+    }
+  }, [off]);
+
+  return { settings, timetable, timer, loaded, save, setTimer, offDays, setDayOff };
 }

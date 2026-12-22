@@ -8,7 +8,10 @@
 //    실시간이 오면 시간표와 맞춰 「시간표보다 n분 늦게 와요」를 붙인다.
 //  · 「3분 전 알림」 단추(꼼이 화면만): 그 열차 하나를 userPrefs/kkomi.commuteTimer 에 맞추고, 1분 크론이 3분 전에 꼼이 폰으로 보낸다.
 //    아침 탈 열차는 설정 「3분 전 알림」이 켜져 있으면 자동이라 단추를 안 띄운다.
-//  · 미리보기: ?commute=morning|evening|itx|fail|setup|line|table|tableitx|delay (+ &commuteAs=kkomi 면 꼼이 화면, &commuteAt=ISO 면 그 시각) — 가짜 값, Firestore·실시간 안 부름.
+//  · 미리보기: ?commute=morning|evening|itx|fail|setup|line|table|tableitx|delay (+ &commuteAs=kkomi 면 꼼이 화면, &commuteAt=ISO 면 그 시각,
+//    &commuteOff=1 이면 쉬는 날로 시작) — 가짜 값, Firestore·실시간 안 부름.
+//  · 「오늘 쉬기」(우댕 12/22 「쉬기 넣어」): 아침 카드 단추·설정 시트 맨 위(밤엔 「내일 쉬기」) → userPrefs/kkomi.commuteOff.
+//    그날은 위쪽 카드가 「오늘은 쉬어요 · 다시 켜기」 한 줄, 크론은 그날 열차 알림을 안 보낸다(소식·직접 맞춘 3분 전은 감).
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
@@ -17,7 +20,7 @@ import { CommuteSettingsSheet } from './CommuteSettingsSheet';
 import { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
 import { PREVIEWS, PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, type Preview } from './commutePreview';
 import {
-  commuteDayKey, etaMinOf, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
+  commuteDayAhead, commuteDayKey, etaMinOf, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
   toHms, toMin, toMinSec, useCommuteSettings,
   COMMUTE_DEFAULT, LOCAL_MIN_PER_STOP, ITX_MIN_PER_STOP,
   type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
@@ -174,6 +177,9 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
   const [now, setNow] = useState(() => new Date());
   const [live, setLive] = useState<Live>(null);
   const [previewSettings, setPreviewSettings] = useState<CommuteSettings>(PREVIEW_SETTINGS);
+  // 미리보기 쉬는 날 — &commuteOff=1 이면 그때 「쉬기」가 가리키는 날을 쉬는 날로 시작
+  const [previewOff, setPreviewOff] = useState<string[] | null>(null);
+  const [previewOffFlag, setPreviewOffFlag] = useState(false);
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
@@ -181,6 +187,7 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
     const pv = (PREVIEWS as readonly string[]).includes(q ?? '') ? (q as Preview) : null;
     setPreview(pv);
     setAsKkomi(Boolean(pv) && sp.get('commuteAs') === 'kkomi');
+    setPreviewOffFlag(Boolean(pv) && sp.get('commuteOff') === '1');
     setDemo(isDemo());
     try { setFold(localStorage.getItem(FOLD_KEY)); } catch {}
     if (sp.get('commuteSettings') === '1') {
@@ -199,12 +206,22 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
 
   const me = asKkomi ? '꼼이' : realMe;
   const off = !mounted || demo || preview !== null;
-  const { settings: saved, timetable: savedTt, timer: savedTimer, loaded, save, setTimer } = useCommuteSettings(off);
+  const { settings: saved, timetable: savedTt, timer: savedTimer, loaded, save, setTimer, offDays: savedOff, setDayOff } = useCommuteSettings(off);
   const [previewTimer, setPreviewTimer] = useState<CommuteTimer | null>(null);
   const settings = preview === 'setup' ? { ...previewSettings, morningTrains: [] } : preview ? previewSettings : saved;
   const timetable = preview ? (preview === 'evening' || preview === 'itx' ? null : PREVIEW_TT) : savedTt;
   const effNow = useMemo(() => (preview ? previewNowOf(preview) : now), [preview, now]);
-  const plan = planCommute(settings, effNow, timetable);
+  const dayAhead = commuteDayAhead(settings, effNow);
+  const offDays = preview ? (previewOff ?? (previewOffFlag && dayAhead ? [dayAhead.ymd] : [])) : savedOff;
+  const toggleOff = (ymd: string, on: boolean) => {
+    if (preview) setPreviewOff(on ? Array.from(new Set([...offDays, ymd])) : offDays.filter((d) => d !== ymd));
+    else {
+      void setDayOff(ymd, on);
+      // 그날 맞춰 둔 「3분 전 알림」도 같이 끈다(쉬는 날엔 크론이 직접 맞춘 알림만 보내므로)
+      if (on && savedTimer && savedTimer.day === ymd && !savedTimer.fired) void setTimer(null);
+    }
+  };
+  const plan = planCommute(settings, effNow, timetable, offDays);
   const dayKey = commuteDayKey(effNow);
   const kind = openEvening ? 'evening' : plan.kind;
   const foldKey = `${dayKey}:${kind}`;
@@ -250,6 +267,11 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
           choices={morningChoices(timetable)}
           itxChoices={morningItxTimes(timetable)}
           choicesNote={timetable?.basis}
+          dayOff={dayAhead ? {
+            label: dayAhead.label,
+            on: offDays.includes(dayAhead.ymd),
+            onToggle: () => toggleOff(dayAhead.ymd, !offDays.includes(dayAhead.ymd)),
+          } : undefined}
           saving={saving}
           onClose={() => setSheetOpen(false)}
           onSave={async (next) => {
@@ -303,6 +325,8 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
       later: plan.later ? [{ time: plan.later, kind: 'local' }] : [],
       onToggle: me === '우댕' ? () => setUdaengOpen(false) : toggle,
       onOpenSettings: openSettings,
+      // 「오늘 쉬기」 — 꼼이 화면만(연차·재택 날 그날 열차 알림 끄기, 자정 지나면 저절로 다시 켜짐)
+      onDayOff: me === '꼼이' && dayAhead?.label === '오늘' ? () => toggleOff(dayAhead.ymd, true) : undefined,
     };
     // 시간표에서 그 열차의 정확한 출발(초까지). 설정 「3분 전 알림」이 그 열차를 이미 자동으로 맡으면 단추는 안 띄운다.
     const tm = toMin(plan.target.padStart(5, '0'));
@@ -326,8 +350,10 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
           onOpenSettings={openSettings}
           onOpenItx={() => window.open(ITX_URL, '_blank', 'noopener')}
         />;
+  } else if (plan.kind === 'off' && me === '꼼이') {
+    content = <OneLine text={plan.text} action="다시 켜기" onClick={() => toggleOff(plan.ymd, false)} />;
   } else if (plan.kind === 'line' && me === '꼼이') {
-    content = <OneLine text={plan.text} action={plan.expandable ? '보기' : undefined}
+    content = <OneLine text={plan.text} action={plan.expandable ? plan.action ?? '보기' : undefined}
       onClick={plan.expandable ? () => setOpenEvening(true) : undefined} />;
   }
 

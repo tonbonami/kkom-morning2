@@ -6,7 +6,7 @@
 // 누르면 홈 위쪽 CommuteHomeCard 가 가진 설정 시트를 연다(window 이벤트 — 시트는 그 카드가 document.body 로 띄움).
 import React, { useEffect, useState } from 'react';
 import { ChevronRight, Train } from 'lucide-react';
-import { commuteEntryLines, useCommuteSettings } from '@/lib/commute';
+import { commuteDayAhead, commuteEntryLines, useCommuteSettings } from '@/lib/commute';
 import { isDemo } from '@/lib/demo';
 import { PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, readCommutePreview, type Preview } from './commutePreview';
 
@@ -44,12 +44,12 @@ export default function KkomTxCard() {
   const [demo, setDemo] = useState(false);
   const [now, setNow] = useState(() => new Date());
   // 미리보기(?commute=…, 검수용): 홈 출퇴근 카드와 같은 가짜 설정·시간표. &commuteAt=ISO 로 시각을 바꿔 볼 수 있다.
-  const [preview, setPreview] = useState<{ pv: Preview; at: Date } | null>(null);
+  const [preview, setPreview] = useState<{ pv: Preview; at: Date; off: boolean } | null>(null);
   useEffect(() => {
     setDemo(isDemo());
     const pv = readCommutePreview();
     if (pv) {
-      setPreview({ pv, at: previewNowOf(pv) });
+      setPreview({ pv, at: previewNowOf(pv), off: new URLSearchParams(window.location.search).get('commuteOff') === '1' });
       return;
     }
     const id = window.setInterval(() => setNow(new Date()), 60_000);
@@ -58,7 +58,11 @@ export default function KkomTxCard() {
   const saved = useCommuteSettings(demo || preview !== null);
   const settings = preview ? (preview.pv === 'setup' ? { ...PREVIEW_SETTINGS, morningTrains: [] } : PREVIEW_SETTINGS) : saved.settings;
   const timetable = preview ? PREVIEW_TT : saved.timetable;
-  const { main, sub } = commuteEntryLines(settings, timetable, preview ? preview.at : now);
+  const at = preview ? preview.at : now;
+  // 쉬는 날(userPrefs/kkomi.commuteOff). 미리보기는 &commuteOff=1 이면 그때 「쉬기」가 가리키는 날.
+  const previewOffDay = preview && preview.off ? commuteDayAhead(settings, at)?.ymd : undefined;
+  const offDays = preview ? (previewOffDay ? [previewOffDay] : []) : saved.offDays;
+  const { main, sub } = commuteEntryLines(settings, timetable, at, offDays);
   return (
     <button
       onClick={() => window.dispatchEvent(new Event(COMMUTE_SETTINGS_EVENT))}

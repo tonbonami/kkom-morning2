@@ -143,15 +143,22 @@ export function parseTimetable(raw: unknown): CommuteTimetable | null {
     basis: typeof r.basis === 'string' ? r.basis.slice(0, 80) : '',
     morning: rows(r.morning),
     morningItx: rows(r.morningItx),
-    evening: rows(r.evening),
+    // eveningAll = 첫차~막차 전부(12/22 밤 우댕 「엑셀도 받아」, 코레일 평일 시각표 xlsx). 옛 앱(새로 안 켠 폰)은 evening(17~21:30)만 읽어
+    // 꼼TX 가 밤에 늦은 열차를 말하지 않게 칸을 따로 둔다.
+    evening: rows(Array.isArray(r.eveningAll) && r.eveningAll.length ? r.eveningAll : r.evening),
     itx: rows(r.itx),
   };
   return tt.morning.length || tt.evening.length ? tt : null;
 }
 
 export type Run = { dep: number; arr: number };
+// 막차처럼 자정 넘어 닿는 열차(23시대 출발 → 0시대 도착)는 도착에 하루(1440분)를 더한다 — fmtMin 이 0:xx 로 다시 보여 준다.
 export const runsOf = (list: TtRow[] = []): Run[] =>
-  list.map((x) => ({ dep: toMinSec(x.dep), arr: toMinSec(x.arr) })).filter((x) => x.arr > x.dep);
+  list.map((x) => {
+    const dep = toMinSec(x.dep);
+    const arr0 = toMinSec(x.arr);
+    return { dep, arr: arr0 < dep ? arr0 + 1440 : arr0 };
+  }).filter((x) => x.arr > x.dep && x.arr - x.dep < 180);
 export const median = (xs: number[]) => {
   if (!xs.length) return null;
   const v = [...xs].sort((a, b) => a - b);
@@ -178,14 +185,43 @@ export function matchDelay(arriveHere: number, runs: Run[], key: 'dep' | 'arr'):
   return run ? { run, delayMin: Math.round(arriveHere - run[key]) } : null;
 }
 
+const DOW_KO = ['일', '월', '화', '수', '목', '금', '토'];
+
+// ─── 쉬는 날 (12/22 우댕 「쉬기 넣어」 — 연차·재택 날 그날 열차 알림 끄기) ─────────
+/** userPrefs/kkomi.commuteOff — 기차 안 타는 날 'YYYY-MM-DD' 목록. 그날 하루 열차 알림(아침·저녁·3분 전·연착)을 쉬고, 날이 지나면 저절로 끝. */
+export function parseOffDays(raw: unknown): string[] {
+  return Array.isArray(raw)
+    ? Array.from(new Set(raw.filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)))).sort().slice(-14)
+    : [];
+}
+/**
+ * 「쉬기」가 가리키는 출근날 — 오늘 퇴근 무렵(eveningTo)이 아직 안 끝난 평일이면 오늘, 그 뒤 밤·주말이면 다음 출근날.
+ * (연차 날 아침 7:30 알림에 안 깨려면 전날 밤에 「내일 쉬기」를 눌러야 해서)
+ */
+export function commuteDayAhead(s: CommuteSettings, now: Date): { ymd: string; label: string } | null {
+  const t = kstToday(now);
+  if (isWorkday(t.y, t.m, t.d) && t.min < toMin(s.eveningTo)) return { ymd: t.ymd, label: '오늘' };
+  for (let i = 1; i <= 14; i++) {
+    const d = new Date(Date.UTC(t.y, t.m - 1, t.d + i));
+    const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate();
+    if (isWorkday(y, m, dd)) {
+      return { ymd: `${y}-${pad(m)}-${pad(dd)}`, label: i === 1 ? '내일' : i <= 6 ? `${DOW_KO[d.getUTCDay()]}요일` : `${m}/${dd}` };
+    }
+  }
+  return null;
+}
+
 // ─── 홈 「꼼TX」 입구 카드 한 줄 (12/22 우댕 「입구가 없잖아 … 꼼tx 카드 만들어」) ─────
 // 위쪽 출퇴근 카드는 정해진 시간에만 뜬다. 꼼TX 카드는 늘 있고, 지금 기준 다음 할 일 한 줄 + 알림 상태 한 줄.
-const DOW_KO = ['일', '월', '화', '수', '목', '금', '토'];
-export function commuteEntryLines(s: CommuteSettings, tt: CommuteTimetable | null, now: Date): { main: string; sub: string } {
+export function commuteEntryLines(s: CommuteSettings, tt: CommuteTimetable | null, now: Date, offDays: string[] = []): { main: string; sub: string } {
   const sub = s.pushOn
     ? `꼼이 폰 기차 알림 켬 · 아침 ${fmtMin(toMin(s.pushMorningFrom))} · 저녁 ${fmtMin(toMin(s.pushEveningFrom))}`
     : '꼼이 폰 기차 알림 꺼짐';
   if (!s.homeStation || !s.eveningStation) return { main: '역과 평소 열차를 먼저 정해요', sub: '누르면 설정이 열려요' };
+  const ahead = commuteDayAhead(s, now);
+  if (ahead && offDays.includes(ahead.ymd)) {
+    return { main: `${ahead.label}은 쉬어요 · 기차 알림 꺼 둠`, sub: ahead.label === '오늘' ? '자정이 지나면 다시 켜져요' : '그날 하루만 쉬어요 · 누르면 다시 켤 수 있어요' };
+  }
   const t = kstToday(now);
   const lead = s.driveMin + s.bufferMin;
   const trains = s.morningTrains.map(toMin).sort((a, b) => a - b);
@@ -218,14 +254,16 @@ export function commuteEntryLines(s: CommuteSettings, tt: CommuteTimetable | nul
   }
   // 아침 열차를 아직 안 골랐으면 오전엔 고르라고만(퇴근 열차를 아침부터 보여 주지 않게)
   if (!trains.length && t.min < 12 * 60) return { main: '아침 탈 열차를 골라 주세요', sub: '누르면 설정이 열려요' };
-  // 저녁 — 시간표의 다음 집 가는 열차(퇴근 알림 시작 전이면 그 시각부터)
+  // 저녁 — 시간표의 다음 집 가는 열차(퇴근 알림 시작 전이면 그 시각부터). 퇴근 무렵(eveningTo, 기본 21:00)까지만.
   // 퇴근 카드가 펼쳐진 뒤(eveningFrom~)엔 위쪽 카드와 같은 「지금 다음 열차」, 그 전엔 퇴근 알림 시각부터
-  const evRuns = runsOf(tt?.evening);
-  const from = t.min >= toMin(s.eveningFrom) ? t.min : Math.max(t.min, toMin(s.pushOn ? s.pushEveningFrom : s.eveningFrom));
-  const run = evRuns.find((x) => x.dep >= from);
-  if (run) return { main: `${t.min < from ? '퇴근 ' : ''}${fmtMin(run.dep)} 열차 · ${s.homeStation} ${fmtMin(run.arr)} 도착`, sub };
-  // 표의 마지막 열차 뒤엔 내일 줄(이미 퇴근한 밤에 늦은 열차 얘기를 하지 않게 — 우댕 12/22 「이미 퇴근했는데도?」).
-  // 표가 21:30 무렵까지라 「오늘 열차는 끝났어요」라고는 하지 않는다(실제 막차는 더 늦다 — 듀엣 12/22).
+  if (t.min < toMin(s.eveningTo)) {
+    const evRuns = runsOf(tt?.evening);
+    const from = t.min >= toMin(s.eveningFrom) ? t.min : Math.max(t.min, toMin(s.pushOn ? s.pushEveningFrom : s.eveningFrom));
+    const run = evRuns.find((x) => x.dep >= from);
+    if (run) return { main: `${t.min < from ? '퇴근 ' : ''}${fmtMin(run.dep)} 열차 · ${s.homeStation} ${fmtMin(run.arr)} 도착`, sub };
+  }
+  // 퇴근 무렵이 끝난 밤엔 내일 줄 — 위쪽 카드와 같이 넘어간다(이미 퇴근한 밤에 늦은 열차 얘기를 하지 않게 — 우댕 12/22 「이미 퇴근했는데도?」).
+  // 늦은 열차(막차까지, 12/22 코레일 시각표 엑셀로 채움)는 위쪽 카드 「늦은 열차」를 눌러야 보인다.
   const tm = new Date(Date.UTC(t.y, t.m - 1, t.d + 1));
   if (isWorkday(tm.getUTCFullYear(), tm.getUTCMonth() + 1, tm.getUTCDate())) return { main: morningOf('내일 '), sub };
   return { main: tt ? '내일은 쉬는 날이에요' : '퇴근 무렵 열차를 알려 드려요', sub };
@@ -234,8 +272,10 @@ export function commuteEntryLines(s: CommuteSettings, tt: CommuteTimetable | nul
 // ─── 지금 무엇을 보여 줄지 ───────────────────────────────────────────
 export type CommutePlan =
   | { kind: 'hidden' }
-  /** 접힌 한 줄. expandable 이면 「보기」로 저녁 실시간을 펼친다 */
-  | { kind: 'line'; text: string; expandable: boolean }
+  /** 접힌 한 줄. expandable 이면 「보기」(action 이 있으면 그 글)로 저녁 실시간·시간표를 펼친다 */
+  | { kind: 'line'; text: string; expandable: boolean; action?: string }
+  /** 쉬는 날(commuteOff) — 「다시 켜기」 한 줄 */
+  | { kind: 'off'; text: string; ymd: string }
   /** 설정이 덜 됐다는 한 줄(누르면 설정) */
   | { kind: 'setup'; text: string }
   | { kind: 'morning'; leaveAt: string | null; target: string; later: string | null; missed?: string }
@@ -258,7 +298,7 @@ export function commuteDayKey(now: Date): string {
   return kstToday(now).ymd;
 }
 
-export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable | null): CommutePlan {
+export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable | null, offDays: string[] = []): CommutePlan {
   if (!s.enabled) return { kind: 'hidden' };
   const t = kstToday(now);
   if (!isWorkday(t.y, t.m, t.d)) return { kind: 'hidden' };
@@ -268,6 +308,9 @@ export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable
   const hasEveningStation = Boolean(s.eveningStation);
   const evFrom = toMin(s.eveningFrom);
   const evTo = toMin(s.eveningTo);
+
+  // 오늘 쉬는 날 — 퇴근 무렵이 끝날 때까지 한 줄(누르면 다시 켜기). 그 뒤 밤은 아래 내일 줄.
+  if (t.min < evTo && offDays.includes(t.ymd)) return { kind: 'off', text: '오늘은 쉬어요 · 기차 알림 꺼 둠', ymd: t.ymd };
 
   // 아침 창: 가장 이른 「나갈 시각」 2시간 전 ~ 마지막 열차 시각. 열차를 안 넣었으면 05:30~09:30 동안 설정 안내.
   const mStart = trains.length ? Math.max(240, trains[0] - lead - 120) : 330;
@@ -305,12 +348,15 @@ export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable
   }
   if (t.min < evFrom) return { kind: 'line', text: '퇴근 무렵에 다시 펼쳐져요', expandable: hasEveningStation };
 
-  // 저녁 창이 끝난 밤 — 내일이 출근날이면 내일 아침 한 줄
+  // 저녁 창이 끝난 밤 — 내일이 출근날이면 내일 아침 한 줄. 「늦은 열차」로 막차까지 펼친다(시간표가 있으면 남은 열차가 있을 때만).
+  const late = hasEveningStation && (!tt || runsOf(tt.evening).some((x) => x.dep >= t.min));
+  const lateLine = (text: string): CommutePlan => ({ kind: 'line', text, expandable: late, action: late ? '늦은 열차' : undefined });
   const tm = new Date(Date.UTC(t.y, t.m - 1, t.d + 1));
-  if (!trains.length || !isWorkday(tm.getUTCFullYear(), tm.getUTCMonth() + 1, tm.getUTCDate())) {
-    return hasEveningStation ? { kind: 'line', text: '늦은 퇴근이면 열어 보세요', expandable: true } : { kind: 'hidden' };
-  }
-  return { kind: 'line', text: `내일 첫 열차 ${fmtMin(trains[0])} · ${fmtMin(trains[0] - lead)}에 나가면 돼요`, expandable: hasEveningStation };
+  const tmYmd = `${tm.getUTCFullYear()}-${pad(tm.getUTCMonth() + 1)}-${pad(tm.getUTCDate())}`;
+  if (!trains.length) return late ? lateLine('늦은 퇴근이면 열어 보세요') : { kind: 'hidden' };
+  if (!isWorkday(tm.getUTCFullYear(), tm.getUTCMonth() + 1, tm.getUTCDate())) return late ? lateLine('내일은 쉬는 날이에요') : { kind: 'hidden' };
+  if (offDays.includes(tmYmd)) return lateLine('내일은 쉬어요 · 기차 알림 꺼 둠');
+  return lateLine(`내일 첫 열차 ${fmtMin(trains[0])} · ${fmtMin(trains[0] - lead)}에 나가면 돼요`);
 }
 
 // ─── 실시간 ─────────────────────────────────────────────────────────

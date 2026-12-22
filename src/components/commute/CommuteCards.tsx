@@ -9,6 +9,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
   Bell,
+  BellOff,
   BellRing,
   Car,
   ChevronDown,
@@ -60,6 +61,8 @@ export interface CommuteCardProps {
   /** 「3분 전 알림」 단추 — 'off' 맞추기 전, 'on' 맞춤, 'sent' 보냄. 없으면 단추 없음 */
   timerState?: 'off' | 'on' | 'sent';
   onTimer?: () => void;
+  /** 「오늘 쉬기」(우댕 12/22 「쉬기 넣어」) — 연차·재택 날 그날 열차 알림 끄기. 없으면 단추 없음 */
+  onDayOff?: () => void;
 }
 
 interface DerivedCommute {
@@ -240,7 +243,7 @@ function CardFooter({
   d: DerivedCommute;
   prominentItx?: boolean;
 }): React.JSX.Element | null {
-  const hasLeft = Boolean(d.showItx || p.onOpenSettings || p.onToggle || p.onTimer);
+  const hasLeft = Boolean(d.showItx || p.onOpenSettings || p.onToggle || p.onTimer || p.onDayOff);
   if (!hasLeft && !p.charImg) return null;
 
   return (
@@ -282,6 +285,21 @@ function CardFooter({
               <BellRing className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
             )}
             {p.timerState === 'off' ? '3분 전 알림' : p.timerState === 'on' ? '3분 전 알림 켬' : '알림 보냄'}
+          </button>
+        )}
+
+        {p.onDayOff && (
+          <button
+            type="button"
+            onClick={p.onDayOff}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-[14px] px-2.5 text-[13px] font-medium text-[var(--sd-muted)] transition-colors hover:bg-[var(--sd-surface-2)] hover:text-[var(--sd-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-line)]"
+          >
+            <BellOff
+              className="h-3.5 w-3.5 shrink-0"
+              strokeWidth={1.9}
+              aria-hidden="true"
+            />
+            오늘 쉬기
           </button>
         )}
 

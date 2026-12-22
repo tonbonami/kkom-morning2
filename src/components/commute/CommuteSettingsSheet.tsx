@@ -267,6 +267,8 @@ export function CommuteSettingsSheet(p: {
   choicesNote?: string;
   /** choices 중 ITX 인 시각 — 칩에 「ITX」를 붙인다 */
   itxChoices?: string[];
+  /** 쉬는 날(우댕 12/22 「쉬기 넣어」) — label 은 오늘·내일·월요일. 누르면 바로 적용(저장 단추와 따로) */
+  dayOff?: { label: string; on: boolean; onToggle: () => void };
 }): React.JSX.Element {
   const { open, value, onClose, onSave, saving = false, choices = [], choicesNote, itxChoices = [] } = p;
   const shouldReduceMotion = useReducedMotion();
@@ -448,6 +450,35 @@ export function CommuteSettingsSheet(p: {
 
             {/* 스크롤 본문 */}
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain border-t border-[var(--sd-line)] px-5">
+              {/* 0. 쉬는 날 — 연차·재택 날 그날 열차 알림 끄기. 밤엔 다음 출근날(연차 날 아침 알림에 안 깨게). 저장 단추와 따로 바로 적용. */}
+              {p.dayOff && (
+                <section className="border-b border-[var(--sd-line)] py-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-[var(--sd-cardlabel)]">
+                        쉬는 날
+                      </h3>
+                      <p className="mt-1 text-[13px] leading-snug text-[var(--sd-muted)]">
+                        {p.dayOff.on
+                          ? `${p.dayOff.label}은 기차 알림을 쉬어요. 그날이 지나면 저절로 다시 켜져요.`
+                          : `연차·재택처럼 기차를 안 타면 ${p.dayOff.label} 하루 기차 알림을 꺼요.`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={p.dayOff.onToggle}
+                      aria-pressed={p.dayOff.on}
+                      className={`inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-[14px] px-3.5 text-[14px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-rel)] ${
+                        p.dayOff.on
+                          ? 'border border-[var(--sd-line)] bg-[var(--sd-card-solid)] text-[var(--sd-ink)]'
+                          : 'bg-[var(--sd-rel-soft)] text-[var(--sd-rel)]'
+                      }`}
+                    >
+                      {p.dayOff.on ? '다시 켜기' : `${p.dayOff.label} 쉬기`}
+                    </button>
+                  </div>
+                </section>
+              )}
               {/* 꺼짐 상태일 때 세부 설정 구역이 흐려짐 */}
               <fieldset
                 disabled={!draft.enabled || saving}

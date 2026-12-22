@@ -23,7 +23,7 @@ import { fetchCommuteLive } from '@/lib/commuteLive.server';
 import { fetchKorailNews } from '@/lib/commuteNews.server';
 import {
   commuteNewsKind, delayFrom, delayPush, etaMinOf, eveningPush, isCommuteNews, NEWS_PUSH_TITLE, isWorkday, kstToday, matchDelay, morningPush, morningTarget,
-  parseCommute, parseTimer, parseTimetable, preAlertPush, runsOf, toMin, toMinSec, PRE_MIN,
+  parseCommute, parseOffDays, parseTimer, parseTimetable, preAlertPush, runsOf, toMin, toMinSec, PRE_MIN,
   type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type PushMsg,
 } from '@/lib/commuteLine';
 
@@ -86,11 +86,13 @@ export async function GET(req: NextRequest) {
   let s: CommuteSettings;
   let tt: CommuteTimetable | null;
   let timer: CommuteTimer | null = null;
+  let offDays: string[] = [];
   if (fake) {
     s = parseCommute(FAKE_SETTINGS);
     tt = FAKE_TT;
     const tq = url.searchParams.get('timer'); // 시험: &timer=18:19:00
     if (tq) timer = parseTimer({ day: t.ymd, kind: toMinSec(tq) < 720 ? 'morning' : 'evening', dep: tq });
+    if (url.searchParams.get('off') === '1') offDays = [t.ymd]; // 시험: &off=1 이면 오늘 쉬는 날
   } else {
     await ensureServerFirebaseAuth();
     const raw = (await getDoc(doc(db, 'userPrefs', 'kkomi'))).data();
@@ -98,9 +100,14 @@ export async function GET(req: NextRequest) {
     s = parseCommute(raw.commute);
     tt = parseTimetable(raw.commuteTimetable);
     timer = parseTimer(raw.commuteTimer);
+    offDays = parseOffDays(raw.commuteOff);
   }
 
   const out: Record<string, unknown> = { at: `${t.ymd} ${Math.floor(nowMin / 60)}:${String(nowMin % 60).padStart(2, '0')}` };
+  // 쉬는 날(우댕 12/22 「쉬기 넣어」, 연차·재택) — 그날 열차 알림·3분 전 자동·연착은 안 보낸다.
+  // 꼼이가 카드에서 직접 맞춘 3분 전(타이머)과 코레일 파업 소식은 그대로 간다.
+  const dayOff = offDays.includes(t.ymd);
+  if (dayOff) out.dayOff = true;
   // 이번 차례에 이미 말한 열차(같은 분에 「퇴근 열차 18:03」과 「18:03 열차 3분 전」이 겹치지 않게 — 피클 12/22)
   const told = new Set<number>();
   const send = async (key: string, msg: PushMsg, evenIfOpen = false) => {
@@ -114,7 +121,7 @@ export async function GET(req: NextRequest) {
   const live = (dir: 'down' | 'up'): Promise<LiveResp | null> =>
     (liveCache[dir] ??= fake || !s.eveningStation ? Promise.resolve(null) : fetchCommuteLive(s.eveningStation, s.homeStation ?? '', dir));
   const every5 = nowMin % 5 === 0 || dry;
-  const workday = isWorkday(t.y, t.m, t.d);
+  const workday = isWorkday(t.y, t.m, t.d) && !dayOff;
 
   // ① 열차 알림 + ② 연착 — 평일만. 창 시작 시각에 한 번(1분 크론이라 정각에), 연착은 5분마다 본다.
   if (s.pushOn && tt && workday) {
