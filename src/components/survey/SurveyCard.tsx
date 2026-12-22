@@ -45,7 +45,7 @@ export default function SurveyCard({ me, surveyId = 'commute1' }: { me: '우댕'
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-bold leading-snug tracking-[-0.01em] text-[var(--sd-ink)]">{survey.title}</span>
           <span className="mt-0.5 block text-[13px] leading-snug text-[var(--sd-muted)]">
-            {started ? '하던 데서 이어서 해요' : '1분이면 끝나요 · 누르기만 하면 돼요'}
+            {started ? '하던 데서 이어서 해요' : survey.cardSub ?? '1분이면 끝나요 · 누르기만 하면 돼요'}
           </span>
         </span>
         <span className="shrink-0 rounded-full bg-[var(--sd-rel-soft)] px-3.5 py-2 text-[14px] font-semibold text-[var(--sd-rel)]">

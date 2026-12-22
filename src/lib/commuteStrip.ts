@@ -31,22 +31,25 @@ export function stripPos(stations: string[], t: StripTrain): number | null {
   return t.status === 0 ? i - 0.24 : t.status === 1 ? i : i + 0.46;
 }
 
-/** 큰 줄 한 마디 — 「3정거장 전 출발 · 약 7분」, 「곧 들어와요」, 「도착했어요」 */
-export function stripHeadline(stations: string[], myIndex: number, t: StripTrain, delayMin = 0): string {
+/** 큰 줄 한 마디 — 「약 7분 뒤 와요」, 「곧 들어와요」, 「도착했어요」 (12/23 뮤즈: 몇 분 뒤가 먼저 읽히게, 위치는 그림·아래 줄이)
+ *  분 수는 지금 위치에서 남은 정거장으로만 센다 — 실시간 위치엔 늦은 만큼이 이미 들어 있어 지연 분을 또 더하면 두 번 셈.
+ *  「n분 늦어짐」(시간표 대비)은 화면이 따로 붙인다. */
+export function stripHeadline(stations: string[], myIndex: number, t: StripTrain): string {
   const i = stations.indexOf(t.at);
   if (i < 0) return '열차 위치를 찾는 중이에요';
   const n = myIndex - i;
   if (n < 0 || (n === 0 && t.status === 2)) return '내 역을 지났어요';
   if (n === 0) return t.status === 0 ? '곧 들어와요' : '도착했어요';
   const pos = stripPos(stations, t) ?? i;
-  const min = Math.max(1, Math.round((myIndex - pos) * LOCAL_MIN_PER_STOP + delayMin));
-  const st = t.status === 0 ? ' 진입' : t.status === 2 ? ' 출발' : '';
-  return `${n}정거장 전${st} · 약 ${min}분`;
+  const min = Math.max(1, Math.round((myIndex - pos) * LOCAL_MIN_PER_STOP));
+  return `약 ${min}분 뒤 와요`;
 }
 
-/** 아래 작은 줄 — 「청평역 출발」 */
-export function stripDetail(t: StripTrain): string {
-  return `${t.at}역 ${t.status === 0 ? '진입' : t.status === 1 ? '도착' : '출발'}`;
+/** 아래 작은 줄 — 「청평역 출발 · 2정거장 전」 */
+export function stripDetail(stations: string[], myIndex: number, t: StripTrain): string {
+  const here = `${t.at}역 ${t.status === 0 ? '진입' : t.status === 1 ? '도착' : '출발'}`;
+  const n = myIndex - stations.indexOf(t.at);
+  return n > 0 && stations.includes(t.at) ? `${here} · ${n}정거장 전` : here;
 }
 
 /** 시연용 순서 — 띠 첫 역 출발부터 내 역 도착까지(진입 → 도착 → 출발을 역마다) */

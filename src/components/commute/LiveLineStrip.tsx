@@ -2,7 +2,7 @@
 // 꼼TX 「열차가 들어오는 노선 띠」 — 풍경 기찻길(우댕 12/23 「2안으로」, 시안 art/commute/live-strip/a2.html 그대로 옮김).
 //  · 침목 선로 위를 기관사 꿀됑 기차가 왼쪽 → 오른쪽으로 달려 내 역(깃발)으로 들어온다.
 //  · 값은 lib/commuteStrip 이 만든다: 역들(가는 방향 순서)·내 역 번호·열차 { 역, 0 진입 · 1 도착 · 2 출발 }.
-//  · 끊김(stale)이면 선로를 점선으로, 기차를 흐리게. 지연이면 오른쪽 위 「n분 늦어요」.
+//  · 끊김(stale)이면 풍경·기차를 흐리게(점선은 「열차가 멈췄다」로 읽혀 뺌, 12/23 뮤즈). 지연이면 큰 줄 끝에 「n분 늦어짐」(시간표 대비 — 분 수엔 더하지 않음, 위치에 이미 들어 있음).
 //  · 내 역에 들어올 때(진입) 기차가 한 번 깡충(움직임 줄이기 설정이면 안 함).
 //  · 지금은 미리보기 ?commute=live 시연에서만 쓴다(가짜 열차). 실시간 키가 오면 realtimePosition 을 그대로 넣는다.
 import { useEffect, useRef, useState } from 'react';
@@ -33,8 +33,8 @@ const CSS = `
   background-image:repeating-linear-gradient(90deg,#CBB4AE 0px,#CBB4AE 4px,transparent 4px,transparent 13px)}
 .kx2-fill{position:absolute;left:-18px;bottom:8px;height:2.5px;border-radius:2px;background:var(--sd-rel,#E4685E);
   transition:width .55s cubic-bezier(.22,1,.36,1)}
-.kx2-stale .kx2-rail{border-top-style:dashed;border-bottom-style:dashed;background-image:none;opacity:.7}
-.kx2-stale .kx2-fill{background:transparent;border-top:2px dashed #A38D8F;height:0}
+.kx2-stale .kx2-rail{opacity:.7}
+.kx2-stale .kx2-fill{background:#C9B8B9}
 .kx2-train{position:absolute;bottom:6px;transform:translateX(-50%);z-index:5;pointer-events:none;
   transition:left .55s cubic-bezier(.22,1,.36,1),opacity .3s ease}
 .kx2-stale .kx2-train{opacity:.55}
@@ -61,9 +61,10 @@ export function LiveLineStrip({ stations, myIndex, train, caption, basis, delayM
   const myPct = (myIndex / last) * 100;
   const passed = Math.floor(pos + 1e-6);
   const long = stations.some((s) => s.length >= 4);
+  const late = !stale && !!delayMin && delayMin > 0;
   const headline = stale
-    ? `실시간이 잠깐 멈췄어요${basis.endsWith('기준') ? ` · ${basis}` : ''}`
-    : stripHeadline(stations, myIndex, train, delayMin ?? 0);
+    ? `실시간 정보가 잠깐 안 와요${basis.endsWith('기준') ? ` · ${basis.replace(/\s*기준$/, '')} 위치예요` : ''}`
+    : stripHeadline(stations, myIndex, train);
 
   // 내 역에 「진입」하는 순간 한 번 깡충 — 같은 상태로 다시 그릴 땐 안 한다
   const [hop, setHop] = useState(false);
@@ -90,17 +91,11 @@ export function LiveLineStrip({ stations, myIndex, train, caption, basis, delayM
           <div className="truncate text-[11.5px] font-semibold text-[var(--sd-muted)]">{caption}</div>
           <p className={`m-0 break-keep font-bold tracking-[-0.02em] ${stale ? 'text-[14px] text-[var(--sd-muted)]' : 'text-[16px] text-[var(--sd-ink)]'}`} aria-live="polite">
             {headline}
+            {late && headline !== '도착했어요' && headline !== '내 역을 지났어요' && (
+              <span className="text-[var(--sd-rel)]"> · {delayMin}분 늦어짐</span>
+            )}
           </p>
         </div>
-        {!!delayMin && delayMin > 0 && !stale && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F6C9C3] bg-[var(--sd-rel-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--sd-rel)]">
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-              <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.4" />
-              <path d="M6 3.3V6.3L7.9 7.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
-            {delayMin}분 늦어요
-          </span>
-        )}
       </div>
 
       <div className="kx2-scene">
@@ -154,7 +149,7 @@ export function LiveLineStrip({ stations, myIndex, train, caption, basis, delayM
       </div>
 
       <div className="mt-2.5 flex items-center justify-between gap-2 text-[11.5px] text-[var(--sd-muted)]">
-        <span className="truncate">{stripDetail(train)}</span>
+        <span className="truncate">{stripDetail(stations, myIndex, train)}</span>
         <span className="shrink-0">{basis}</span>
       </div>
     </section>

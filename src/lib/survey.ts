@@ -24,6 +24,10 @@ export interface SurveyQuestion {
   optionsFrom?: string;
   /** 앞 문항 답이 조건에 맞을 때만 묻는다 */
   showIf?: { id: string; includes?: string; minCount?: number };
+  /** 앞 문항에서 고른 보기마다 한 번씩 묻는다 — text 의 {보기} 자리에 그 보기를 넣고, 답은 「id:보기」 칸에.
+   *  고른 게 없거나 「그 외·그때그때·모르」뿐이면 textAlt 로 한 번만(id 그대로) */
+  repeatFrom?: string;
+  textAlt?: string;
   required?: boolean;
   placeholder?: string;
 }
@@ -32,6 +36,8 @@ export interface Survey {
   open: boolean;
   for: '우댕' | '꼼이';
   title: string;
+  /** 홈 카드 둘째 줄(없으면 기본 문구) */
+  cardSub?: string;
   intro: string;
   outro: string;
   questions: SurveyQuestion[];
@@ -59,6 +65,8 @@ export function parseSurvey(id: string, raw: unknown): Survey | null {
       why: str(o.why, 200) || undefined,
       options: Array.isArray(o.options) ? o.options.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 80)).slice(0, 12) : undefined,
       optionsFrom: str(o.optionsFrom, 40) || undefined,
+      repeatFrom: str(o.repeatFrom, 40) || undefined,
+      textAlt: str(o.textAlt, 200) || undefined,
       showIf: si && typeof si.id === 'string'
         ? { id: si.id, includes: typeof si.includes === 'string' ? si.includes : undefined, minCount: typeof si.minCount === 'number' ? si.minCount : undefined }
         : undefined,
@@ -72,12 +80,14 @@ export function parseSurvey(id: string, raw: unknown): Survey | null {
     open: r.open === true,
     for: r.for === '우댕' ? '우댕' : '꼼이',
     title: str(r.title, 60) || '설문',
+    cardSub: str(r.cardSub, 60) || undefined,
     intro: str(r.intro, 300),
     outro: str(r.outro, 300),
     questions,
   };
 }
 
+const VAGUE = /그때그때|모르/;
 const asList = (a: SurveyAnswer | undefined): string[] => (Array.isArray(a) ? a : a ? [a] : []);
 
 /** 지금 답으로 물을 문항만 — showIf 를 따르고, optionsFrom 은 앞 답으로 보기를 채운다(보기가 하나 이하면 건너뜀) */
@@ -89,8 +99,14 @@ export function activeQuestions(s: Survey, answers: Record<string, SurveyAnswer>
       if (q.showIf.includes !== undefined && !got.includes(q.showIf.includes)) continue;
       if (q.showIf.minCount !== undefined && got.length < q.showIf.minCount) continue;
     }
+    if (q.repeatFrom) {
+      const picks = asList(answers[q.repeatFrom]).filter((x) => !VAGUE.test(x) && !/그 외/.test(x)).slice(0, 4);
+      if (!picks.length) out.push({ ...q, text: q.textAlt ?? q.text.replaceAll('{보기}', '그 역') });
+      for (const p of picks) out.push({ ...q, id: `${q.id}:${p}`, text: q.text.replaceAll('{보기}', p) });
+      continue;
+    }
     if (q.optionsFrom) {
-      const opts = asList(answers[q.optionsFrom]).filter((x) => !/그때그때|모르/.test(x));
+      const opts = asList(answers[q.optionsFrom]).filter((x) => !VAGUE.test(x));
       if (opts.length < 2) continue;
       out.push({ ...q, options: [...opts, ...(q.options ?? [])] }); // options 는 뒤에 붙는 보기(예: 「비슷해요」)
       continue;

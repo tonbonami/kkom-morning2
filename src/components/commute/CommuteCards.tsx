@@ -564,8 +564,9 @@ export function CommuteCardHelper(p: CommuteCardProps): React.JSX.Element {
                 )}
               </p>
               <p className="text-[13px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">
-                {d.stopsText ? `${d.stopsText} · ` : ''}
-                {d.targetTime} 출발 예정
+                {/* 「3정거장 전 · 18:19 출발」이 3정거장 전 역 출발로 읽힘(12/23 뮤즈) → 열차 위치와 내 역 출발 시각을 나눠 씀 */}
+                {d.stopsText ? `열차는 ${d.stopsText} · ` : ''}
+                {p.stationName} {d.targetTime} 출발
               </p>
               {p.delayMin !== undefined && p.delayMin >= 3 && (
                 <p className="flex items-center gap-1 text-[13px] font-semibold leading-snug text-[var(--sd-crit)] tabular-nums">
