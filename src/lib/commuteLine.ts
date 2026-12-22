@@ -125,8 +125,6 @@ export interface CommuteTimetable {
   morningItx: TtRow[]; // 같은 방향 ITX 중 저녁 역에 서는 것
   evening: TtRow[]; // 저녁 역 출발 → 집 앞역 도착(일반)
   itx: TtRow[]; // 저녁 역에 서는 ITX 출발 → 집 앞역 도착
-  /** 저녁이 막차까지 다 들어 있나(아니면 마지막 열차 뒤에 「끝났다」고 하지 않는다) */
-  eveningComplete?: boolean;
 }
 
 export function parseTimetable(raw: unknown): CommuteTimetable | null {
@@ -147,7 +145,6 @@ export function parseTimetable(raw: unknown): CommuteTimetable | null {
     morningItx: rows(r.morningItx),
     evening: rows(r.evening),
     itx: rows(r.itx),
-    eveningComplete: r.eveningComplete === true,
   };
   return tt.morning.length || tt.evening.length ? tt : null;
 }
@@ -227,8 +224,8 @@ export function commuteEntryLines(s: CommuteSettings, tt: CommuteTimetable | nul
   const from = t.min >= toMin(s.eveningFrom) ? t.min : Math.max(t.min, toMin(s.pushOn ? s.pushEveningFrom : s.eveningFrom));
   const run = evRuns.find((x) => x.dep >= from);
   if (run) return { main: `${t.min < from ? '퇴근 ' : ''}${fmtMin(run.dep)} 열차 · ${s.homeStation} ${fmtMin(run.arr)} 도착`, sub };
-  // 시간표가 막차까지 없을 때(지금 표는 21:30 무렵까지) — 「끝났다」고 하지 않는다
-  if (evRuns.length && t.min < 23 * 60 && !tt?.eveningComplete) return { main: `${fmtMin(evRuns[evRuns.length - 1].dep)} 뒤 열차는 코레일에서 확인해요`, sub };
+  // 표의 마지막 열차 뒤엔 내일 줄(이미 퇴근한 밤에 늦은 열차 얘기를 하지 않게 — 우댕 12/22 「이미 퇴근했는데도?」).
+  // 표가 21:30 무렵까지라 「오늘 열차는 끝났어요」라고는 하지 않는다(실제 막차는 더 늦다 — 듀엣 12/22).
   const tm = new Date(Date.UTC(t.y, t.m - 1, t.d + 1));
   if (isWorkday(tm.getUTCFullYear(), tm.getUTCMonth() + 1, tm.getUTCDate())) return { main: morningOf('내일 '), sub };
   return { main: tt ? '내일은 쉬는 날이에요' : '퇴근 무렵 열차를 알려 드려요', sub };
