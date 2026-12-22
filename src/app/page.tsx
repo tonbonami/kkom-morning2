@@ -80,6 +80,7 @@ import { subscribeHoneyBooks, backfillHoneyVisibility, type HoneyBook } from '@/
 import { enterDemo, isDemo, leaveDemo } from '@/lib/demo';
 import CommuteHomeCard from '@/components/commute/CommuteHomeCard';
 import KkomTxCard from '@/components/commute/KkomTxCard';
+import SurveyCard from '@/components/survey/SurveyCard';
 import { airFamily, isBadAir } from '@/lib/airGrade';
 import HeaderFaces from '@/components/home/HeaderFaces';
 
@@ -1403,6 +1404,11 @@ export default function KkomMorningHome() {
             {/* 시연 모드엔 안 띄움 — 「TestFlight 79 이상」 같은 줄이 공모전 영상·검수 화면에 그대로 떴다(피클 2편, 11/30) */}
             {(userName === '우댕' || userName === '꼼이') && !demoView && (
               <NoticeCard read={noticeRead} markRead={markNoticeRead} />
+            )}
+            {/* 1분 설문 — surveys/{id} 가 열려 있고 내 차례일 때만, 다 하면 사라짐(components/survey, 12/23 꼼TX 2차용) */}
+            {/* 시연 모드엔 안 뜸(useSurvey 가 isDemo 면 안 읽음) — ?surveyPreview={id} 일 때만 초안으로 */}
+            {(userName === '우댕' || userName === '꼼이') && (
+              <SurveyCard me={userName} />
             )}
             {/* 출퇴근 열차 — 평일 아침(나갈 시각)·저녁(갈아타는 역 실시간). 주말·공휴일엔 안 뜸(components/commute, 12/22) */}
             {(userName === '우댕' || userName === '꼼이') && (
