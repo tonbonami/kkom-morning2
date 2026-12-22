@@ -265,8 +265,10 @@ export function CommuteSettingsSheet(p: {
   choices?: string[];
   /** 시간표 출처 한 줄 */
   choicesNote?: string;
+  /** choices 중 ITX 인 시각 — 칩에 「ITX」를 붙인다 */
+  itxChoices?: string[];
 }): React.JSX.Element {
-  const { open, value, onClose, onSave, saving = false, choices = [], choicesNote } = p;
+  const { open, value, onClose, onSave, saving = false, choices = [], choicesNote, itxChoices = [] } = p;
   const shouldReduceMotion = useReducedMotion();
 
   const titleId = useId();
@@ -557,6 +559,7 @@ export function CommuteSettingsSheet(p: {
                                 className="inline-flex min-h-[40px] min-w-[56px] items-center justify-center rounded-full border border-[var(--sd-line)] bg-[var(--sd-card-solid)] px-3 text-[14px] font-semibold tabular-nums text-[var(--sd-ink)] transition-colors active:scale-[0.97] hover:border-[var(--sd-rel)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--sd-rel)]"
                               >
                                 {formatShortTime(c)}
+                                {itxChoices.includes(c) ? <span className="ml-1 text-[12px] font-bold text-[var(--sd-rel)]">ITX</span> : null}
                               </button>
                             ))}
                           </div>

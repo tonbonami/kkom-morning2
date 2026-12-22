@@ -15,7 +15,7 @@ import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
 import { CommuteCardHelper, UdaengDriveLine, type CommuteCardProps } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
 import {
-  commuteDayKey, etaMinOf, fmtMin, matchDelay, median, morningChoices, morningTarget, planCommute, ridingStops, runsOf,
+  commuteDayKey, etaMinOf, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
   toHms, toMin, toMinSec, useCommuteSettings,
   COMMUTE_DEFAULT, LOCAL_MIN_PER_STOP, ITX_MIN_PER_STOP,
   type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
@@ -271,6 +271,7 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
           open={sheetOpen}
           value={settings}
           choices={morningChoices(timetable)}
+          itxChoices={morningItxTimes(timetable)}
           choicesNote={timetable?.basis}
           saving={saving}
           onClose={() => setSheetOpen(false)}
@@ -328,7 +329,7 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
     };
     // 시간표에서 그 열차의 정확한 출발(초까지). 설정 「3분 전 알림」이 그 열차를 이미 자동으로 맡으면 단추는 안 띄운다.
     const tm = toMin(plan.target.padStart(5, '0'));
-    const run = timetable ? runsOf(timetable.morning).find((x) => Math.floor(x.dep) === tm) : undefined;
+    const run = timetable ? runsOf([...timetable.morning, ...timetable.morningItx]).find((x) => Math.floor(x.dep) === tm) : undefined;
     const dep = run?.dep ?? tm;
     const auto = settings.preAlertOn && timetable ? morningTarget(settings, timetable) : null;
     if (!(auto && Math.abs(auto.dep - dep) < 0.6)) Object.assign(props, timerFor('morning', dep));

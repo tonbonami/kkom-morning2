@@ -156,10 +156,13 @@ export const median = (xs: number[]) => {
   return v[Math.floor(v.length / 2)];
 };
 
-/** 시간표 아침 열차 → 설정 칩용 'HH:MM'(초는 내림) */
+/** 시간표 아침 열차 → 설정 칩용 'HH:MM'(초는 내림). ITX 도 넣는다(칩에 「ITX」 표시 — morningItxTimes). */
 export function morningChoices(tt: CommuteTimetable | null): string[] {
   if (!tt) return [];
-  return Array.from(new Set(tt.morning.map((t) => t.dep.slice(0, 5))));
+  return Array.from(new Set([...tt.morning, ...tt.morningItx].map((t) => t.dep.slice(0, 5)))).sort();
+}
+export function morningItxTimes(tt: CommuteTimetable | null): string[] {
+  return tt ? tt.morningItx.map((t) => t.dep.slice(0, 5)) : [];
 }
 
 /**
@@ -270,12 +273,13 @@ export function ridingStops(from?: string, to?: string): number | null {
 export interface PushMsg { title: string; body: string }
 
 /** 아침 알림 창의 「탈 열차」 — 설정에서 고른 열차 중 창 안(5분 전~끝 15분 뒤) 첫 것, 없으면 창 시작 뒤 첫 일반 열차 */
-export function morningTarget(s: CommuteSettings, tt: CommuteTimetable): Run | null {
+export function morningTarget(s: CommuteSettings, tt: CommuteTimetable): (Run & { itx?: boolean }) | null {
   const from = toMin(s.pushMorningFrom), to = toMin(s.pushMorningTo);
   const locals = runsOf(tt.morning);
+  const itxs = runsOf(tt.morningItx).map((x) => ({ ...x, itx: true }));
   const chosen = s.morningTrains.map(toMin).filter((m) => m >= from - 5 && m <= to + 15);
   for (const c of chosen) {
-    const r = locals.find((x) => Math.floor(x.dep) === c);
+    const r = locals.find((x) => Math.floor(x.dep) === c) ?? itxs.find((x) => Math.floor(x.dep) === c);
     if (r) return r;
   }
   return locals.find((x) => x.dep >= from) ?? null;
@@ -287,9 +291,9 @@ export function morningPush(s: CommuteSettings, tt: CommuteTimetable, nowMin: nu
   if (!locals.length) return null;
   const to = toMin(s.pushMorningTo);
   const mt = morningTarget(s, tt);
-  const target = mt && mt.dep >= nowMin ? mt : locals[0];
+  const target: Run & { itx?: boolean } = mt && mt.dep >= nowMin ? mt : locals[0];
   const next = locals.find((x) => x.dep > target.dep);
-  const itx = runsOf(tt.morningItx).find((x) => x.dep >= nowMin && x.dep <= to + 10);
+  const itx = target.itx ? undefined : runsOf(tt.morningItx).find((x) => x.dep >= nowMin && x.dep <= to + 10);
   const left = Math.max(0, Math.floor(target.dep - nowMin + 1e-6));
   const body = [
     left <= 0 ? '곧 출발' : `${left}분 뒤 출발`,
@@ -297,7 +301,7 @@ export function morningPush(s: CommuteSettings, tt: CommuteTimetable, nowMin: nu
     next ? `다음 ${fmtMin(next.dep)}` : null,
     itx ? `ITX ${fmtMin(itx.dep)}` : null,
   ].filter(Boolean).join(' · ');
-  return { title: `🚆 출근 열차 ${fmtMin(target.dep)}`, body };
+  return { title: `🚆 출근 열차 ${target.itx ? 'ITX ' : ''}${fmtMin(target.dep)}`, body };
 }
 
 /** 저녁 — 알림 창 시작 때 한 번. 실시간이 오면 실시간, 아니면 시간표. */
@@ -392,10 +396,10 @@ export const toHms = (min: number) => {
 };
 
 /** 「⏱ 7:50 열차 3분 전」 — live 면 실제로 n분 남았다는 글 */
-export function preAlertPush(kind: 'morning' | 'evening', dep: number, minsLeft: number, opts: { live?: boolean; delayMin?: number; next?: number | null } = {}): PushMsg {
+export function preAlertPush(kind: 'morning' | 'evening', dep: number, minsLeft: number, opts: { live?: boolean; delayMin?: number; next?: number | null; itx?: boolean } = {}): PushMsg {
   const left = Math.max(1, Math.floor(minsLeft + 1e-6)); // 7:50:30 열차를 7:47에 알리면 「3분 전」
   return {
-    title: `⏱ ${fmtMin(dep)} 열차 ${left}분 전`,
+    title: `⏱ ${opts.itx ? 'ITX ' : ''}${fmtMin(dep)} 열차 ${left}분 전`,
     body: [
       opts.live ? `실시간으로 ${left}분 뒤 도착해요` : kind === 'morning' ? '이제 타는 곳으로 가요' : '시간표로 곧 출발해요',
       opts.delayMin && opts.delayMin >= 3 ? `시간표보다 ${opts.delayMin}분 늦게 와요` : null,

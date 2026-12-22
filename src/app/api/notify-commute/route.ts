@@ -144,7 +144,7 @@ export async function GET(req: NextRequest) {
     const mt = morningTarget(s, tt);
     if (mt && nowMin >= mt.dep - PRE_MIN - 0.5 && nowMin < mt.dep) {
       const next = runsOf(tt.morning).find((x) => x.dep > mt.dep);
-      await send(`pre-${Math.floor(mt.dep)}`, preAlertPush('morning', mt.dep, mt.dep - nowMin, { next: next?.dep ?? null }));
+      await send(`pre-${Math.floor(mt.dep)}`, preAlertPush('morning', mt.dep, mt.dep - nowMin, { next: next?.dep ?? null, itx: mt.itx }));
     }
   }
   if (timer && timer.day === t.ymd && !timer.fired) {
