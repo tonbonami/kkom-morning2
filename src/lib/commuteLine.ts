@@ -209,6 +209,8 @@ export function commuteEntryLines(s: CommuteSettings, tt: CommuteTimetable | nul
       ? { main: `${fmtMin(target - lead)}에 나가요 · ${fmtMin(target)} 열차`, sub }
       : { main: `${fmtMin(target)} 열차 곧 출발해요`, sub };
   }
+  // 아침 열차를 아직 안 골랐으면 오전엔 고르라고만(퇴근 열차를 아침부터 보여 주지 않게)
+  if (!trains.length && t.min < 12 * 60) return { main: '아침 탈 열차를 골라 주세요', sub: '누르면 설정이 열려요' };
   // 저녁 — 시간표의 다음 집 가는 열차(퇴근 알림 시작 전이면 그 시각부터)
   const from = Math.max(t.min, toMin(s.pushOn ? s.pushEveningFrom : s.eveningFrom));
   const run = runsOf(tt?.evening).find((x) => x.dep >= from);

@@ -8,13 +8,14 @@
 //    실시간이 오면 시간표와 맞춰 「시간표보다 n분 늦게 와요」를 붙인다.
 //  · 「3분 전 알림」 단추(꼼이 화면만): 그 열차 하나를 userPrefs/kkomi.commuteTimer 에 맞추고, 1분 크론이 3분 전에 꼼이 폰으로 보낸다.
 //    아침 탈 열차는 설정 「3분 전 알림」이 켜져 있으면 자동이라 단추를 안 띄운다.
-//  · 미리보기: ?commute=morning|evening|itx|fail|setup|line|table|tableitx|delay (+ &commuteAs=kkomi 면 꼼이 화면) — 가짜 값, Firestore·실시간 안 부름.
+//  · 미리보기: ?commute=morning|evening|itx|fail|setup|line|table|tableitx|delay (+ &commuteAs=kkomi 면 꼼이 화면, &commuteAt=ISO 면 그 시각) — 가짜 값, Firestore·실시간 안 부름.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
 import { CommuteCardHelper, UdaengDriveLine, type CommuteCardProps } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
 import { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
+import { PREVIEWS, PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, type Preview } from './commutePreview';
 import {
   commuteDayKey, etaMinOf, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
   toHms, toMin, toMinSec, useCommuteSettings,
@@ -29,34 +30,6 @@ const ITX_URL = 'https://www.korail.com/';
 const POLL_MS = 30_000;
 const STALE_SEC = 180;
 
-const PREVIEWS = ['morning', 'evening', 'itx', 'fail', 'setup', 'line', 'table', 'tableitx', 'delay'] as const;
-type Preview = (typeof PREVIEWS)[number];
-
-// 미리보기 값 — 실제 역 이름(설정에만 있음) 대신 노선 끝쪽 역을 쓴다.
-const PREVIEW_SETTINGS: CommuteSettings = {
-  ...COMMUTE_DEFAULT,
-  enabled: true, morningTrains: ['07:35', '07:58', '08:21'], driveMin: 10, bufferMin: 5,
-  eveningFrom: '17:30', eveningTo: '21:00', homeStation: '마석', eveningStation: '청량리',
-};
-const PREVIEW_NOW: Record<Preview, string> = {
-  morning: '2026-12-22T07:20:00+09:00', setup: '2026-12-22T07:20:00+09:00', line: '2026-12-22T13:00:00+09:00',
-  evening: '2026-12-22T18:10:00+09:00', itx: '2026-12-22T18:10:00+09:00', fail: '2026-12-22T18:10:00+09:00',
-  table: '2026-12-22T18:10:00+09:00', tableitx: '2026-12-22T18:20:00+09:00', delay: '2026-12-22T18:10:00+09:00',
-};
-// 미리보기 시간표 — 지어낸 값(실제 시간표는 Firestore 에만)
-const PREVIEW_TT: CommuteTimetable = {
-  basis: '미리보기 시간표',
-  morning: [
-    { dep: '07:12:00', arr: '07:40:00' }, { dep: '07:35:00', arr: '08:03:00' }, { dep: '07:58:30', arr: '08:26:30' },
-    { dep: '08:21:00', arr: '08:49:00' }, { dep: '08:44:00', arr: '09:12:00' },
-  ],
-  morningItx: [{ dep: '07:40:00', arr: '08:00:00' }],
-  evening: [
-    { dep: '18:05:00', arr: '18:31:00' }, { dep: '18:19:00', arr: '18:45:00' }, { dep: '18:33:00', arr: '18:59:00' },
-    { dep: '18:47:30', arr: '19:13:30' }, { dep: '19:02:00', arr: '19:28:00' },
-  ],
-  itx: [{ dep: '18:24:00', arr: '18:42:00' }, { dep: '19:24:00', arr: '19:42:00' }],
-};
 const PREVIEW_LIVE: Partial<Record<Preview, LiveResp>> = {
   evening: { configured: true, ok: true, ageSec: 20, trains: [
     { dest: '춘천', kind: 'local', stopsAway: 3, etaSec: 540 },
@@ -230,7 +203,7 @@ export default function CommuteHomeCard({ me: realMe }: { me: '우댕' | '꼼이
   const [previewTimer, setPreviewTimer] = useState<CommuteTimer | null>(null);
   const settings = preview === 'setup' ? { ...previewSettings, morningTrains: [] } : preview ? previewSettings : saved;
   const timetable = preview ? (preview === 'evening' || preview === 'itx' ? null : PREVIEW_TT) : savedTt;
-  const effNow = useMemo(() => (preview ? new Date(PREVIEW_NOW[preview]) : now), [preview, now]);
+  const effNow = useMemo(() => (preview ? previewNowOf(preview) : now), [preview, now]);
   const plan = planCommute(settings, effNow);
   const dayKey = commuteDayKey(effNow);
   const kind = openEvening ? 'evening' : plan.kind;

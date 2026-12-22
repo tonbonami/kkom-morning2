@@ -8,6 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { Train } from 'lucide-react';
 import { commuteEntryLines, useCommuteSettings } from '@/lib/commute';
 import { isDemo } from '@/lib/demo';
+import { PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, readCommutePreview, type Preview } from './commutePreview';
 
 export const COMMUTE_SETTINGS_EVENT = 'kkom:commute-settings';
 const DRIVER = '/emo/kkuldaeng/kkomtx/driver.webp';
@@ -42,13 +43,22 @@ export function KkomTxLogo({ height = 84, text = 0.6 }: { height?: number; text?
 export default function KkomTxCard() {
   const [demo, setDemo] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  // 미리보기(?commute=…, 검수용): 홈 출퇴근 카드와 같은 가짜 설정·시간표. &commuteAt=ISO 로 시각을 바꿔 볼 수 있다.
+  const [preview, setPreview] = useState<{ pv: Preview; at: Date } | null>(null);
   useEffect(() => {
     setDemo(isDemo());
+    const pv = readCommutePreview();
+    if (pv) {
+      setPreview({ pv, at: previewNowOf(pv) });
+      return;
+    }
     const id = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(id);
   }, []);
-  const { settings, timetable } = useCommuteSettings(demo);
-  const { main, sub } = commuteEntryLines(settings, timetable, now);
+  const saved = useCommuteSettings(demo || preview !== null);
+  const settings = preview ? (preview.pv === 'setup' ? { ...PREVIEW_SETTINGS, morningTrains: [] } : PREVIEW_SETTINGS) : saved.settings;
+  const timetable = preview ? PREVIEW_TT : saved.timetable;
+  const { main, sub } = commuteEntryLines(settings, timetable, preview ? preview.at : now);
   return (
     <button
       onClick={() => window.dispatchEvent(new Event(COMMUTE_SETTINGS_EVENT))}
