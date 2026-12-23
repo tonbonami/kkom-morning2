@@ -24,6 +24,19 @@ function stopsAwayOf(r: Raw): number | null {
   return null;
 }
 
+/** 키 — 붙여 넣을 때 딸려 온 앞뒤 공백·줄바꿈·따옴표는 떼어 낸다. */
+function subwayKey(): string | undefined {
+  const k = (process.env.SEOUL_SUBWAY_KEY ?? '').trim().replace(/^["']+|["']+$/g, '');
+  return k || undefined;
+}
+
+/** 키가 안 맞을 때(INFO-100)만 기록에 덧붙일 말 — 키 값은 절대 남기지 않고 길이·공백 섞임만. */
+function keyHint(code: string): string {
+  if (code !== 'INFO-100') return '';
+  const raw = process.env.SEOUL_SUBWAY_KEY ?? '';
+  return ` (키 길이 ${subwayKey()?.length ?? 0}${raw !== raw.trim() ? ', 앞뒤 공백 있었음' : ''})`;
+}
+
 function ageSecOf(recptn: string): number | undefined {
   // recptnDt 「2026-12-22 18:05:30」(KST)
   const m = recptn.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
@@ -33,7 +46,7 @@ function ageSecOf(recptn: string): number | undefined {
 }
 
 export async function fetchCommuteLive(st: string, home: string, dir: 'down' | 'up' = 'down'): Promise<LiveResp> {
-  const key = process.env.SEOUL_SUBWAY_KEY;
+  const key = subwayKey();
   if (!key) return { configured: false, ok: false, trains: [] };
   if (!STATION_RE.test(st)) return { configured: true, ok: false, trains: [] };
   const want = dir === 'down' ? '하행' : '상행';
@@ -46,7 +59,7 @@ export async function fetchCommuteLive(st: string, home: string, dir: 'down' | '
     const list = Array.isArray(j.realtimeArrivalList) ? (j.realtimeArrivalList as Raw[]) : [];
     // INFO-200 = 들어오는 열차 없음(정상). 그 밖의 ERROR-·INFO-100(키 문제)은 실패로.
     if (!list.length && code && code !== 'INFO-000' && code !== 'INFO-200') {
-      console.error('[commute] 실시간 실패', code);
+      console.error('[commute] 실시간 실패', code + keyHint(code));
       return { configured: true, ok: false, trains: [] };
     }
 
@@ -87,7 +100,7 @@ export async function fetchCommuteLive(st: string, home: string, dir: 'down' | '
  *  · trainSttus 0 진입 · 1 도착 · 2 출발 · 3 전역 출발(→ 그 역으로 오는 중, 진입처럼). updnLine 0 상행 · 1 하행. directAt 1 급행.
  */
 export async function fetchCommutePosition(home: string, towardSeoul: boolean): Promise<PosResp> {
-  const key = process.env.SEOUL_SUBWAY_KEY;
+  const key = subwayKey();
   if (!key) return { configured: false, ok: false, train: null };
   if (!STATION_RE.test(home)) return { configured: true, ok: false, train: null };
   try {
@@ -98,7 +111,7 @@ export async function fetchCommutePosition(home: string, towardSeoul: boolean): 
     const code = str(err.code) || str(j.code);
     const list = Array.isArray(j.realtimePositionList) ? (j.realtimePositionList as Raw[]) : [];
     if (!list.length && code && code !== 'INFO-000' && code !== 'INFO-200') {
-      console.error('[commute] 열차 위치 실패', code);
+      console.error('[commute] 열차 위치 실패', code + keyHint(code));
       return { configured: true, ok: false, train: null };
     }
     const trains: PosTrain[] = [];
