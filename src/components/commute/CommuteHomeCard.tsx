@@ -183,6 +183,27 @@ function stripOf(f: TrainLiveFields, basis: string, stale: boolean, variant: 'a'
   );
 }
 
+/** 지금 잠금화면 칸(/api/commute?tr=) — 앱 안에도 같은 띠 + 따라가는 열차가 떠났는지 */
+type TrNow = {
+  fields: TrainLiveFields | null;
+  xfer: { legDep: number; departedAt: number | null; done: boolean } | null;
+  eve: { leave: number; p: Record<string, { legDep: number; departedAt: number | null; done: boolean } | null> } | null;
+};
+async function trAuthHeader(): Promise<Record<string, string>> {
+  const { getClientAuth } = await import('@/lib/auth');
+  const auth = getClientAuth();
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  return user ? { Authorization: `Bearer ${await user.getIdToken()}` } : {};
+}
+function trStripOf(t: { resp: TrNow; at: number } | null, variant: 'a' | 'b') {
+  const f = t?.resp.fields;
+  if (!f || !f.trStations?.length) return null;
+  const at = typeof f.trAt === 'number' ? f.trAt : null;
+  const stale = Date.now() - t.at > 90_000 || (at !== null && Date.now() - at > 270_000);
+  return stripOf(f, at !== null ? `${fmtMin(kstToday(new Date(at)).min)} 기준` : '잠금화면과 같은 값', stale, variant);
+}
+
 /** 시연 띠(?commute=live) — 띠 첫 역부터 내 역까지 가짜 열차가 한 칸씩. &strip=delay 3분 늦음 · stale 끊김 · a 시안 A */
 function StripDemo({ home, dep, who }: { home: string; dep: number; who: 'kkomi' | 'udaeng' }) {
   const win = stripStations(home, true);
@@ -243,11 +264,19 @@ const toLegs = (steps: RideStep[], cur: number): BoardLeg[] =>
   steps.map((x, i) => ({ ...x, state: i < cur ? 'done' : i === cur ? 'now' : 'next' }));
 const tA = (m: number, approx: boolean) => `${approx ? '약 ' : ''}${fmtMin(m)}`;
 /** 타고 가는 중 — 지금 구간(시간표로 짐작)과 큰 문장 */
-function rideHead(ride: MorningRide, nowMin: number) {
+/**
+ * 지금 구간 — 다음 열차가 떠나야 그 구간으로 넘어간다(12/24 우댕 「도착 전엔 안 바뀌는 거?」).
+ * hold: 잠금화면 칸이 따라가는 열차가 아직 안 떠났으면 그 칸(step) 앞에 머물고, 출발은 그 열차 시각(dep)으로.
+ */
+type RideHold = { step: number; dep: number } | null;
+function rideHead(ride: MorningRide, nowMin: number, hold: RideHold = null) {
   const { steps } = ride;
-  const cur = Math.max(0, steps.findIndex((x) => nowMin < x.arr));
+  let cur = 0;
+  steps.forEach((x, i) => { if (i > 0 && nowMin >= x.dep) cur = i; });
+  if (hold && hold.step > 0 && cur >= hold.step) cur = hold.step - 1;
   const last = steps[steps.length - 1];
-  const nx = steps[cur + 1];
+  const nx0 = steps[cur + 1];
+  const nx = nx0 && hold && hold.step === cur + 1 ? { ...nx0, dep: hold.dep, approx: false } : nx0;
   if (nx) {
     return {
       cur,
@@ -322,6 +351,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   const [live, setLive] = useState<Live>(null);
   // 꼼TX 띠 — 아침 집 앞역으로 오는 진짜 열차 위치(실시간 키가 있을 때만 띄움)
   const [pos, setPos] = useState<{ resp: PosResp; at: number } | null>(null);
+  const [trNow, setTrNow] = useState<{ resp: TrNow; at: number } | null>(null);
   const [previewSettings, setPreviewSettings] = useState<CommuteSettings>(PREVIEW_SETTINGS);
   // 미리보기 쉬는 날 — &commuteOff=1 이면 그때 「쉬기」가 가리키는 날을 쉬는 날로 시작
   const [previewOff, setPreviewOff] = useState<string[] | null>(null);
@@ -460,6 +490,29 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     document.addEventListener('visibilitychange', onVis);
     return () => { stop = true; window.clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
   }, [wantPos, home]);
+
+  // 출근 갈아타기·퇴근길 — 잠금화면 칸 값(서울시 호출 없음, RTDB 만)을 30초마다. 화면이 보일 때만.
+  const wantTr = !folded && showsHere && !preview && !demo && (kind === 'ride' || (kind === 'evening' && hasHomeLegs));
+  const trWho = me === '꼼이' ? 'kkomi' : 'udaeng';
+  useEffect(() => {
+    if (!wantTr) { setTrNow(null); return; }
+    let stop = false;
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const r = await fetch(`/api/commute?tr=${trWho}`, { cache: 'no-store', headers: await trAuthHeader() });
+        if (!r.ok) return;
+        const j = (await r.json()) as TrNow;
+        if (!stop) setTrNow({ resp: j, at: Date.now() });
+      } catch { /* 끊기면 마지막 값을 흐리게 */ }
+    };
+    void load();
+    const id = window.setInterval(load, 30_000);
+    const onVis = () => { if (document.visibilityState === 'visible') void load(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { stop = true; window.clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
+  }, [wantTr, trWho]);
+  const trStrip = trStripOf(trNow, stripVariant);
 
   const setFolded = (v: boolean) => {
     const next = v ? foldKey : null;
@@ -631,7 +684,9 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
       : board;
   } else if (kind === 'ride' && plan.kind === 'ride') {
     // 평소 아침 열차가 떠난 뒤 — 갈아탈 열차·회사 도착(12/23 우댕 「갈아탈 열차가 나와야」)
-    const h = rideHead(plan.ride, effMin);
+    // 갈아탈 열차가 아직 안 떠났으면 그 열차 앞에 머문다(잠금화면 칸이 따라가는 열차)
+    const xf = trNow?.resp.xfer;
+    const h = rideHead(plan.ride, effMin, xf && !xf.done && !xf.departedAt ? { step: 1, dep: xf.legDep } : null);
     const mf = missedFor(plan.train);
     const legs = toLegs(plan.ride.steps, h.cur);
     detail = {
@@ -643,10 +698,11 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     content = (
       <KkomTxBoardCard
         ariaLabel="출근길 갈아타기 안내"
-        basis="timetable"
+        basis={trStrip ? 'live' : 'timetable'}
         headline={h.headline}
         sub={h.sub}
         nextLine={[h.arrive, plan.missedNext && !mf.swap ? `놓쳤으면 다음 ${plan.missedNext}` : null].filter(Boolean).join(' · ') || undefined}
+        strip={trStrip ?? undefined}
         legs={legs}
         rows={mf.swap ? <SwapRow swap={mf.swap} /> : undefined}
         actions={mf.onMissed ? [<BoardButton key="missed" label="열차 놓쳤어요" icon="skip" primary onClick={mf.onMissed} />] : []}
@@ -664,7 +720,16 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     ];
     if (leftMin !== null) {
       if (homeRide && effMin < homeRide.end) {
-        const h = rideHead(homeRide, effMin);
+        // 잠금화면 칸이 따라가는 열차 중 아직 안 떠난 첫 칸 앞에 머문다(같은 「나온 시각」으로 짠 것만)
+        const ev = trNow?.resp.eve;
+        let hold: RideHold = null;
+        if (ev && Math.abs(ev.leave - leftMin) < 0.5) {
+          for (let i = 1; i < homeRide.steps.length; i++) {
+            const x = ev.p[`p${i}`];
+            if (x && !x.done && !x.departedAt) { hold = { step: i, dep: x.legDep }; break; }
+          }
+        }
+        const h = rideHead(homeRide, effMin, hold);
         const legs = toLegs(homeRide.steps, h.cur);
         const g = homeRide.steps[homeRide.steps.length - 1];
         detail = {
@@ -676,10 +741,11 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
         content = (
           <KkomTxBoardCard
             ariaLabel="퇴근길 갈아타기 안내"
-            basis="timetable"
+            basis={trStrip ? 'live' : 'timetable'}
             headline={h.headline}
             sub={h.sub}
             nextLine={h.arrive ?? undefined}
+            strip={trStrip ?? undefined}
             legs={legs}
             bell={(() => { const tf = timerFor('evening', g.dep); return tf.onTimer && tf.timerState ? { state: tf.timerState, onClick: tf.onTimer } : undefined; })()}
             rows={me === '꼼이' ? <UndoRow text={`${fmtMin(leftMin)}에 회사에서 나왔어요`} onUndo={() => writeLeft(null)} /> : undefined}
@@ -721,6 +787,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
           <KkomTxBoardCard
             ariaLabel="퇴근길 갈아타기 안내"
             basis="timetable"
+            strip={trStrip ?? undefined}
             headline={`${fmtMin(hp.deadline)}까지 나서요`}
             sub={`${minsLeft <= 1 ? '곧' : `${minsLeft}분 남음`} · ${g.from} ${fmtMin(g.dep)} → ${homeName} ${fmtMin(hp.ride.end)}`}
             nextLine={hp.next && ng ? `늦으면 ${fmtMin(ng.dep)} 경춘선 · ${homeName} ${fmtMin(hp.next.end)} 도착` : undefined}

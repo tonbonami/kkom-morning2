@@ -265,3 +265,12 @@ describe('퇴근 집 가는 열차 — 제목·종착 거르기', () => {
     expect(pickXfer([short, full], '하행', 600, 605, null, ok)?.train.trainNo).toBe('F1');
   });
 });
+
+describe('갈아탈 열차 — 다음 열차를 늦은 열차로 잡지 않기', () => {
+  it('maxLate 를 넘는 열차는 안 잡는다', () => {
+    const t: ArrTrain = { trainNo: 'N1', updn: '상행', cd: '99', stops: 4, at: '가역', etaSec: null }; // 10분 뒤
+    expect(pickXfer([t], '상행', 600, 600, null, undefined, 6.5)).toBeNull();
+    expect(pickXfer([t], '상행', 600, 600, null, undefined, 20)?.train.trainNo).toBe('N1');
+    expect(pickXfer([t], '상행', 600, 600, 'N1', undefined, 6.5)?.train.trainNo).toBe('N1'); // 따라가던 열차는 그대로
+  });
+});

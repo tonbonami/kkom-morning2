@@ -285,9 +285,12 @@ export function xferEta(t: ArrTrain): number {
 
 export interface XferHit { train: ArrTrain; expected: number }
 
-/** 탈 열차 — 지난번 따라가던 열차가 아직 있으면 그것, 아니면 갈아타는 역 도착 짐작이 시간표 출발 4분 전 ~ 20분 뒤 중 가장 가까운 것 */
+/**
+ * 탈 열차 — 지난번 따라가던 열차가 아직 있으면 그것, 아니면 갈아타는 역 도착 짐작이 시간표 출발 4분 전 ~ maxLate 뒤 중 가장 가까운 것.
+ * maxLate 는 다음 열차와의 가운데까지(12/24 배포 직후 8:26 열차가 이미 떠난 뒤 다음 열차를 「8:26 → 8:40 늦음」으로 잡을 뻔).
+ */
 export function pickXfer(
-  list: ArrTrain[], updn: string, nowMin: number, legDep: number, prevNo?: string | null, ok?: (t: ArrTrain) => boolean,
+  list: ArrTrain[], updn: string, nowMin: number, legDep: number, prevNo?: string | null, ok?: (t: ArrTrain) => boolean, maxLate = 20,
 ): XferHit | null {
   let best: XferHit | null = null;
   for (const t of list) {
@@ -295,7 +298,7 @@ export function pickXfer(
     const expected = nowMin + xferEta(t);
     if (prevNo && t.trainNo && t.trainNo === prevNo) return { train: t, expected };
     const d = expected - legDep;
-    if (d < -4 || d > 20) continue;
+    if (d < -4 || d > maxLate) continue;
     if (!best || Math.abs(d) < Math.abs(best.expected - legDep)) best = { train: t, expected };
   }
   return best;

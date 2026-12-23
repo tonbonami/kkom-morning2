@@ -243,7 +243,9 @@ async function runPhase(root: Root, c: PhaseCfg, prev: XTrack | null, now: Date,
     if (both) xt.updn = both.updn;
   }
   const same = xt.updn ? here.trains.filter((a) => a.updn === xt.updn && a.cd !== '2' && (!c.ok || c.ok(a))) : [];
-  const hit = xt.updn ? pickXfer(here.trains, xt.updn, nowMin, c.legDep, xt.trainNo, c.ok) : null;
+  // 다음 열차와의 가운데보다 늦게 오는 열차는 그 다음 열차로 본다
+  const maxLate = c.alt !== null ? Math.max(3, Math.min(20, (c.alt - c.legDep) / 2)) : 20;
+  const hit = xt.updn ? pickXfer(here.trains, xt.updn, nowMin, c.legDep, xt.trainNo, c.ok, maxLate) : null;
 
   // 떠났나 — 따라가던 열차가 이 역 1정거장 안이었는데 이제 목록에 없거나 「출발」
   let departed = Boolean(xt.departedAt);
