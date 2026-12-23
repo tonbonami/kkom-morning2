@@ -16,19 +16,23 @@
 //    그 밖엔 아래 「칭찬」 위 꼼TX 칸(place="grid") — 꼼TX 입구 카드 + 그때 펼쳐진 아침·저녁 카드. 몰리는 때엔 아래 칸은 비운다.
 //    설정 시트·「꼼TX」 누르기·?commuteSettings=1 은 늘 있는 위쪽(top) 하나가 맡는다.
 //    미리보기 주소는 예전처럼 위에 카드 + 아래 입구(둘 다), &commutePlace=1 을 붙이면 실제 자리 규칙대로.
+//  · 꼼TX 2차(우댕 12/23 시안 3안 「환승 보드형」): 아침·출근 갈아타기·퇴근 갈아타기 카드를 KkomTxBoard 로 —
+//    배지 · 큰 문장 · (실시간 띠) · 노선 색 막대 · 단추 둘. 카드를 누르면 「꼼TX 상세」(구간 순서·놓쳤을 때 다음 열차·근거·설정).
+//    시간표 갈아타기 칸이 없을 때의 저녁 실시간 카드는 예전 CommuteCardHelper 그대로.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
-import { CommuteCardHelper, LeftButton, UdaengDriveLine, UndoRow, type CommuteCardProps, type SwapInfo } from './CommuteCards';
+import { CommuteCardHelper, SwapRow, UdaengDriveLine, UndoRow, type CommuteCardProps, type SwapInfo } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
-import { CommuteRideCard } from './CommuteRideCard';
+import { BoardButton, KkomTxBoardCard, KkomTxDetailSheet, type BoardCardProps, type BoardLeg, type SheetAlt } from './KkomTxBoard';
 import KkomTxCard, { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
 import { PREVIEWS, PREVIEW_SETTINGS, previewNowOf, previewTtOf, type Preview } from './commutePreview';
 import {
   commuteDayAhead, commuteDayKey, etaMinOf, isCommuteRush, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
-  eveningRide, homePlan, leftToday, nextMorningRun, toHms, toMin, toMinSec, useCommuteSettings, withMissed,
+  eveningRide, homePlan, leftToday, morningRide, nextMorningRun, toHms, toMin, toMinSec, useCommuteSettings, withMissed,
   COMMUTE_DEFAULT, LOCAL_MIN_PER_STOP, ITX_MIN_PER_STOP,
   type CommuteLeft, type CommuteMissed, type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
+  type MorningRide, type RideStep,
 } from '@/lib/commute';
 import { CommuteMissedConfirm } from './CommuteMissedConfirm';
 import { isDemo } from '@/lib/demo';
@@ -183,6 +187,49 @@ function StripDemo({ home, target }: { home: string; target: string }) {
   );
 }
 
+// ─── 꼼TX 2차 보드 카드 도우미 ───────────────────────────────────────
+const toLegs = (steps: RideStep[], cur: number): BoardLeg[] =>
+  steps.map((x, i) => ({ ...x, state: i < cur ? 'done' : i === cur ? 'now' : 'next' }));
+const tA = (m: number, approx: boolean) => `${approx ? '약 ' : ''}${fmtMin(m)}`;
+/** 타고 가는 중 — 지금 구간(시간표로 짐작)과 큰 문장 */
+function rideHead(ride: MorningRide, nowMin: number) {
+  const { steps } = ride;
+  const cur = Math.max(0, steps.findIndex((x) => nowMin < x.arr));
+  const last = steps[steps.length - 1];
+  const nx = steps[cur + 1];
+  if (nx) {
+    return {
+      cur,
+      headline: `${steps[cur].to}에서 ${fmtMin(nx.dep)}${nx.approx ? '쯤' : ''} 갈아타요`,
+      sub: [nx.line || null, `${nx.to} 방향`, nx.alt !== undefined ? `놓치면 ${fmtMin(nx.alt)}` : null].filter(Boolean).join(' · '),
+      arrive: `${last.to} 도착 ${tA(ride.end, last.approx)}`,
+    };
+  }
+  return { cur, headline: `${last.to} 도착 ${tA(ride.end, last.approx)}`, sub: last.line ? `${last.line} 타고 가는 중` : '가는 중', arrive: undefined };
+}
+/** 아침 — 이 열차(dep) 다음 열차들을 탔을 때 갈아타기·회사 도착(상세 시트 「놓쳤을 때」) */
+function morningAlts(s: CommuteSettings, tt: CommuteTimetable | null, dep: number, n = 3): SheetAlt[] {
+  const out: SheetAlt[] = [];
+  let at = dep;
+  for (let i = 0; i < n; i++) {
+    const nx = nextMorningRun(tt, at);
+    if (!nx) break;
+    const r = morningRide(s, tt, nx.dep);
+    const tr = r?.steps[1];
+    const last = r?.steps[r.steps.length - 1];
+    out.push({
+      dep: `${fmtMin(nx.dep)} 열차`,
+      note: tr ? `${tr.from} ${tA(tr.dep, tr.approx)} 갈아타기` : undefined,
+      arr: r && last ? `${last.to} ${tA(r.end, last.approx)}` : undefined,
+    });
+    at = nx.dep;
+  }
+  return out;
+}
+type DetailData = { legs: BoardLeg[]; alternatives: SheetAlt[]; altTitle?: string; basisLines: string[] };
+const BASIS_TT = '경춘선·갈아탈 열차는 시간표 기준이에요(실시간이 들어오면 늦음도 같이 보여요)';
+const BASIS_APPROX = '「짐작」 칸은 시간표가 없는 구간 — 평소 기다림·타는 시간으로 셈해요';
+
 /** 접힌 한 줄·설정 안내 한 줄 — 시안의 접힌 줄과 같은 모양 */
 function OneLine({ text, action, onClick, icon = 'train' }: { text: string; action?: string; onClick?: () => void; icon?: 'train' | 'settings' }) {
   const Icon = icon === 'settings' ? Settings2 : TrainFront;
@@ -229,6 +276,8 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   const [previewLeft, setPreviewLeft] = useState<CommuteLeft | null>(null);
   const [previewOffFlag, setPreviewOffFlag] = useState(false);
   const [obeyPlace, setObeyPlace] = useState(true);
+  // 「꼼TX 상세」 시트 — 카드를 누르면 열린다(내용은 그때 카드와 같은 계산)
+  const [detailOpen, setDetailOpen] = useState(false);
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
@@ -363,7 +412,13 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     if (!mounted || (!preview && !loaded) || !gridShown) return null; // 비면 칸째 숨김(홈 empty:hidden)
   } else if (!mounted || (demo && !preview) || (!preview && !loaded) || !topHasCard) return sheet;
 
-  const openSettings = () => setSheetOpen(true);
+  // 설정 시트는 위쪽(top) 하나만 그린다 — 아래 칸 카드에서 누르면 신호로 위쪽에 열어 달라고
+  const openSettings = () => {
+    if (place === 'top') setSheetOpen(true);
+    else window.dispatchEvent(new Event(COMMUTE_SETTINGS_EVENT));
+  };
+  const boardOpen = () => setDetailOpen(true);
+  let detail: DetailData | null = null;
   // 「3분 전 알림」 — 꼼이 화면, 열차 알림이 켜져 있을 때만
   const timer = preview ? previewTimer : savedTimer;
   const timerFor = (kind: CommuteTimer['kind'], depMin: number | undefined): Pick<CommuteCardProps, 'timerState' | 'onTimer'> => {
@@ -430,74 +485,125 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
       ? <OneLine text="열차 안내를 접어 뒀어요" action="보기" onClick={() => setFolded(false)} />
       : null;
   } else if (kind === 'morning' && plan.kind === 'morning') {
-    const props: CommuteCardProps = {
-      phase: 'morning', source: 'timetable',
-      stationName: settings.homeStation || '집 앞역', directionLabel: '서울 방향',
-      leaveAt: plan.leaveAt ?? undefined, missed: plan.missed, driveMin: settings.driveMin, bufferMin: settings.bufferMin,
-      target: { time: plan.target, kind: 'local' },
-      later: plan.later ? [{ time: plan.later, kind: 'local' }] : [],
-      onToggle: me === '우댕' ? () => setUdaengOpen(false) : toggle,
-      onOpenSettings: openSettings,
-      // 「오늘 쉬기」 — 꼼이 화면만(연차·재택 날 그날 열차 알림 끄기, 자정 지나면 저절로 다시 켜짐)
-      onDayOff: me === '꼼이' && dayAhead?.label === '오늘' ? () => toggleOff(dayAhead.ymd, true) : undefined,
-      ...missedFor(plan.target),
-    };
-    // 시간표에서 그 열차의 정확한 출발(초까지). 설정 「3분 전 알림」이 그 열차를 이미 자동으로 맡으면 단추는 안 띄운다.
+    // 시간표에서 그 열차의 정확한 출발(초까지). 설정 「3분 전 알림」이 그 열차를 이미 자동으로 맡으면 종은 「늘 켜짐」(누르면 설정).
     const tm = toMin(plan.target.padStart(5, '0'));
     const run = timetable ? runsOf([...timetable.morning, ...timetable.morningItx]).find((x) => Math.floor(x.dep) === tm) : undefined;
     const dep = run?.dep ?? tm;
     const auto = settings.preAlertOn && timetable ? morningTarget(settings, timetable) : null;
-    if (!(auto && Math.abs(auto.dep - dep) < 0.6)) Object.assign(props, timerFor('morning', dep));
+    const tf = timerFor('morning', dep);
+    const bell: BoardCardProps['bell'] = me === '꼼이' && settings.pushOn && auto && Math.abs(auto.dep - dep) < 0.6
+      ? { state: 'auto', onClick: openSettings }
+      : tf.onTimer && tf.timerState ? { state: tf.timerState, onClick: tf.onTimer } : undefined;
+    const mf = missedFor(plan.target);
+    const mr = timetable ? morningRide(settings, timetable, dep) : null;
+    const last = mr?.steps[mr.steps.length - 1];
+    const drive = `차 ${settings.driveMin}분 · 여유 ${settings.bufferMin}분`;
+    const toTrain = Math.max(0, Math.floor(dep - effMin + 1e-6));
+    const legs = mr ? toLegs(mr.steps, 0) : [];
+    detail = {
+      legs,
+      alternatives: morningAlts(settings, timetable, dep),
+      altTitle: `${plan.target} 열차를 놓치면`,
+      basisLines: [
+        plan.leaveAt ? `나갈 시각 ${plan.leaveAt} = ${plan.target} 열차 − ${drive.replace(' · ', ' − ')}` : `${plan.target} 열차까지 ${toTrain}분`,
+        BASIS_TT,
+        ...(mr?.steps.some((x) => x.approx) ? [BASIS_APPROX] : []),
+      ],
+    };
+    const board = (
+      <KkomTxBoardCard
+        ariaLabel="아침 열차 안내"
+        basis={preview === 'live' ? 'live' : 'timetable'}
+        headline={plan.leaveAt ? `${plan.leaveAt}에 나가요` : `${plan.target} 열차예요`}
+        sub={plan.leaveAt
+          ? `${plan.target} 열차 · ${drive}`
+          : mf.swap ? `오늘만 바꾼 열차 · ${toTrain}분 뒤 출발`
+          : plan.missed ? `${plan.missed} 열차를 놓쳤으면 · ${toTrain}분 뒤 출발`
+          : `나갈 시각이 지났어요 · ${toTrain}분 뒤 출발`}
+        nextLine={[mr && last ? `${last.to} 도착 ${tA(mr.end, last.approx)}` : null, plan.later ? `다음 열차 ${plan.later}` : null].filter(Boolean).join(' · ') || undefined}
+        strip={preview === 'live' && settings.homeStation ? <StripDemo home={settings.homeStation} target={plan.target} /> : undefined}
+        legs={legs}
+        bell={bell}
+        rows={mf.swap ? <SwapRow swap={mf.swap} /> : undefined}
+        actions={[
+          mf.onMissed ? <BoardButton key="missed" label="열차 놓쳤어요" icon="skip" primary onClick={mf.onMissed} /> : null,
+          // 「오늘 쉬기」 — 꼼이 화면만(연차·재택 날 그날 열차 알림 끄기, 자정 지나면 저절로 다시 켜짐)
+          me === '꼼이' && dayAhead?.label === '오늘' ? <BoardButton key="off" label="오늘 열차 쉬기" icon="off" onClick={() => toggleOff(dayAhead.ymd, true)} /> : null,
+        ].filter((x): x is React.JSX.Element => x !== null)}
+        onCollapse={me === '우댕' ? () => setUdaengOpen(false) : toggle}
+        onOpen={boardOpen}
+      />
+    );
     content = me === '우댕' && plan.leaveAt && !udaengOpen
       ? <UdaengDriveLine departAt={plan.leaveAt} targetTime={plan.target} onOpen={() => setUdaengOpen(true)} />
-      : <CommuteCardHelper {...props} />;
-    // 「열차가 들어오는 띠」 시연 — 아침 카드 바로 아래(우댕 12/23 「2안으로」)
-    if (preview === 'live' && settings.homeStation) {
-      content = (
-        <div className="flex flex-col gap-3">
-          {content}
-          <StripDemo home={settings.homeStation} target={plan.target} />
-        </div>
-      );
-    }
+      : board;
   } else if (kind === 'ride' && plan.kind === 'ride') {
     // 평소 아침 열차가 떠난 뒤 — 갈아탈 열차·회사 도착(12/23 우댕 「갈아탈 열차가 나와야」)
-    const kp = kstParts(effNow);
+    const h = rideHead(plan.ride, effMin);
+    const mf = missedFor(plan.train);
+    const legs = toLegs(plan.ride.steps, h.cur);
+    detail = {
+      legs,
+      alternatives: morningAlts(settings, timetable, plan.ride.steps[0].dep),
+      altTitle: `${plan.train} 열차를 놓쳤으면`,
+      basisLines: [`${plan.train} 열차를 탔다고 보고 시간표로 지금 구간을 짚어요`, BASIS_TT, ...(plan.ride.steps.some((x) => x.approx) ? [BASIS_APPROX] : [])],
+    };
     content = (
-      <CommuteRideCard
-        ride={plan.ride}
-        nowMin={kp.hour * 60 + kp.minute + effNow.getUTCSeconds() / 60}
-        train={plan.train}
-        missedNext={plan.missedNext}
-        onToggle={toggle}
-        onOpenSettings={openSettings}
-        {...missedFor(plan.train)}
+      <KkomTxBoardCard
+        ariaLabel="출근길 갈아타기 안내"
+        basis="timetable"
+        headline={h.headline}
+        sub={h.sub}
+        nextLine={[h.arrive, plan.missedNext && !mf.swap ? `놓쳤으면 다음 ${plan.missedNext}` : null].filter(Boolean).join(' · ') || undefined}
+        legs={legs}
+        rows={mf.swap ? <SwapRow swap={mf.swap} /> : undefined}
+        actions={mf.onMissed ? [<BoardButton key="missed" label="열차 놓쳤어요" icon="skip" primary onClick={mf.onMissed} />] : []}
+        onCollapse={toggle}
+        onOpen={boardOpen}
       />
     );
   } else if (kind === 'evening' && hasHomeLegs && timetable) {
     // 퇴근 갈아타기(12/23 우댕 「퇴근길 갈아타기도 진행해」) — 회사에서 몇 시까지 나서면 어느 열차, 나온 뒤엔 「지금쯤」
     const homeName = settings.homeStation ?? '';
-    const firstNote = (r: { steps: { approx: boolean; line: string }[] }) =>
-      r.steps[0]?.approx ? `${r.steps[0].line || '첫 구간'}은 짐작 시각` : '';
+    const evBasis = (r: MorningRide) => [
+      `${r.steps[0]?.line || '첫 구간'}(회사 → 첫 역)은 걷는 시간 + 평소 기다림으로 짐작해요`,
+      BASIS_TT,
+      ...(r.steps.slice(1).some((x) => x.approx) ? [BASIS_APPROX] : []),
+    ];
     if (leftMin !== null) {
-      content = homeRide && effMin < homeRide.end ? (
-        <CommuteRideCard
-          ride={homeRide}
-          nowMin={effMin}
-          label="퇴근길 · 집 가는 중"
-          ariaLabel="퇴근길 갈아타기 안내"
-          note={[`${homeName} ${fmtMin(homeRide.end)} 도착`, firstNote(homeRide)].filter(Boolean).join(' · ')}
-          row={me === '꼼이' ? <UndoRow text={`${fmtMin(leftMin)}에 회사에서 나왔어요`} onUndo={() => writeLeft(null)} /> : undefined}
-          onToggle={toggle}
-          onOpenSettings={openSettings}
-        />
-      ) : (
-        <OneLine
-          text={homeRide ? `${homeName} ${fmtMin(homeRide.end)} 도착 · 오늘 퇴근길 끝` : '퇴근길을 계산하지 못했어요'}
-          action={me === '꼼이' ? '되돌리기' : undefined}
-          onClick={me === '꼼이' ? () => writeLeft(null) : undefined}
-        />
-      );
+      if (homeRide && effMin < homeRide.end) {
+        const h = rideHead(homeRide, effMin);
+        const legs = toLegs(homeRide.steps, h.cur);
+        const g = homeRide.steps[homeRide.steps.length - 1];
+        detail = {
+          legs,
+          alternatives: g.alt !== undefined ? [{ dep: `${fmtMin(g.alt)} 경춘선`, note: `${g.from}에서 다음 열차` }] : [],
+          altTitle: `${fmtMin(g.dep)} 경춘선을 놓치면`,
+          basisLines: [`${fmtMin(leftMin)}에 회사에서 나왔다고 보고 시간표로 지금 구간을 짚어요`, ...evBasis(homeRide)],
+        };
+        content = (
+          <KkomTxBoardCard
+            ariaLabel="퇴근길 갈아타기 안내"
+            basis="timetable"
+            headline={h.headline}
+            sub={h.sub}
+            nextLine={h.arrive ?? undefined}
+            legs={legs}
+            bell={(() => { const tf = timerFor('evening', g.dep); return tf.onTimer && tf.timerState ? { state: tf.timerState, onClick: tf.onTimer } : undefined; })()}
+            rows={me === '꼼이' ? <UndoRow text={`${fmtMin(leftMin)}에 회사에서 나왔어요`} onUndo={() => writeLeft(null)} /> : undefined}
+            onCollapse={toggle}
+            onOpen={boardOpen}
+          />
+        );
+      } else {
+        content = (
+          <OneLine
+            text={homeRide ? `${homeName} ${fmtMin(homeRide.end)} 도착 · 오늘 퇴근길 끝` : '퇴근길을 계산하지 못했어요'}
+            action={me === '꼼이' ? '되돌리기' : undefined}
+            onClick={me === '꼼이' ? () => writeLeft(null) : undefined}
+          />
+        );
+      }
     } else {
       const hp = homePlan(settings, timetable, effMin);
       if (!hp) {
@@ -506,31 +612,31 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
         const g = hp.ride.steps[hp.ride.steps.length - 1];
         const ng = hp.next ? hp.next.steps[hp.next.steps.length - 1] : null;
         const minsLeft = Math.max(0, Math.floor(hp.deadline - effMin + 1e-6));
+        const legs = toLegs(hp.ride.steps, 0);
+        // 늦어지면 — 그다음 경춘선들을 타려면 몇 시까지 나서면 되는지
+        const alts: SheetAlt[] = [];
+        let from = hp.deadline + 1;
+        for (let i = 0; i < 3; i++) {
+          const np = homePlan(settings, timetable, from);
+          if (!np) break;
+          const ng2 = np.ride.steps[np.ride.steps.length - 1];
+          alts.push({ dep: `${fmtMin(np.deadline)}까지`, note: `${ng2.from} ${fmtMin(ng2.dep)} 경춘선`, arr: `${homeName} ${fmtMin(np.ride.end)}` });
+          from = np.deadline + 1;
+        }
+        detail = { legs, alternatives: alts, altTitle: '늦게 나서면', basisLines: [`${fmtMin(hp.deadline)}까지 나서면 ${g.from} ${fmtMin(g.dep)} 경춘선을 탈 수 있어요`, ...evBasis(hp.ride)] };
+        const tf = timerFor('evening', g.dep);
         content = (
-          <CommuteRideCard
-            ride={hp.ride}
-            nowMin={effMin}
-            cur={-1}
-            label="퇴근길 · 지금 나서면"
+          <KkomTxBoardCard
             ariaLabel="퇴근길 갈아타기 안내"
-            head={
-              <>
-                <p className="break-keep text-[19px] font-bold leading-snug text-[var(--sd-ink)] tabular-nums">
-                  <span className="text-[28px] leading-none tracking-tight">{fmtMin(hp.deadline)}</span>까지 나서요
-                  <span className="ml-1.5 text-[14px] font-semibold text-[var(--sd-muted)]">{minsLeft <= 1 ? '곧' : `${minsLeft}분 남음`}</span>
-                </p>
-                <p className="break-keep text-[13px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">
-                  {g.from} {fmtMin(g.dep)} {g.line} · {homeName} {fmtMin(hp.ride.end)} 도착
-                </p>
-              </>
-            }
-            note={[
-              hp.next && ng ? `늦으면 ${fmtMin(ng.dep)} 열차 · ${homeName} ${fmtMin(hp.next.end)} 도착` : null,
-              firstNote(hp.ride) || null,
-            ].filter(Boolean).join(' · ')}
-            actions={me === '꼼이' ? <LeftButton onClick={() => writeLeft({ day: dayKey, at: toHms(effMin) })} /> : undefined}
-            onToggle={toggle}
-            onOpenSettings={openSettings}
+            basis="timetable"
+            headline={`${fmtMin(hp.deadline)}까지 나서요`}
+            sub={`${minsLeft <= 1 ? '곧' : `${minsLeft}분 남음`} · ${g.from} ${fmtMin(g.dep)} → ${homeName} ${fmtMin(hp.ride.end)}`}
+            nextLine={hp.next && ng ? `늦으면 ${fmtMin(ng.dep)} 경춘선 · ${homeName} ${fmtMin(hp.next.end)} 도착` : undefined}
+            legs={legs}
+            bell={tf.onTimer && tf.timerState ? { state: tf.timerState, onClick: tf.onTimer } : undefined}
+            actions={me === '꼼이' ? [<BoardButton key="left" label="회사에서 나왔어요" icon="door" primary onClick={() => writeLeft({ day: dayKey, at: toHms(effMin) })} />] : []}
+            onCollapse={toggle}
+            onOpen={boardOpen}
           />
         );
       }
@@ -555,6 +661,18 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
       onClick={plan.expandable ? () => setOpenEvening(true) : undefined} />;
   }
 
+  const detailSheet = (
+    <KkomTxDetailSheet
+      open={detailOpen && detail !== null}
+      onClose={() => setDetailOpen(false)}
+      legs={detail?.legs ?? []}
+      alternatives={detail?.alternatives ?? []}
+      altTitle={detail?.altTitle}
+      basisLines={detail?.basisLines ?? []}
+      onOpenSettings={() => { setDetailOpen(false); openSettings(); }}
+    />
+  );
+
   if (place === 'grid') {
     // 밤 「남은 열차」(막차까지)는 아래 칸에서도 펼칠 수 있게 — 입구 카드 아래 줄이 「내일 …」 이라 글은 겹치지 않게 따로
     const lateOpen = !showsHere && me === '꼼이' && plan.kind === 'line' && plan.expandable && plan.action
@@ -565,6 +683,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
         <KkomTxCard />
         {showsHere ? content : lateOpen}
         {confirmMissed}
+        {showsHere && detailSheet}
       </div>
     );
   }
@@ -573,6 +692,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
       {content}
       {sheet}
       {confirmMissed}
+      {detailSheet}
     </>
   );
 }
