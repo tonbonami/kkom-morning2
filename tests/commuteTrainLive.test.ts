@@ -3,8 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import type { PosTrain } from '../src/lib/commuteStrip';
 import {
-  buildTrainLive, lineFor, pickMine, TR_CLEAR, TR_KEYS, trainSig, trainSpot, trainWindow, type MineHit,
+  buildTrainLive, lineFor, pickMine, planRunFor, TR_CLEAR, TR_KEYS, trainSig, trainSpot, trainWindow, type MineHit,
 } from '../src/lib/commuteTrainLive';
+import type { CommuteTimetable } from '../src/lib/commuteLine';
 import { applyLiveActivitySeen, mergeLiveActivityState } from '../src/lib/liveActivity';
 
 const line = lineFor(true);
@@ -55,6 +56,29 @@ describe('pickMine — 꼼이가 탈 열차만', () => {
   });
   it('맞는 열차가 없으면 null', () => {
     expect(pickMine([before], line, me, now, dep)).toBeNull();
+  });
+});
+
+describe('planRunFor — 카드 계획의 열차를 시간표에서 찾기', () => {
+  // 지어낸 시간표(초 있는 출발 포함)
+  const tt: CommuteTimetable = {
+    basis: '', evening: [], itx: [], morningLegs: [], eveningLegs: [],
+    morning: [{ dep: '07:20:30', arr: '07:44:30' }, { dep: '07:50:30', arr: '08:14:30' }],
+    morningItx: [{ dep: '07:33:00', arr: '07:51:00' }],
+  };
+  const plan = (target: string, missed?: string) => ({ kind: 'morning' as const, leaveAt: null, target, later: null, missed });
+  it('계획은 「7:50」(앞 0 없음)으로 와도 시간표 7:50:30 을 찾는다(12/24 실서버에서 못 찾던 것)', () => {
+    expect(planRunFor(plan('7:50'), tt)).toEqual({ dep: 7 * 60 + 50.5, itx: false });
+    expect(planRunFor(plan('07:50'), tt)?.dep).toBeCloseTo(470.5);
+  });
+  it('ITX 열차면 itx', () => {
+    expect(planRunFor(plan('7:33'), tt)).toEqual({ dep: 453, itx: true });
+  });
+  it('평소 열차를 다 놓친 뒤의 「다음 열차」·아침이 아닐 때·시간표에 없는 시각은 null', () => {
+    expect(planRunFor(plan('7:50', '7:20'), tt)).toBeNull();
+    expect(planRunFor({ kind: 'hidden' }, tt)).toBeNull();
+    expect(planRunFor(plan('7:51'), tt)).toBeNull();
+    expect(planRunFor(plan('7:50'), null)).toBeNull();
   });
 });
 

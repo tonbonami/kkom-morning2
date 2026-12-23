@@ -8,7 +8,7 @@
 //    - 칸은 꼼이가 탈 열차만 따라간다(앞 열차·ITX 를 보고 뛰지 않게). 못 찾으면 「7:35 예정 · 아직 열차 소식 없음」.
 //    - 우댕 폰: 「꼼이가 탈 열차가 오고 있어요」, 나갈 시간 경고 없음, 늦으면 「꼼이 폰에도 떠 있어요」.
 //  · 역 이름은 설정에서 받은 값을 노선 순서(GYEONGCHUN_ORDER, 공개)에 맞출 뿐 — 코드엔 꼼이 역을 적지 않는다.
-import { fmtMin, GYEONGCHUN_DWELL_MIN, GYEONGCHUN_ORDER, GYEONGCHUN_RUN_MIN } from './commuteLine';
+import { fmtMin, GYEONGCHUN_DWELL_MIN, GYEONGCHUN_ORDER, GYEONGCHUN_RUN_MIN, runsOf, type CommutePlan, type CommuteTimetable } from './commuteLine';
 import type { PosTrain } from './commuteStrip';
 
 export type TrainWho = 'kkomi' | 'udaeng';
@@ -108,6 +108,19 @@ export function pickMine(trains: PosTrain[], line: string[], me: number, nowMin:
     if (!best || Math.abs(d) < Math.abs(best.expected - dep)) best = { train: t, spot, expected };
   }
   return best;
+}
+
+/**
+ * 카드 계획(planCommute)의 아침 열차를 시간표 열차(초 포함 출발·ITX 여부)로 — 놓쳐서 바꾼 열차·평소 열차를 다 놓친 뒤의 「다음 열차」는 null.
+ * 왜 따로: 계획은 「7:50」(앞 0 없음)으로 주고 시간표 읽기(toMin)는 「07:50」만 알아들어 열차를 못 찾았다(12/24 실서버 점검).
+ */
+export function planRunFor(plan: CommutePlan, tt: CommuteTimetable | null): { dep: number; itx: boolean } | null {
+  if (!tt || plan.kind !== 'morning' || plan.missed) return null;
+  const m = plan.target.match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const want = Number(m[1]) * 60 + Number(m[2]);
+  const runs = [...runsOf(tt.morning).map((x) => ({ dep: x.dep, itx: false })), ...runsOf(tt.morningItx).map((x) => ({ dep: x.dep, itx: true }))];
+  return runs.find((x) => Math.floor(x.dep + 1e-6) === want) ?? null;
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');

@@ -10,15 +10,15 @@ import { adminRtdb } from '@/lib/firebaseAdmin';
 import { deliverLiveActivity } from '@/lib/apns';
 import { hasNonMissionContent, loadMergedLiveActivityState } from '@/lib/liveActivity';
 import { fetchCommutePosition } from '@/lib/commuteLive.server';
-import { kstToday, planCommute, runsOf, toMin, type CommuteSettings, type CommuteTimetable } from '@/lib/commuteLine';
-import { buildTrainLive, lineFor, pickMine, TR_CLEAR, trainSig, trainSpot, type TrainLiveFields, type TrainWho } from '@/lib/commuteTrainLive';
+import { kstToday, planCommute, runsOf, type CommuteSettings, type CommuteTimetable } from '@/lib/commuteLine';
+import { buildTrainLive, lineFor, pickMine, planRunFor, TR_CLEAR, trainSig, trainSpot, type TrainLiveFields, type TrainWho } from '@/lib/commuteTrainLive';
 
 const KEYS: TrainWho[] = ['kkomi', 'udaeng'];
 const LEAD_MIN = 30;
 const HEARTBEAT_MS = 110_000;
 const STALE_SEC = 270;
 
-type Track = { day: string; dep: number; trainNo?: string | null; lastStops?: number | null; departedAt?: number | null; done?: boolean };
+type Track = { day: string; dep: number; itx?: boolean; trainNo?: string | null; lastStops?: number | null; departedAt?: number | null; done?: boolean };
 type Sig = { key?: string; sig?: string; at?: number; ended?: string };
 
 export type TrainLiveResult = Record<string, unknown>;
@@ -38,9 +38,7 @@ export async function syncTrainLive(
 
   // 탈 열차 — 홈 카드와 같은 계산(놓쳤어요로 바꾼 열차 포함). 평소 열차를 다 놓친 뒤의 「다음 열차」는 자동으로 안 띄운다.
   const plan = planCommute(s, now, tt, offDays);
-  const allRuns = [...runsOf(tt.morning), ...runsOf(tt.morningItx).map((x) => ({ ...x, itx: true }))];
-  const runAt = (hm: string) => allRuns.find((x) => Math.floor(x.dep) === toMin(hm)) ?? null;
-  const planRun = plan.kind === 'morning' && !plan.missed ? runAt(plan.target) : null;
+  const planRun = planRunFor(plan, tt);
 
   let dep: number | null = null;
   let fresh = false;
@@ -53,7 +51,8 @@ export async function syncTrainLive(
   }
   if (dep === null) return { skip: 'no window', plan: plan.kind };
   const track: Track = fresh || !stored ? { day: t.ymd, dep } : { ...stored };
-  const itx = Boolean(allRuns.find((x) => Math.abs(x.dep - dep!) < 0.1 && 'itx' in x));
+  const itx = planRun && Math.abs(planRun.dep - dep) < 0.1 ? planRun.itx : Boolean(stored?.itx);
+  track.itx = itx;
   const startKey = `${t.ymd}-${Math.round(dep * 10)}`;
 
   // 열차 위치(20초 캐시)
