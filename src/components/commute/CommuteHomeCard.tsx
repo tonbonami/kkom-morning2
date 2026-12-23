@@ -2,6 +2,7 @@
 // 홈 「출퇴근 열차」 카드 — 계산은 lib/commute.ts, 그림은 CommuteCards(제미나이 시안 C 판단 도우미형).
 //  · 꼼이: 아침엔 「7:43에 나가요」 카드, 저녁엔 갈아타는 역 실시간, 그 밖의 평일엔 한 줄, 주말·공휴일엔 없음.
 //  · 우댕: 아침엔 「7:43에 출발하면 돼요 · 목표 7:58」 한 줄(누르면 카드), 저녁엔 같은 카드, 나머진 안 보임.
+//    꼼TX 띠(진짜 열차 위치)가 뜨는 동안은 한 줄 대신 보드 카드를 저절로 펼친다 — 단추·종 없이 보기만(12/24 「내 화면에도」).
 //  · 설정 시트는 body 로 portal(홈은 main.z-10 안이라 안 그러면 이모티콘 바 z-40 에 가린다).
 //  · 설정 화면 「출퇴근 열차」 → /?commuteSettings=1 로 시트를 연다(카드를 꺼 둬도 다시 켤 수 있게).
 //  · 시간표(userPrefs/kkomi.commuteTimetable)가 있으면 저녁은 실시간이 없거나 끊겨도 시간표로 다음 열차·ITX·집 도착을 보여 주고,
@@ -296,6 +297,8 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   const [fold, setFold] = useState<string | null>(null);
   const [openEvening, setOpenEvening] = useState(false);
   const [udaengOpen, setUdaengOpen] = useState(false);
+  // 우댕 화면 — 진짜 열차 띠가 뜨면 한 줄 대신 보드 카드를 저절로 펼친다(우댕 12/24 「내 화면에도 보이게」). 접으면 그날 아침은 다시 안 펼침.
+  const [udaengHid, setUdaengHid] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [live, setLive] = useState<Live>(null);
   // 꼼TX 띠 — 아침 집 앞역으로 오는 진짜 열차 위치(실시간 키가 있을 때만 띄움)
@@ -559,6 +562,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     const toTrain = Math.max(0, Math.floor(dep - effMin + 1e-6));
     const legs = mr ? toLegs(mr.steps, 0) : [];
     const real = preview === 'live' ? null : morningPosStrip(pos, home, plan.target, dep, effMin);
+    const strip = preview === 'live' && settings.homeStation ? <StripDemo home={settings.homeStation} target={plan.target} /> : real?.node;
     detail = {
       legs,
       alternatives: morningAlts(settings, timetable, dep),
@@ -580,7 +584,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
           : plan.missed ? `${plan.missed} 열차를 놓쳤으면 · ${toTrain}분 뒤 출발`
           : `나갈 시각이 지났어요 · ${toTrain}분 뒤 출발`}
         nextLine={[mr && last ? `${last.to} 도착 ${tA(mr.end, last.approx)}` : null, plan.later ? `다음 열차 ${plan.later}` : null].filter(Boolean).join(' · ') || undefined}
-        strip={preview === 'live' && settings.homeStation ? <StripDemo home={settings.homeStation} target={plan.target} /> : real?.node}
+        strip={strip}
         legs={legs}
         bell={bell}
         rows={mf.swap ? <SwapRow swap={mf.swap} /> : undefined}
@@ -589,11 +593,11 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
           // 「오늘 쉬기」 — 꼼이 화면만(연차·재택 날 그날 열차 알림 끄기, 자정 지나면 저절로 다시 켜짐)
           me === '꼼이' && dayAhead?.label === '오늘' ? <BoardButton key="off" label="오늘 열차 쉬기" icon="off" onClick={() => toggleOff(dayAhead.ymd, true)} /> : null,
         ].filter((x): x is React.JSX.Element => x !== null)}
-        onCollapse={me === '우댕' ? () => setUdaengOpen(false) : toggle}
+        onCollapse={me === '우댕' ? () => { setUdaengOpen(false); if (strip) setUdaengHid(true); } : toggle}
         onOpen={boardOpen}
       />
     );
-    content = me === '우댕' && plan.leaveAt && !udaengOpen
+    content = me === '우댕' && plan.leaveAt && !udaengOpen && !(strip && !udaengHid)
       ? <UdaengDriveLine departAt={plan.leaveAt} targetTime={plan.target} onOpen={() => setUdaengOpen(true)} />
       : board;
   } else if (kind === 'ride' && plan.kind === 'ride') {
