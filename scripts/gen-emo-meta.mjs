@@ -16,6 +16,10 @@ const EXTRA = {
   '/emo/uri/30-cheers.webp': { i: ['맥주', '한잔', '술', '건배'] },
   '/emo/uri/04-mukbang.webp': { i: ['먹자', '같이 먹자', '맛집'] },
   '/emo/winter/w17-thanks.webp': { i: ['고마웠어', '올해 고마웠어'] },
+  // 「우쭐」 그림이 아직 없어서(12/23 우댕 「우쭐 찾아도 안나오고」) 뿌듯·당당한 꼼이 그림이 먼저 나오게. 우쭐꼼이 움짤이 들어오면 그게 이름으로 맨 앞.
+  '/emo/saidami/crown.webp': { i: ['우쭐', '우쭐꼼이', '으쓱', '잘난 척'] },
+  '/emo/saidami/medal.webp': { i: ['우쭐', '으쓱'] },
+  '/emo/sai-anim/kkom-nyang.webp': { i: ['우쭐', '우쭐꼼이', '으쓱'] },
 };
 
 const clean = (w) => String(w).replace(/\s+/g, ' ').trim();
