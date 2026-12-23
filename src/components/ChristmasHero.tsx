@@ -3,12 +3,25 @@
 // 크리스마스 히어로 — 12/24(이브)·12/25(당일) 홈 최상단.
 //   카드 내부 한정 CSS transform 눈 내림 + 상대가 남긴 편지(이브: 예고 / 당일: 모달 열람).
 //   ⚠️ 전체화면 오버레이(모달)는 반드시 body로 portal — 홈이 <main z-10> 안이라 하단 바(z-40)에 가리지 않게 함.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { X } from 'lucide-react';
 import {
   christmasMode, christmasYear, subscribeChristmasLetter, type ChristmasLetter,
 } from '@/lib/christmas';
+import { LetterPaper } from '@/components/letter/LetterPaper';
+import { EnvelopeReveal, type OpeningPhase } from '@/components/letter/EnvelopeReveal';
+import { envelopeFor } from '@/lib/letterEnvelopes';
+import { paperById } from '@/lib/letterPapers';
+import { letterMoodById } from '@/lib/letterMoods';
+import { splitMini } from '@/lib/miniEmoticons';
+
+// 편지 창 — 우댕 12/24 「사진처럼 보이는 카드가 별로 안 예뻐 보여서. 글씨체를 바꾸거나 진짜 편지처럼 보이게 하자」
+//   → 앱 편지함과 같은 봉투(누르면 열림) + 편지지(To./From. 도장). 새 디자인 없이 이미 고른 편지 모양을 그대로 쓴다.
+//   편지지는 초록 「세이지」(크리스마스 색), 봉투도 그 편지지 짝.
+const XMAS_PAPER = 'sage';
+const ENVELOPE_MS = 1300;
 
 const subj = (n: string) => (n === '우댕' ? '우댕이' : '꼼이');
 
@@ -26,6 +39,11 @@ export default function ChristmasHero({ me, partner }: { me: string; partner: st
   }, [mode, me, year]);
 
   const [open, setOpen] = useState(false);
+  // 처음 열 때만 봉투를 뜯는다 — 닫았다 다시 열면 바로 편지지
+  const [gate, setGate] = useState<OpeningPhase>('closed');
+  const reduceMotion = useReducedMotion();
+  const openEnvelope = useCallback(() => setGate((g) => (g === 'closed' ? 'opening' : g)), []);
+  const openNow = useCallback(() => setGate('opened'), []);
 
   // SSR/CSR 하이드레이션 불일치를 막기 위해 결정적 배치 사용 (20개)
   const snowflakes = useMemo(
@@ -191,49 +209,68 @@ export default function ChristmasHero({ me, partner }: { me: string; partner: st
             {open && isDay && letter && (
               <>
                 <motion.div
-                  className="fixed inset-0 z-[80] bg-black/50"
+                  className="fixed inset-0 z-[80] bg-[#FCFAF7]/90 backdrop-blur-sm"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   onClick={() => setOpen(false)}
                 />
-                <div className="pointer-events-none fixed inset-0 z-[81] flex items-center justify-center p-4">
+                <div className="pointer-events-none fixed inset-0 z-[81] flex justify-center"
+                  style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}>
                   <motion.div
-                    className="pointer-events-auto flex max-h-[82dvh] w-[min(90vw,400px)] flex-col overflow-hidden rounded-[24px] border border-[#F3D299]/50 bg-[#FFFDF9] p-6 shadow-xl"
-                    initial={{ scale: 0.92, opacity: 0, y: 12 }}
-                    animate={{ scale: 1, opacity: 1, y: 0 }}
-                    exit={{ scale: 0.95, opacity: 0 }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+                    className="pointer-events-auto relative flex w-full max-w-md flex-col px-4"
+                    initial={{ y: 16, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: 12, opacity: 0 }}
+                    transition={{ type: 'spring', stiffness: 300, damping: 28 }}
                   >
-                    <div className="shrink-0 text-center">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src="/emo/xmas/couple.webp"
-                        alt="산타 꿀됑과 루돌프 꼼이"
-                        className="mx-auto h-20 w-[88px] object-contain"
-                      />
-                      <div className="mt-1.5 text-[13.5px] font-extrabold" style={{ color: '#B83952' }}>
-                        {sender}가 {subj(me)}에게
-                      </div>
-                      <div className="mt-0.5 text-[11px] font-semibold" style={{ color: 'var(--sd-muted)' }}>
-                        {year} Merry Christmas
-                      </div>
+                    <div className="flex shrink-0 items-center justify-between pb-1">
+                      <span className="pl-1 text-[12px] font-bold tracking-[0.12em] text-[#B83952]">{year} MERRY CHRISTMAS</span>
+                      <button
+                        type="button"
+                        onClick={() => setOpen(false)}
+                        aria-label="닫기"
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--sd-ink)] active:scale-95"
+                      >
+                        <X className="h-6 w-6" />
+                      </button>
                     </div>
-
-                    <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
-                      <p className="whitespace-pre-wrap text-[15.5px] leading-[1.85]" style={{ color: '#3B2D30' }}>
-                        {letter.text}
-                      </p>
+                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                      {gate !== 'opened' ? (
+                        <EnvelopeReveal
+                          phase={gate}
+                          fromName={(letter.from === '꼼이' ? '꼼이' : '우댕')}
+                          toName={me === '꼼이' ? '꼼이' : '우댕'}
+                          palette={envelopeFor(XMAS_PAPER, null)}
+                          kkulSrc={letterMoodById(null).kkulSrc}
+                          kkomSrc={letterMoodById(null).kkomSrc}
+                          reducedMotion={!!reduceMotion}
+                          durationMs={ENVELOPE_MS}
+                          bubbles="opening"
+                          onOpen={openEnvelope}
+                          onSkip={openNow}
+                          onComplete={openNow}
+                        />
+                      ) : (
+                        <div className="relative m-1">
+                          <LetterPaper
+                            toName={me}
+                            fromName={letter.from || partner}
+                            dateText={`${year} Christmas`}
+                            parts={splitMini(letter.text, letter.from)}
+                            paper={paperById(XMAS_PAPER)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setOpen(false)}
+                            className="mt-4 h-12 w-full rounded-[16px] text-[14.5px] font-bold text-white transition active:scale-[0.98]"
+                            style={{ background: 'linear-gradient(180deg, #E86A8D, #C84569)' }}
+                          >
+                            고마워 💗
+                          </button>
+                        </div>
+                      )}
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setOpen(false)}
-                      className="mt-5 h-12 w-full shrink-0 rounded-[16px] text-[14.5px] font-bold text-white transition active:scale-[0.98]"
-                      style={{ background: 'linear-gradient(180deg, #E86A8D, #C84569)' }}
-                    >
-                      고마워 💗
-                    </button>
                   </motion.div>
                 </div>
               </>

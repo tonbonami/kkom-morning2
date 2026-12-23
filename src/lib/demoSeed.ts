@@ -67,6 +67,16 @@ export async function seedDemo(db: Firestore): Promise<number> {
   add(['letters', 'demo-letter-unread'], { from: '꼼이', to: '우댕', body: '오늘 네가 웃었던 순간이 오래 남았어. 내일도 다정한 하루 보내자.', paper: 'peach', mood: 'love', revealVersion: 1, hearts: 3, createdAt: at(-1, 21) });
   add(['letters', 'demo-letter-2'], { from: '우댕', to: '꼼이', body: '별일 없는 날도 같이 있으면 기억하고 싶은 날이 돼.', paper: 'sky', mood: 'thanks', revealVersion: 1, createdAt: at(-8, 20) });
   add(['letters', 'demo-letter-3'], { from: '꼼이', to: '우댕', body: '우리 다음 계절에도 자주 걷고 많이 웃자.', revealVersion: 1, createdAt: at(-20, 19) });
+  // 크리스마스 편지(lib/christmas.ts) — ?xmas=eve·day 로 예고·여는 모양을 볼 때. 지어낸 예시 글(실제 편지 아님), 길이만 실제와 비슷하게.
+  const xmasYear = new Date(Date.now() + 9 * 3_600_000).getUTCFullYear();
+  add(['christmasLetter', `${xmasYear}_꼼이`], {
+    from: '우댕', to: '꼼이', createdAt: at(-1, 22),
+    text: '꼼아, 메리 크리스마스!\n\n올해도 아침마다 먼저 인사해 줘서 고마워. 바쁜 날에도 꼭 챙겨 주는 한마디 덕분에 하루를 잘 버텼어.\n\n봄에는 같이 걷던 길에 벚꽃이 예뻤고, 여름엔 바다가 시원했고, 가을엔 낙엽 밟으면서 한참 웃었지. 겨울엔 따뜻한 데서 맛있는 거 많이 먹자.\n\n내년에도 지금처럼 서로 제일 편한 사람이 되어 주자. 아프지 말고, 춥지 말고, 많이 웃자.\n\n사랑해. 우댕이가.',
+  });
+  add(['christmasLetter', `${xmasYear}_우댕`], {
+    from: '꼼이', to: '우댕', createdAt: at(-1, 21),
+    text: '우댕아, 메리 크리스마스!\n\n올해 고마웠던 거 다 적으면 편지가 모자랄 거야. 그래도 하나만 고르면, 힘든 날 말없이 옆에 있어 준 거.\n\n내년에도 같이 맛있는 거 먹고, 많이 걷고, 많이 웃자.\n\n사랑해. 꼼이가.',
+  });
   add(['letters', 'demo-letter-scheduled'], { from: '우댕', to: '꼼이', body: '', sealed: true, openAt: at(7, 9), createdAt: at(0, 9) });
   add(['letterVault', 'demo-letter-scheduled'], { body: '다음 주의 꼼이에게 보내는 작은 응원이야.', revealVersion: 1 });
   add(['letterReads', '우댕'], { id: 'demo-letter-3', at: at(-10) });
