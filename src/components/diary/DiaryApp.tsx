@@ -298,7 +298,12 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
 
   // ── 상대 장(보기만) ──
   const [theirs, setTheirs] = useState<DiaryPageVM | null>(null);
-  useEffect(() => { setTheirs(null); return subscribeDiaryPage(date, partner, setTheirs); }, [date, partner]);
+  // 상대 장 읽는 중·못 읽음 — 그동안은 「아직 적힌 일기가 없어요」 대신 그 말을 보인다(12/24 서버엔 있는데 「없어요」로 보였다)
+  const [theirsState, setTheirsState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  useEffect(() => {
+    setTheirs(null); setTheirsState('loading');
+    return subscribeDiaryPage(date, partner, (p) => { setTheirs(p); setTheirsState('ready'); }, () => setTheirsState('failed'));
+  }, [date, partner]);
 
   const isMine = owner === me;
   const page = isMine ? mine : theirs ?? blankDiaryPage(date, partner);
@@ -998,6 +1003,7 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
     <>
       <DiaryDayScreen
         me={me} pageOwner={owner} page={page} dateLabel={navLabelOf(date)} dateFull={fullLabelOf(date)}
+        emptyText={isMine || theirsState === 'ready' ? undefined : theirsState === 'failed' ? '일기를 불러오지 못했어요. 잠시 뒤 다시 불러올게요.' : '불러오는 중이에요…'}
         paperLabel={paperLabelOf(date)} paperYear={date.slice(0, 4) !== TODAY.slice(0, 4) ? date.slice(0, 4) : undefined}
         chips={chips}
         materials={isMine && ready && date === TODAY && !mine.question ? [{ id: 'q', kind: 'prompt', label: promptOfDay }] : []}

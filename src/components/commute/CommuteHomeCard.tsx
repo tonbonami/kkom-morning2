@@ -29,7 +29,7 @@ import { BoardButton, KkomTxBoardCard, KkomTxDetailSheet, type BoardCardProps, t
 import KkomTxCard, { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
 import { PREVIEWS, PREVIEW_SETTINGS, previewNowOf, previewTtOf, type Preview } from './commutePreview';
 import {
-  commuteDayAhead, commuteDayKey, etaMinOf, isCommuteRush, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
+  commuteDayAhead, commuteDayKey, etaMinOf, kstToday, isCommuteRush, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
   eveningRide, homePlan, leftToday, morningRide, nextMorningRun, toHms, toMin, toMinSec, useCommuteSettings, withMissed,
   COMMUTE_DEFAULT, LOCAL_MIN_PER_STOP, ITX_MIN_PER_STOP,
   type CommuteLeft, type CommuteMissed, type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
@@ -38,8 +38,9 @@ import {
 import { CommuteMissedConfirm } from './CommuteMissedConfirm';
 import { isDemo } from '@/lib/demo';
 import { kstParts } from '@/lib/kst';
-import { minutesToMy, stripDemoSteps, stripStations, stripWindowFor, type PosResp } from '@/lib/commuteStrip';
-import { LiveLineStrip } from './LiveLineStrip';
+import { stripDemoSteps, stripStations, type PosResp, type PosTrain } from '@/lib/commuteStrip';
+import { buildTrainLive, lineFor, pickMine, trainSpot, type MineHit, type TrainLiveFields } from '@/lib/commuteTrainLive';
+import { TrainStripCard } from './TrainStripCard';
 
 const FOLD_KEY = 'kkom-commute-fold';
 const ITX_URL = 'https://www.korail.com/';
@@ -156,8 +157,36 @@ function eveningView(s: CommuteSettings, live: Live, now: Date, tt: CommuteTimet
  * 「열차가 들어오는 띠」 시연(?commute=live) — 가짜 열차가 띠 첫 역에서 내 역까지 2.2초마다 한 칸씩, 도착하면 잠깐 쉬고 다시.
  * &strip=delay 면 「3분 늦어요」, &strip=stale 면 끊김 모습. 실시간 키가 오면 이 자리에 realtimePosition 값을 넣는다.
  */
-function StripDemo({ home, target }: { home: string; target: string }) {
+/** 띠 모양 — 안티그래비티 시안 B(기본)·A(?strip=a, 잠금화면 그대로) */
+function useStripVariant(): 'a' | 'b' {
+  const [v, setV] = useState<'a' | 'b'>('b');
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('strip') === 'a') setV('a'); }, []);
+  return v;
+}
+
+/** 잠금화면과 같은 값(buildTrainLive)으로 앱 안 띠를 그린다 */
+function stripOf(f: TrainLiveFields, basis: string, stale: boolean, variant: 'a' | 'b') {
+  return (
+    <TrainStripCard
+      stations={f.trStations}
+      myIndex={f.trMy}
+      pos={f.trPos}
+      big={f.trBig}
+      minText={f.trMin !== null ? `약 ${f.trMin}분 뒤` : null}
+      caption={f.trTitle}
+      late={f.trLate === true}
+      detail={f.trDetail ?? ''}
+      basis={basis}
+      stale={stale}
+      variant={variant}
+    />
+  );
+}
+
+/** 시연 띠(?commute=live) — 띠 첫 역부터 내 역까지 가짜 열차가 한 칸씩. &strip=delay 3분 늦음 · stale 끊김 · a 시안 A */
+function StripDemo({ home, dep, who }: { home: string; dep: number; who: 'kkomi' | 'udaeng' }) {
   const win = stripStations(home, true);
+  const variant = useStripVariant();
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<'ok' | 'delay' | 'stale'>('ok');
   const steps = win ? stripDemoSteps(win.stations, win.myIndex) : [];
@@ -173,50 +202,40 @@ function StripDemo({ home, target }: { home: string; target: string }) {
     return () => window.clearInterval(id);
   }, [n, mode]);
   if (!win || !n) return null;
-  const train = steps[Math.min(step, n - 1)];
-  return (
-    <LiveLineStrip
-      stations={win.stations}
-      myIndex={win.myIndex}
-      train={mode === 'stale' ? steps[Math.max(0, n - 4)] : train}
-      // 도착한 뒤엔 「오는 중」이 「도착했어요」와 반대말(12/23 듀엣)
-      caption={`꼼TX · ${target} 열차 · ${home}역${mode !== 'stale' && train.at === home && train.status === 1 ? '에 서 있어요' : '으로 오는 중'}`}
-      basis="시연 화면"
-      delayMin={mode === 'delay' ? 3 : undefined}
-      stale={mode === 'stale'}
-    />
-  );
+  const st = mode === 'stale' ? steps[Math.max(0, n - 4)] : steps[Math.min(step, n - 1)];
+  const line = lineFor(true);
+  const me = line.indexOf(home);
+  const train: PosTrain = { trainNo: 'demo', at: st.at, status: st.status, towardSeoul: true, dest: '', express: false };
+  const spot = trainSpot(line, me, train);
+  if (!spot) return null;
+  // 시연 시각 = 그 자리에서 제때(또는 3분 늦게) 닿도록 거꾸로 맞춤
+  const nowMin = dep - spot.eta + (mode === 'delay' ? 3 : 0);
+  const mine: MineHit = { train, spot, expected: nowMin + spot.eta };
+  const f = buildTrainLive({ who, nowMs: Date.now(), nowMin, dep, leaveAt: dep - 12, nextDep: null, home, towardSeoul: true, mine, untilMs: 0 });
+  return stripOf(f, '시연 화면', mode === 'stale', variant);
 }
 
 /**
- * 아침 꼼TX 띠 — 진짜 열차 위치(/api/commute?pos=up). 키가 없거나 열차가 아직 멀면(6정거장 넘게) 띠 없이 시간표 카드 그대로.
- * 띠의 열차가 탈 열차인지는 「지금 + 남은 정거장 × 3분」이 시간표 출발과 4분 안인지로 본다(아니면 「다음 열차」).
+ * 아침 꼼TX 띠 — 진짜 열차 위치(/api/commute?pos=up). 잠금화면 칸과 같은 열차(서버가 따라가는 열차 번호 → 없으면 시각이 맞는 열차)를
+ * 같은 계산(buildTrainLive)으로 — 12/24 우댕 「잠김화면이 이해하기 편하긴 해」. 탈 열차를 못 찾으면 띠 없이 시간표 카드 그대로.
  */
-function morningPosStrip(pos: { resp: PosResp; at: number } | null, home: string, target: string, dep: number, nowMin: number) {
+function morningPosStrip(
+  pos: { resp: PosResp; at: number } | null, home: string, dep: number, nowMin: number,
+  who: 'kkomi' | 'udaeng', leaveAt: number, nextDep: number | null, variant: 'a' | 'b',
+) {
   const r = pos?.resp;
-  if (!pos || !r || !r.configured || !r.train) return null;
-  const win = stripWindowFor(home, true, r.train);
-  if (!win) return null;
-  // 끊김 = 화면이 1분 반 넘게 새 값을 못 받았을 때만. 열차 쪽 받은 시각(ageSec)은 역에 서거나 떠날 때만 바뀌어
-  // 역 사이를 달리는 3~4분 동안 늘 커지므로 끊김 판단에 쓰지 않는다.
+  if (!pos || !r || !r.configured) return null;
+  const line = lineFor(true);
+  const me = line.indexOf(home);
+  if (me < 0) return null;
+  const trains = r.trains ?? (r.train ? [r.train] : []);
+  const mine = pickMine(trains, line, me, nowMin, dep, r.track?.trainNo ?? null);
+  if (!mine) return null;
+  // 끊김 = 화면이 1분 반 넘게 새 값을 못 받았을 때만(열차 쪽 ageSec 은 역 사이를 달리는 동안 늘 커져 쓰지 않는다)
   const age = Math.round((Date.now() - pos.at) / 1000);
   const stale = !r.ok || age > 90;
-  const left = minutesToMy(win.stations, win.myIndex, r.train) ?? 0;
-  const mine = Math.abs(nowMin + left - dep) <= 4;
-  const atHome = r.train.at === home && r.train.status === 1;
-  return {
-    live: !stale,
-    node: (
-      <LiveLineStrip
-        stations={win.stations}
-        myIndex={win.myIndex}
-        train={r.train}
-        caption={`꼼TX · ${mine ? `${target} 열차` : '다음 열차'} · ${home}역${atHome ? '에 서 있어요' : '으로 오는 중'}`}
-        basis={`${fmtMin(nowMin - age / 60)} 기준`}
-        stale={stale}
-      />
-    ),
-  };
+  const f = buildTrainLive({ who, nowMs: Date.now(), nowMin, dep, leaveAt, nextDep, home, towardSeoul: true, mine, untilMs: 0 });
+  return { live: !stale, node: stripOf(f, `${fmtMin(nowMin - age / 60)} 기준`, stale, variant) };
 }
 
 // ─── 꼼TX 2차 보드 카드 도우미 ───────────────────────────────────────
@@ -340,6 +359,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   }, [place]);
 
   const me = asKkomi ? '꼼이' : realMe;
+  const stripVariant = useStripVariant();
   const off = !mounted || demo || preview !== null;
   const { settings: saved, timetable: savedTt, timer: savedTimer, loaded, save, setTimer, offDays: savedOff, setDayOff, missed: savedMissed, setMissed, left: savedLeft, setLeft } = useCommuteSettings(off);
   const [previewTimer, setPreviewTimer] = useState<CommuteTimer | null>(null);
@@ -367,7 +387,10 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
       if (on && savedTimer && savedTimer.day === ymd && !savedTimer.fired) void setTimer(null);
     }
   };
-  const plan = planCommute(settings, effNow, timetable, offDays);
+  // 잠금화면 칸이 따라가는 열차가 아직 집 앞역을 안 떠났으면 시간표 시각이 지나도 아침 카드에 둔다(12/24 3분 늦은 날, 홈만 먼저 갈아탈 열차 안내)
+  const track = pos && Date.now() - pos.at < 120_000 ? pos.resp.track ?? null : null;
+  const holdDep = !preview && !demo && track && track.day === kstToday(effNow).ymd && !track.done && !track.departedAt ? track.dep : null;
+  const plan = planCommute(settings, effNow, timetable, offDays, holdDep);
   const dayKey = commuteDayKey(effNow);
   const kind = openEvening ? 'evening' : plan.kind;
   const foldKey = `${dayKey}:${kind}`;
@@ -411,8 +434,12 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
 
   // 아침 꼼TX 띠 — 탈 열차 30분 전부터 떠날 때까지, 화면이 보일 때만 20초마다(서버 20초 캐시·하루 1,000번 한도)
   const morningDep = plan.kind === 'morning' ? toMin(plan.target.padStart(5, '0')) : NaN;
-  const wantPos = kind === 'morning' && !folded && showsHere && !preview && !demo && Boolean(home)
-    && Number.isFinite(morningDep) && effMin >= morningDep - 30 && effMin < morningDep + 2;
+  // 갈아타기로 막 넘어간 뒤 25분도 — 서버가 「아직 안 떠났어요」라고 하면 아침 카드로 되돌린다(앱을 늦게 연 날). 떠남·닫힘을 받으면 그만.
+  const rideDep = plan.kind === 'ride' ? plan.ride.steps[0]?.dep ?? NaN : NaN;
+  const released = Boolean(pos?.resp.track && (pos.resp.track.done || pos.resp.track.departedAt));
+  const wantPos = !folded && showsHere && !preview && !demo && Boolean(home) && (
+    (kind === 'morning' && Number.isFinite(morningDep) && effMin >= morningDep - 30 && effMin < morningDep + 25)
+    || (kind === 'ride' && Number.isFinite(rideDep) && effMin < rideDep + 25 && !released));
   useEffect(() => {
     if (!wantPos) { setPos(null); return; }
     let stop = false;
@@ -542,9 +569,8 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   if (kind === 'setup' && plan.kind === 'setup') {
     content = <OneLine text={plan.text} action="설정" icon="settings" onClick={openSettings} />;
   } else if (folded) {
-    content = me === '꼼이' || kind === 'evening'
-      ? <OneLine text="열차 안내를 접어 뒀어요" action="보기" onClick={() => setFolded(false)} />
-      : null;
+    // 접어도 한 줄은 남긴다 — 우댕 화면에서 출근 갈아타기 카드를 접었더니 꼼TX 가 홈에서 통째로 사라졌다(12/24 「뭐 잘못 눌렀더니」)
+    content = <OneLine text="열차 안내를 접어 뒀어요" action="보기" onClick={() => setFolded(false)} />;
   } else if (kind === 'morning' && plan.kind === 'morning') {
     // 시간표에서 그 열차의 정확한 출발(초까지). 설정 「3분 전 알림」이 그 열차를 이미 자동으로 맡으면 종은 「늘 켜짐」(누르면 설정).
     const tm = toMin(plan.target.padStart(5, '0'));
@@ -561,8 +587,10 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     const drive = `차 ${settings.driveMin}분 · 여유 ${settings.bufferMin}분`;
     const toTrain = Math.max(0, Math.floor(dep - effMin + 1e-6));
     const legs = mr ? toLegs(mr.steps, 0) : [];
-    const real = preview === 'live' ? null : morningPosStrip(pos, home, plan.target, dep, effMin);
-    const strip = preview === 'live' && settings.homeStation ? <StripDemo home={settings.homeStation} target={plan.target} /> : real?.node;
+    const who = me === '꼼이' ? 'kkomi' : 'udaeng';
+    const nextDep = timetable ? runsOf(timetable.morning).find((x) => x.dep > dep + 0.5)?.dep ?? null : null;
+    const real = preview === 'live' ? null : morningPosStrip(pos, home, dep, effMin, who, dep - (settings.driveMin + settings.bufferMin), nextDep, stripVariant);
+    const strip = preview === 'live' && settings.homeStation ? <StripDemo home={settings.homeStation} dep={dep} who={who} /> : real?.node;
     detail = {
       legs,
       alternatives: morningAlts(settings, timetable, dep),
@@ -582,6 +610,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
           ? `${plan.target} 열차 · ${drive}`
           : mf.swap ? `오늘만 바꾼 열차 · ${toTrain}분 뒤 출발`
           : plan.missed ? `${plan.missed} 열차를 놓쳤으면 · ${toTrain}분 뒤 출발`
+          : effMin >= dep ? '시간표보다 늦게 오는 중 · 아직 안 떠났어요'
           : `나갈 시각이 지났어요 · ${toTrain}분 뒤 출발`}
         nextLine={[mr && last ? `${last.to} 도착 ${tA(mr.end, last.approx)}` : null, plan.later ? `다음 열차 ${plan.later}` : null].filter(Boolean).join(' · ') || undefined}
         strip={strip}

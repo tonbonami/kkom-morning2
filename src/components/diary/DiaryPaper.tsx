@@ -48,6 +48,8 @@ export function lastTextLine(el: HTMLTextAreaElement): number {
 
 export interface DiaryPaperProps {
   page: DiaryPageVM;
+  /** 빈 장 글 자리(읽는 중·못 읽음) — 없으면 「아직 적힌 일기가 없어요.」 */
+  emptyText?: string;
   /** 종이 제목 「NOV 19 · THU」 */
   dateLabel: string;
   /** 읽어 주기용 전체 날짜 */
@@ -167,6 +169,7 @@ function PhotoBody({ item }: { item: DiaryItemVM }): React.JSX.Element | null {
 
 export function DiaryPaper({
   page,
+  emptyText,
   dateLabel,
   dateFull,
   yearNote,
@@ -438,7 +441,7 @@ export function DiaryPaper({
             style={{ lineHeight: '32px' }}
             className="w-full flex-1 min-h-0 whitespace-pre-wrap text-[16px] text-[var(--sd-ink)] font-sans"
           >
-            {page.text || (page.question ? '' : '아직 적힌 일기가 없어요.')}
+            {page.text || (page.question ? '' : emptyText ?? '아직 적힌 일기가 없어요.')}
           </p>
         )}
       </div>

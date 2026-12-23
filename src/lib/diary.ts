@@ -104,14 +104,29 @@ export function subscribeDiaryRevision(date: string, owner: Person, cb: (revisio
     () => { /* 못 들으면 그만 — 저장 때 트랜잭션이 막는다 */ });
 }
 
-/** 상대 장은 켜 둔 채로 본다(상대가 고치면 바로 바뀐다). 없으면 null. */
-export function subscribeDiaryPage(date: string, owner: Person, cb: (p: DiaryPageVM | null) => void): () => void {
-  return onSnapshot(contentRef(diaryPageId(date, owner)),
-    (s) => {
-      const page = s.exists() ? toPage(date, owner, s.data()) : null;
-      cb(page && diaryPageHasContent(page) ? page : null);
-    },
-    (e) => { console.error('diary page 구독 오류:', e); cb(null); });
+/**
+ * 상대 장은 켜 둔 채로 본다(상대가 고치면 바로 바뀐다). 없으면 null.
+ * onFail — 못 읽었을 때(4초 뒤 저절로 다시 듣는다). 예전엔 못 읽어도 null 을 넘겨 「아직 적힌 일기가 없어요」로 보였다
+ * (12/24 우댕 「꼼이 분명 썼다고 했는데 일기가 사라졌어」 — 서버엔 장이 그대로 있었다).
+ */
+export function subscribeDiaryPage(date: string, owner: Person, cb: (p: DiaryPageVM | null) => void, onFail?: () => void): () => void {
+  let stop = false;
+  let unsub: (() => void) | null = null;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  const listen = () => {
+    unsub = onSnapshot(contentRef(diaryPageId(date, owner)),
+      (s) => {
+        const page = s.exists() ? toPage(date, owner, s.data()) : null;
+        cb(page && diaryPageHasContent(page) ? page : null);
+      },
+      (e) => {
+        console.error('diary page 구독 오류:', e);
+        onFail?.();
+        if (!stop) retry = setTimeout(() => { if (!stop) listen(); }, 4000);
+      });
+  };
+  listen();
+  return () => { stop = true; if (retry) clearTimeout(retry); unsub?.(); };
 }
 
 const toMeta = (id: string, d: DocumentData): DiaryMeta | null => {

@@ -45,6 +45,8 @@ export interface DiaryDayScreenProps {
   me: Person;
   pageOwner: Person;
   page: DiaryPageVM;
+  /** 빈 장 글 자리 — 상대 장을 읽는 중·못 읽음일 때 「아직 적힌 일기가 없어요」 대신 */
+  emptyText?: string;
   /** 머리말 날짜 「11.19 목」 */
   dateLabel: string;
   /** 읽어 주기용 전체 날짜 「2026년 11월 19일 목요일」 */
@@ -116,6 +118,7 @@ export function DiaryDayScreen({
   me,
   pageOwner,
   page,
+  emptyText,
   dateLabel,
   dateFull,
   paperLabel,
@@ -431,6 +434,7 @@ export function DiaryDayScreen({
         <div className={fitW ? 'shrink-0' : 'w-full'} style={fitW ? { width: fitW } : undefined}>
         <DiaryPaper
           page={page}
+          emptyText={emptyText}
           dateLabel={paperLabel}
           dateFull={dateFull}
           yearNote={paperYear}

@@ -75,8 +75,21 @@ export interface PosResp {
   ageSec?: number;
   /** 내 역으로 오는 가장 가까운 열차(없으면 null) */
   train: PosTrain | null;
-  /** 내 역으로 오는 열차 전부(가까운 순) — 잠금화면 칸이 「꼼이가 탈 열차」를 고른다(서버만 씀) */
+  /** 내 역으로 오는 열차 전부(가까운 순) — 잠금화면 칸·홈 카드가 「꼼이가 탈 열차」를 고른다 */
   trains?: PosTrain[];
+  /** 오늘 잠금화면 칸이 따라가는 아침 열차(/api/commute?pos=up 만) — 홈 카드가 같은 열차를 보고, 떠나기 전엔 갈아타기로 안 넘어간다 */
+  track?: PosTrack | null;
+}
+
+export interface PosTrack {
+  day: string;
+  /** 시간표 출발(분, 초는 소수) */
+  dep: number;
+  trainNo: string | null;
+  /** 집 앞역을 떠나는 걸 본 시각(ms) */
+  departedAt: number | null;
+  /** 잠금화면 칸을 닫음(떠남 확인·못 찾음·시간 다 됨) */
+  done: boolean;
 }
 
 /** 가는 방향 순서 안의 자리(역 번호, 소수) — stripPos 와 같은 규칙 */

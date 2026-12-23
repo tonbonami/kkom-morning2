@@ -5,7 +5,7 @@ import type { PosTrain } from '../src/lib/commuteStrip';
 import {
   buildTrainLive, lineFor, pickMine, planRunFor, TR_CLEAR, TR_KEYS, trainSig, trainSpot, trainWindow, type MineHit,
 } from '../src/lib/commuteTrainLive';
-import type { CommuteTimetable } from '../src/lib/commuteLine';
+import { COMMUTE_DEFAULT, planCommute, type CommuteTimetable } from '../src/lib/commuteLine';
 import { applyLiveActivitySeen, mergeLiveActivityState } from '../src/lib/liveActivity';
 
 const line = lineFor(true);
@@ -175,5 +175,25 @@ describe('잠금화면 상태 합치기', () => {
   it('지우기 값은 열차 줄 전부를 null 로', () => {
     expect(Object.keys(TR_CLEAR).sort()).toEqual([...TR_KEYS].sort());
     expect(Object.values(TR_CLEAR).every((v) => v === null)).toBe(true);
+  });
+});
+
+describe('planCommute holdDep — 열차가 아직 집 앞역을 안 떠났으면 갈아타기로 안 넘어감(12/24 3분 늦은 날)', () => {
+  // 지어낸 시간표·갈아타기(꼼이 역 아님)
+  const tt: CommuteTimetable = {
+    basis: '', evening: [], itx: [], morningItx: [], eveningLegs: [],
+    morning: [{ dep: '07:12:30', arr: '07:36:30' }, { dep: '07:42:30', arr: '08:06:30' }],
+    morningLegs: [{ line: '1호선', from: '청량리', to: '서울역', runs: [{ dep: '08:20:00', arr: '08:32:00' }, { dep: '08:30:00', arr: '08:42:00' }], transferMin: 3 }],
+  };
+  const s = { ...COMMUTE_DEFAULT, homeStation: '마석', eveningStation: '청량리', morningTrains: ['07:42'] };
+  const at = (hm: string) => new Date(`2026-12-28T${hm}:00+09:00`); // 월요일
+  it('시간표 분이 지금 분과 같으면 아직 아침 카드', () => {
+    expect(planCommute(s, at('07:42'), tt).kind).toBe('morning');
+  });
+  it('7:44 — 붙들지 않으면 갈아타기, 서버가 아직 안 떠났다고 하면 그 열차 아침 카드', () => {
+    expect(planCommute(s, at('07:44'), tt).kind).toBe('ride');
+    const held = planCommute(s, at('07:44'), tt, [], 462.5);
+    expect(held.kind).toBe('morning');
+    expect(held.kind === 'morning' && held.target).toBe('7:42');
   });
 });

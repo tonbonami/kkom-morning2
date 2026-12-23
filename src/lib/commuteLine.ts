@@ -452,7 +452,11 @@ export function isCommuteRush(s: CommuteSettings, now: Date, offDays: string[] =
   return COMMUTE_RUSH.some(([a, b]) => t.min >= a && t.min < b);
 }
 
-export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable | null, offDays: string[] = []): CommutePlan {
+/**
+ * holdDep — 잠금화면 칸이 따라가는 열차가 아직 집 앞역을 안 떠났으면 그 출발(분). 시간표 시각이 지나도 그 열차를 「아직 탈 열차」로 둔다
+ * (12/24 우댕 — 열차가 아직 안 왔는데 홈엔 갈아탈 열차 안내가 먼저 나왔다, 3분 늦은 날).
+ */
+export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable | null, offDays: string[] = [], holdDep: number | null = null): CommutePlan {
   if (!s.enabled) return { kind: 'hidden' };
   const t = kstToday(now);
   if (!isWorkday(t.y, t.m, t.d)) return { kind: 'hidden' };
@@ -480,7 +484,9 @@ export function planCommute(s: CommuteSettings, now: Date, tt?: CommuteTimetable
   if (t.min >= mStart && t.min < mEnd) {
     if (!trains.length) return { kind: 'setup', text: '평소 타는 아침 열차를 넣으면 나갈 시각을 알려 드려요' };
     const catchable = trains.find((x) => x - lead >= t.min); // 아직 나갈 시각이 안 지난 열차
-    const pending = catchable ?? trains.find((x) => x > t.min); // 나갈 시각은 지났지만 아직 안 떠난 열차
+    const held = holdDep !== null ? Math.floor(holdDep + 1e-6) : null;
+    // 나갈 시각은 지났지만 아직 안 떠난 열차 — 시간표 분이 지금 분과 같으면(예: 7:42:30 열차면 7:42:00~7:42:59) 아직 안 떠남, 실시간으로 안 떠난 열차도
+    const pending = catchable ?? trains.find((x) => x >= t.min || x === held);
     if (pending === undefined && ride && lastTrain !== null && t.min < ride.end) {
       const nx = missedRuns.find((x) => x.dep >= t.min);
       return { kind: 'ride', ride, train: fmtMin(ride.steps[0].dep), missedNext: nx ? fmtMin(nx.dep) : null };
