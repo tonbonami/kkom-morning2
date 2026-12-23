@@ -287,7 +287,7 @@ export interface XferHit { train: ArrTrain; expected: number }
 
 /**
  * 탈 열차 — 지난번 따라가던 열차가 아직 있으면 그것, 아니면 갈아타는 역 도착 짐작이 시간표 출발 4분 전 ~ maxLate 뒤 중 가장 가까운 것.
- * maxLate 는 다음 열차와의 가운데까지(12/24 배포 직후 8:26 열차가 이미 떠난 뒤 다음 열차를 「8:26 → 8:40 늦음」으로 잡을 뻔).
+ * maxLate 는 다음 열차와의 가운데까지(12/24 배포 직후, 이미 떠난 열차 대신 다음 열차를 「늦음」으로 잡을 뻔).
  */
 export function pickXfer(
   list: ArrTrain[], updn: string, nowMin: number, legDep: number, prevNo?: string | null, ok?: (t: ArrTrain) => boolean, maxLate = 20,
