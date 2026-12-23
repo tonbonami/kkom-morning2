@@ -4,7 +4,7 @@
 //  · 값은 lib/commuteStrip 이 만든다: 역들(가는 방향 순서)·내 역 번호·열차 { 역, 0 진입 · 1 도착 · 2 출발 }.
 //  · 끊김(stale)이면 풍경·기차를 흐리게(점선은 「열차가 멈췄다」로 읽혀 뺌, 12/23 뮤즈). 지연이면 큰 줄 끝에 「n분 늦어짐」(시간표 대비 — 분 수엔 더하지 않음, 위치에 이미 들어 있음).
 //  · 내 역에 들어올 때(진입) 기차가 한 번 깡충(움직임 줄이기 설정이면 안 함).
-//  · 지금은 미리보기 ?commute=live 시연에서만 쓴다(가짜 열차). 실시간 키가 오면 realtimePosition 을 그대로 넣는다.
+//  · 아침 카드: 진짜 열차 위치(/api/commute?pos=up, 실시간 키 있을 때만 — CommuteHomeCard morningPosStrip). 미리보기 ?commute=live 는 가짜 열차.
 import { useEffect, useRef, useState } from 'react';
 import { stripDetail, stripHeadline, stripPos, type StripTrain } from '@/lib/commuteStrip';
 

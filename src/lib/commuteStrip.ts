@@ -52,6 +52,72 @@ export function stripDetail(stations: string[], myIndex: number, t: StripTrain):
   return n > 0 && stations.includes(t.at) ? `${here} · ${n}정거장 전` : here;
 }
 
+// ─── 진짜 열차 위치(서울시 realtimePosition) ─────────────────────────
+/** 노선 위 열차 하나 — 서버(lib/commuteLive.server.ts)가 응답을 이 모양으로 줄인다 */
+export interface PosTrain {
+  trainNo: string;
+  at: string;
+  status: StripStatus;
+  /** 상행(서울 쪽, 청량리 방향) */
+  towardSeoul: boolean;
+  dest: string;
+  /** 급행(ITX-청춘) */
+  express: boolean;
+}
+export interface PosResp {
+  configured: boolean;
+  ok: boolean;
+  /** 가장 최근 위치가 몇 초 전 것인지 */
+  ageSec?: number;
+  /** 내 역으로 오는 가장 가까운 열차(없으면 null) */
+  train: PosTrain | null;
+}
+
+/** 가는 방향 순서 안의 자리(역 번호, 소수) — stripPos 와 같은 규칙 */
+const posIn = (line: readonly string[], t: StripTrain): number => {
+  const i = line.indexOf(t.at);
+  return i < 0 ? -1 : t.status === 0 ? i - 0.24 : t.status === 1 ? i : i + 0.46;
+};
+
+/**
+ * 내 역으로 오는 열차 중 가장 가까운 것 — 방향이 맞고, 아직 내 역을 안 떠났고, 내 역 전에 끝나지 않는 열차.
+ * 급행(ITX)은 express 를 켤 때만. 노선에 없는 종착(광운대 등 경춘선 밖)은 내 역 너머로 본다.
+ */
+export function approachingTrain(list: PosTrain[], my: string, towardSeoul: boolean, express = false): PosTrain | null {
+  const line = towardSeoul ? [...GYEONGCHUN_ORDER].reverse() : GYEONGCHUN_ORDER;
+  const me = line.indexOf(my);
+  if (me < 0) return null;
+  let best: PosTrain | null = null;
+  let bestPos = -Infinity;
+  for (const t of list) {
+    if (t.towardSeoul !== towardSeoul || (t.express && !express)) continue;
+    const p = posIn(line, t);
+    if (p < 0 || p > me) continue; // 노선 밖이거나 이미 내 역을 떠남
+    const d = line.indexOf(t.dest);
+    if (d >= 0 && d <= me) continue; // 내 역 전(또는 내 역)에서 끝나는 열차
+    if (p > bestPos) { best = t; bestPos = p; }
+  }
+  return best;
+}
+
+/** 띠에 놓을 역들 — 열차가 멀면 그 역까지 늘린다(최대 before 6). 더 멀면 null(아직 띠에 안 띄움) */
+export function stripWindowFor(my: string, towardSeoul: boolean, t: StripTrain | null): { stations: string[]; myIndex: number } | null {
+  const line = towardSeoul ? [...GYEONGCHUN_ORDER].reverse() : GYEONGCHUN_ORDER;
+  const me = line.indexOf(my);
+  if (me < 0) return null;
+  const ti = t ? line.indexOf(t.at) : -1;
+  const gap = ti >= 0 ? me - ti : 0;
+  if (gap > 6) return null;
+  return stripStations(my, towardSeoul, Math.max(3, gap), 1);
+}
+
+/** 내 역까지 남은 분(짐작) — 정거장 수 × LOCAL_MIN_PER_STOP */
+export function minutesToMy(stations: string[], myIndex: number, t: StripTrain): number | null {
+  const p = stripPos(stations, t);
+  if (p === null) return null;
+  return Math.max(0, (myIndex - p) * LOCAL_MIN_PER_STOP);
+}
+
 /** 시연용 순서 — 띠 첫 역 출발부터 내 역 도착까지(진입 → 도착 → 출발을 역마다) */
 export function stripDemoSteps(stations: string[], myIndex: number): StripTrain[] {
   const out: StripTrain[] = [];
