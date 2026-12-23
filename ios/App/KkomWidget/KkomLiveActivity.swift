@@ -14,6 +14,17 @@ extension Color {
     // 어두운 잠금화면에서도 어두운 펜 색상이 묻히지 않도록 따뜻한 종이 톤을 유지한다.
     static let cDoodlePaper = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#EFE9DD") : UIColor(hexW: "#FFFDF8") })
 
+    // 꼼TX 열차 칸(A안, GPT 회의 색) — 민트 = 오는 중, 앰버 = 나갈 시간·늦음. 빨강은 안 쓴다.
+    //   듀엣 12/24: 크림 바탕 위 글자는 같은 계열의 진한 색(대비 5 안팎), 점·선·아일랜드는 밝은 색.
+    static let txMint = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#8CC2B1") : UIColor(hexW: "#79A99A") })
+    static let txMintText = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#8CC2B1") : UIColor(hexW: "#3F7766") })
+    static let txAmberText = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#E8AE66") : UIColor(hexW: "#9A5B12") })
+    /// 「지금 나가요」 앰버 바탕(글자는 진한 먹색)
+    static let txAmberFill = Color(UIColor { _ in UIColor(hexW: "#EDB066") })
+    static let txOnAmber = Color(UIColor { _ in UIColor(hexW: "#2A1C0C") })
+    static let txIslandMint = Color(UIColor { _ in UIColor(hexW: "#8CC2B1") })
+    static let txIslandAmber = Color(UIColor { _ in UIColor(hexW: "#E8AE66") })
+
     static func airColor(grade: String?) -> Color {
         switch kkomAirFamily(grade) {
         case "좋음": return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hexW: "#34D399") : UIColor(hexW: "#10B981") })
@@ -48,8 +59,43 @@ private enum KkomScene {
     case none
 }
 
+/// 꼼TX 아침 열차(우댕 12/24 시안 A안 + 듀엣 검수) — 서버가 tr* 를 채워 보낸다. trUntil 지나면 nil.
+private struct KkomTrain {
+    let title: String
+    let big: String
+    let min: Int?
+    /// 앞으로 설 역 수(내 역 포함). nil = 열차 위치를 아직 못 받음(시간표만, 큰 글씨 회색)
+    let stops: Int?
+    let stations: [String]
+    let my: Int
+    let pos: Double?
+    let detail: String?
+    let note: String?
+    let go: Bool         // 「지금 나가요」 — 앰버 바탕
+    let late: Bool       // 맨 위 줄 앰버
+    let dep: String?
+    let at: Double?
+
+    var waiting: Bool { stops == nil }
+    /// 잠금화면 「약 11분 뒤」
+    var minText: String? { min.map { "약 \($0)분 뒤" } }
+    /// 아일랜드 작은 칸 — 10분 넘으면 「18분」(좁아서), 아니면 「약 5분」
+    var minShort: String? { min.map { $0 >= 10 ? "\($0)분" : "약 \($0)분" } }
+    /// 소식이 끊겼을 때 큰 글씨 — 「7:35 예정」
+    var staleBig: String { dep.map { "\($0) 예정" } ?? big }
+    /// 소식이 끊겼을 때 아래 줄 — 「7:31 뒤로 열차 소식 없음」(듀엣: 앰버 말고 회색)
+    var staleLine: String {
+        guard let at = at else { return "열차 소식 없음" }
+        let f = DateFormatter()
+        f.dateFormat = "H:mm"
+        f.timeZone = TimeZone(identifier: "Asia/Seoul")
+        return "\(f.string(from: Date(timeIntervalSince1970: at / 1000))) 뒤로 열차 소식 없음"
+    }
+}
+
 private struct KkomPresentation {
     let owner: String
+    let train: KkomTrain?
     let isAirBetter: Bool
     let freshDoodle: (decoded: DecodedDoodle, from: String, at: Double)?
     let giftIds: [String]
@@ -67,6 +113,27 @@ private struct KkomPresentation {
         let partner = state.partnerName.nonEmptyTrimmed ?? "상대"
         let resolvedOwner = (partner == "우댕") ? "꼼이" : "우댕"
         self.owner = resolvedOwner
+
+        if let until = state.trUntil, nowMs < until, let big = state.trBig?.nonEmptyTrimmed {
+            let st = (state.trStations ?? []).compactMap { $0.nonEmptyTrimmed }
+            self.train = KkomTrain(
+                title: state.trTitle?.nonEmptyTrimmed ?? "꼼TX",
+                big: big,
+                min: state.trMin,
+                stops: state.trStops,
+                stations: st,
+                my: min(max(state.trMy ?? (st.count - 1), 0), max(st.count - 1, 0)),
+                pos: state.trPos,
+                detail: state.trDetail?.nonEmptyTrimmed,
+                note: state.trNote?.nonEmptyTrimmed,
+                go: state.trTone == "go",
+                late: state.trLate == true,
+                dep: state.trDep?.nonEmptyTrimmed,
+                at: state.trAt
+            )
+        } else {
+            self.train = nil
+        }
 
         if let until = state.airBetterUntil, nowMs < until {
             self.isAirBetter = true
@@ -355,6 +422,75 @@ private struct DoodleSceneCard: View {
     }
 }
 
+// MARK: - 꼼TX 작은 노선 띠(A안 + 듀엣 12/24) — 내 역이 오른쪽 끝, 이름은 내 역·열차가 막 떠난(서 있는) 역 둘만,
+//   지나온 길 민트, 꿀됑 기관사가 실제 자리에(띠보다 멀면 왼쪽 끝에 흐리게)
+private struct TrainRouteBar: View {
+    let stations: [String]
+    let my: Int
+    let pos: Double?
+    let dim: Bool
+    var onDark: Bool = false
+
+    var body: some View {
+        GeometryReader { g in
+            let n = max(stations.count, 2)
+            let padL: CGFloat = 18
+            let padR: CGFloat = 30   // 내 역 이름(「○○○○」+깃발)이 칸 밖으로 안 나가게
+            let w = max(1, g.size.width - padL - padR)
+            let lineY: CGFloat = 13
+            let far = (pos ?? -1) < 0
+            let clamped = min(max(pos ?? 0, 0), Double(n - 1))
+            let labelAt = pos.map { Int(($0 + 0.3).rounded(.down)) }
+            let xAt: (Double) -> CGFloat = { padL + w * CGFloat($0) / CGFloat(n - 1) }
+            let ink: Color = onDark ? .white : .cInk
+            let mint: Color = onDark ? .txIslandMint : .txMint
+            let mintText: Color = onDark ? .txIslandMint : .txMintText
+            ZStack(alignment: .topLeading) {
+                Capsule()
+                    .fill(ink.opacity(0.14))
+                    .frame(width: w, height: 3)
+                    .position(x: padL + w / 2, y: lineY)
+                if pos != nil && !far {
+                    Capsule()
+                        .fill(mint.opacity(dim ? 0.35 : 0.85))
+                        .frame(width: max(0, xAt(clamped) - padL), height: 3)
+                        .position(x: padL + max(0, xAt(clamped) - padL) / 2, y: lineY)
+                }
+                ForEach(Array(stations.enumerated()), id: \.offset) { i, name in
+                    Circle()
+                        .fill(i == my ? ink : (pos != nil && !far && Double(i) <= clamped ? mint : ink.opacity(0.28)))
+                        .frame(width: i == my ? 8 : 6, height: i == my ? 8 : 6)
+                        .position(x: xAt(Double(i)), y: lineY)
+                    if i == my || (!far && labelAt == i) {
+                        HStack(spacing: 1.5) {
+                            Text(name)
+                            if i == my {
+                                Image(systemName: "flag.fill")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundColor(mintText)
+                            }
+                        }
+                        .font(.system(size: 11, weight: i == my ? .bold : .semibold))
+                        .foregroundColor(i == my ? ink : ink.opacity(0.75))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .position(x: xAt(Double(i)), y: lineY + 14)
+                    }
+                }
+                if pos != nil {
+                    Image("kkomtx_driver")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 20)
+                        .opacity(dim || far ? 0.45 : 1)
+                        .position(x: far ? padL - 8 : xAt(clamped), y: lineY - 6)
+                }
+            }
+        }
+        .frame(height: 34)
+    }
+}
+
 // MARK: - Lock Screen Banner View
 @available(iOS 16.2, *)
 struct LockLiveView: View {
@@ -385,11 +521,82 @@ struct LockLiveView: View {
             return true
         }()
 
-        if let m = presentation.mission {
+        if let t = presentation.train {
+            trainBody(t)
+        } else if let m = presentation.mission {
             missionBody(m, presentation: presentation, hasScene: hasScene)
         } else {
             plainBody(presentation: presentation, hasScene: hasScene)
         }
+    }
+
+    // MARK: 꼼TX 아침 열차 칸(우댕 12/24 A안 + 듀엣 검수) — 맨 위 「꼼TX · 7:35 열차」(늦으면 「7:35 → 7:38」 앰버),
+    //   큰 「n정거장 전 · 약 n분 뒤」, 작은 노선 띠, 아래 「7:17 청평역 떠남 | 7:20에 나가요」. 소식이 끊기면 회색 「7:35 예정」.
+    private func trainBody(_ t: KkomTrain) -> some View {
+        let gray = isStale || t.waiting
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(gray ? Color.gray.opacity(0.6) : (t.late ? Color.txAmberText : Color.txMint))
+                    .frame(width: 7, height: 7)
+                Text(t.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(t.late ? .txAmberText : .cInkSoft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(isStale ? t.staleBig : t.big)
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundColor(gray ? .cInkSoft : .cInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 6)
+                if !isStale, let m = t.minText {
+                    Text(m)
+                        .font(.system(size: 22, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundColor(.txMintText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            if !t.stations.isEmpty {
+                TrainRouteBar(stations: t.stations, my: t.my, pos: t.pos, dim: gray)
+            }
+            Rectangle()
+                .fill(Color.cInk.opacity(0.08))
+                .frame(height: 1)
+            HStack(spacing: 6) {
+                Text(isStale ? t.staleLine : (t.detail ?? ""))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(.cInkSoft)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                if let note = t.note {
+                    if t.go {
+                        Text(note)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.txOnAmber)
+                            .lineLimit(1)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(Color.txAmberFill))
+                    } else {
+                        Text(note)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(.cInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxHeight: 160)
+        .background(Color.cCream)
     }
 
     // MARK: 슈퍼 꿀됑 미션 칸(우댕 12/15) — 왼쪽: 미션 세 줄 + 작은 날씨 줄, 오른쪽: 낙서·선물·날씨 그림, 없으면 날아가는 꿀됑
@@ -705,6 +912,11 @@ struct KkomLiveActivity: Widget {
                 ? "지금 함께"
                 : (context.isStale ? "오프라인" : (context.state.agoText.nonEmptyTrimmed ?? "오프라인"))
 
+            // 꼼TX 아침 열차가 오는 동안은 아일랜드도 열차(A안 「2역 전 · 약 5분」)
+            if let t = presentation.train {
+                return trainIsland(t, stale: context.isStale)
+            }
+
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(alignment: .center, spacing: 4) {
@@ -833,6 +1045,98 @@ struct KkomLiveActivity: Widget {
                 compactLeadView(presentation: presentation, online: online)
             }
             .widgetURL(kkomTapURL(context.state))
+        }
+    }
+
+    /// 꼼TX 열차 아일랜드 — 작게: 「2역 전 | 약 5분」(10분 넘으면 「18분」), 크게: 잠금화면과 같은 말 + 노선 띠, 최소: 「5분」
+    private func trainIsland(_ t: KkomTrain, stale: Bool) -> DynamicIsland {
+        let gray = stale || t.waiting
+        let shortRight: String = {
+            if stale { return t.dep ?? "–" }
+            if let m = t.minShort { return m }
+            if t.waiting { return t.dep ?? "" }
+            if t.big.contains("곧") { return "곧 와요" }
+            if t.big.contains("떠났") { return "떠났어요" }
+            return "왔어요"
+        }()
+        return DynamicIsland {
+            DynamicIslandExpandedRegion(.leading) {
+                Text(stale ? t.staleBig : t.big)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundColor(gray ? .gray : .white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.leading, 4)
+            }
+            DynamicIslandExpandedRegion(.trailing) {
+                if !stale, let m = t.minText {
+                    Text(m)
+                        .font(.system(size: 17, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundColor(.txIslandMint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.trailing, 4)
+                }
+            }
+            DynamicIslandExpandedRegion(.center) {
+                Text(t.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(t.late ? .txIslandAmber : .gray)
+                    .lineLimit(1)
+            }
+            DynamicIslandExpandedRegion(.bottom) {
+                VStack(spacing: 3) {
+                    if !t.stations.isEmpty {
+                        TrainRouteBar(stations: t.stations, my: t.my, pos: t.pos, dim: gray, onDark: true)
+                    }
+                    HStack(spacing: 6) {
+                        Text(stale ? t.staleLine : (t.detail ?? ""))
+                            .foregroundColor(.gray)
+                        Spacer(minLength: 4)
+                        if let note = t.note {
+                            Text(note)
+                                .foregroundColor(t.go ? .txIslandAmber : .white)
+                                .minimumScaleFactor(0.75)
+                        }
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                }
+                .padding(.horizontal, 8)
+            }
+        } compactLeading: {
+            if !stale, let s = t.stops, s > 0 {
+                Text("\(s)역 전")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(Color(UIColor(hexW: "#F4D98B")))
+            } else {
+                Image("kkomtx_driver_s")   // 작은 아일랜드는 큰 그림을 못 그린다 — 66px 따로
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 22)
+            }
+        } compactTrailing: {
+            Text(shortRight)
+                .font(.system(size: 12, weight: .heavy))
+                .monospacedDigit()
+                .foregroundColor(gray ? .gray : (t.late ? .txIslandAmber : .txIslandMint))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        } minimal: {
+            // 듀엣: 가장 작은 동그라미에도 새 정보 — 「5분」, 없으면 꿀됑 기관사
+            if !stale, let m = t.min {
+                Text("\(m)분")
+                    .font(.system(size: 11, weight: .heavy))
+                    .monospacedDigit()
+                    .foregroundColor(.txIslandMint)
+                    .minimumScaleFactor(0.7)
+            } else {
+                Image("kkomtx_driver_s")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 22)
+            }
         }
     }
 

@@ -188,8 +188,13 @@ final class LiveActivityManager {
         guard !visible.isEmpty else { return }
         // 슈퍼 꿀됑 미션이 남아 있는 칸은 끄지 않는다(우댕 12/15 「꿀됑이는 깜빡하면 안되니까」).
         //   봤으면 끝나는 것(낙서·날씨 칸·공기 회복)만 칸에서 지우고, 미션·선물은 남긴다. 마지막 미션을 끝내면 서버가 칸을 닫는다.
-        let keep = visible.filter { ($0.content.state.msnLeft ?? 0) > 0 }
-        let drop = visible.filter { ($0.content.state.msnLeft ?? 0) <= 0 }
+        //   꼼TX 아침 열차 칸(12/24)도 열차가 떠날 때까지 남긴다 — 앱을 열어 봤다고 끝나는 정보가 아니다(서버가 닫음).
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        let keepIt: (Activity<KkomActivityAttributes>) -> Bool = {
+            ($0.content.state.msnLeft ?? 0) > 0 || (($0.content.state.trUntil ?? 0) > nowMs && $0.content.state.trBig != nil)
+        }
+        let keep = visible.filter(keepIt)
+        let drop = visible.filter { !keepIt($0) }
         let needClean = keep.contains { Self.hasSeenOnlyInfo($0.content.state) }
         guard !drop.isEmpty || needClean else { return }   // 미션 칸만 떠 있고 지울 게 없으면 아무것도 안 한다(웹이 자주 부른다)
         endingOnOpen = true
@@ -219,7 +224,7 @@ final class LiveActivityManager {
         s.doodle != nil || s.airBetterUntil != nil || s.wxMain != nil || s.wxSub != nil || s.wxUntil != nil
     }
 
-    /// 서버에 「이 폰은 미션 칸을 그릴 줄 안다」고 알린다 — 옛 빌드엔 미션 칸을 보내지 않게(서버 liveActivityCaps).
+    /// 서버에 「이 폰은 미션·꼼TX 열차 칸을 그릴 줄 안다」고 알린다 — 옛 빌드엔 미션 칸을 보내지 않게(서버 liveActivityCaps).
     func reportCaps() {
         let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
         guard userKey == "udaeng" || userKey == "kkomi",
@@ -227,7 +232,7 @@ final class LiveActivityManager {
         let from = userKey == "udaeng" ? "우댕" : "꼼이"
         var req = URLRequest(url: url); req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "kind": "caps", "caps": ["mission"]])
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "kind": "caps", "caps": ["mission", "train"]])
         URLSession.shared.dataTask(with: req).resume()
     }
 
@@ -366,11 +371,38 @@ final class LiveActivityManager {
                 if scene == "mission-wx" {
                     s.wxMain = "낮 7°"; s.wxSub = "오후 3시 · 비 소식 없음"; s.wxLoc = "호평동"; s.wxScene = "clear"; s.wxCaption = "숨 쉬기 좋은 날"; s.wxUntil = now + 3600 * 1000
                 }
+            // 꼼TX 아침 열차 칸(우댕 12/24 A안 + 듀엣) — 역 이름·시각은 지어낸 견본(실제 역은 서버 설정에만)
+            case "train", "train-go", "train-late", "train-udaeng", "train-wait", "train-stale", "train-in":
+                let udaeng = scene == "train-udaeng"
+                s.partnerName = udaeng ? "꼼이" : "우댕"
+                s.trStations = ["가평", "상천", "청평", "대성리", "마석"]; s.trMy = 4
+                s.trDep = "7:35"; s.trAt = now - 40 * 1000; s.trUntil = now + 3600 * 1000
+                s.trTitle = udaeng ? "꼼이가 탈 열차가 오고 있어요" : "꼼TX · 7:35 열차"
+                s.trBig = "3정거장 전"; s.trStops = 3; s.trMin = 18; s.trPos = 1.5
+                s.trDetail = "7:12 상천역 떠남"; s.trNote = udaeng ? "꼼이는 7:20에 나가요" : "7:20에 나가요"; s.trTone = "ok"
+                if scene == "train-go" {
+                    s.trBig = "2정거장 전"; s.trStops = 2; s.trMin = 12; s.trPos = 2.5
+                    s.trDetail = "7:18 청평역 떠남"; s.trNote = "지금 나가요"; s.trTone = "go"
+                }
+                if scene == "train-late" {
+                    s.trTitle = "꼼TX · 7:35 → 7:39"; s.trLate = true
+                    s.trBig = "2정거장 전"; s.trStops = 2; s.trMin = 12; s.trPos = 2
+                    s.trDetail = "7:27 청평역 도착"; s.trNote = "집이면 다음 7:58"
+                }
+                if scene == "train-in" {
+                    s.trBig = "곧 들어와요"; s.trStops = 1; s.trMin = nil; s.trPos = 3.8
+                    s.trDetail = "마석역 들어오는 중"; s.trNote = "집이면 다음 7:58"
+                }
+                if scene == "train-wait" {
+                    s.trBig = "7:35 예정"; s.trStops = nil; s.trMin = nil; s.trPos = nil
+                    s.trDetail = "아직 열차 소식 없음"
+                }
             default: break
             }
             do {
+                let stale: Date? = scene == "train-stale" ? Date().addingTimeInterval(-5) : nil
                 _ = try Activity.request(attributes: KkomActivityAttributes(),
-                                         content: ActivityContent(state: s, staleDate: nil), pushType: nil)
+                                         content: ActivityContent(state: s, staleDate: stale), pushType: nil)
             } catch { NSLog("laDemo 실패: \(error.localizedDescription)") }
         }
     }

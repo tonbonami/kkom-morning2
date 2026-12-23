@@ -29,6 +29,7 @@ export function applyLiveActivitySeen(
   delete kept.doodleAt;
   delete kept.airBetterUntil;
   for (const k of WX_KEYS) delete kept[k];   // 아침·저녁 날씨 칸도 앱을 열면 끝
+  // 꼼TX 열차 줄(tr*)은 남긴다 — 앱을 열어 봤다고 끝나는 정보가 아니다(열차가 떠나면 서버가 지움, lib/commuteTrainLive.server)
   return { token: null, extra: Object.keys(kept).length ? kept : null };
 }
 
@@ -76,6 +77,10 @@ export function mergeLiveActivityState(
   }
   if (typeof merged.wxUntil !== 'number' || merged.wxUntil <= now) {
     for (const k of WX_KEYS) delete merged[k];
+  }
+  // 꼼TX 아침 열차 칸(lib/commuteTrainLive) — 시간이 지난 열차 줄은 다른 칸 갱신에 딸려 가지 않게
+  if (typeof merged.trUntil !== 'number' || merged.trUntil <= now) {
+    for (const k of Object.keys(merged)) if (/^tr[A-Z]/.test(k)) delete merged[k];
   }
   return merged;
 }

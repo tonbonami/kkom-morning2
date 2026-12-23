@@ -16,7 +16,8 @@ export async function GET(req: Request) {
   const pos = sp.get('pos');
   if (pos === 'up' || pos === 'down') {
     if (!STATION_RE.test(home)) return out({ configured: true, ok: false, train: null }, 400);
-    return out(await fetchCommutePosition(home, pos === 'up'));
+    const { trains: _all, ...r } = await fetchCommutePosition(home, pos === 'up'); // 화면은 가장 가까운 열차 하나만
+    return out(r);
   }
   if (!STATION_RE.test(st)) return out({ configured: true, ok: false, trains: [] }, 400);
   return out(await fetchCommuteLive(st, home, 'down'));

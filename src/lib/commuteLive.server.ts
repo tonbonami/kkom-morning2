@@ -4,7 +4,7 @@
 //  · 서울 밖 역은 이 데이터에 안 나온다(공식 안내).
 //  · dir 'down' = 하행(춘천 방향, 집 앞역 전에 끊기는 열차는 뺌), 'up' = 상행(서울 방향, 아침 지연 보기용).
 import { GYEONGCHUN_ORDER, type LiveResp, type LiveTrain } from '@/lib/commuteLine';
-import { approachingTrain, type PosResp, type PosTrain, type StripStatus } from '@/lib/commuteStrip';
+import { approachingTrains, type PosResp, type PosTrain, type StripStatus } from '@/lib/commuteStrip';
 
 const GYEONGCHUN_ID = '1067';
 export const STATION_RE = /^[가-힣0-9]{1,12}$/;
@@ -99,7 +99,7 @@ export async function fetchCommuteLive(st: string, home: string, dir: 'down' | '
  *  · 노선 전체를 한 번에 받는다(역마다 부르지 않음) → 20초 데이터 캐시로 두 폰·크론이 같이 봐도 한 번.
  *  · trainSttus 0 진입 · 1 도착 · 2 출발 · 3 전역 출발(→ 그 역으로 오는 중, 진입처럼). updnLine 0 상행 · 1 하행. directAt 1 급행.
  */
-export async function fetchCommutePosition(home: string, towardSeoul: boolean): Promise<PosResp> {
+export async function fetchCommutePosition(home: string, towardSeoul: boolean, express: boolean | 'only' = false): Promise<PosResp> {
   const key = subwayKey();
   if (!key) return { configured: false, ok: false, train: null };
   if (!STATION_RE.test(home)) return { configured: true, ok: false, train: null };
@@ -115,10 +115,10 @@ export async function fetchCommutePosition(home: string, towardSeoul: boolean): 
       return { configured: true, ok: false, train: null };
     }
     const trains: PosTrain[] = [];
-    const ages = new Map<string, number>();
     for (const r of list) {
       const s = str(r.trainSttus);
       const status: StripStatus = s === '1' ? 1 : s === '2' ? 2 : 0;
+      const a = ageSecOf(str(r.recptnDt));
       const t: PosTrain = {
         trainNo: str(r.trainNo),
         at: str(r.statnNm).replace(/역$/, ''),
@@ -126,13 +126,14 @@ export async function fetchCommutePosition(home: string, towardSeoul: boolean): 
         towardSeoul: str(r.updnLine) === '0',
         dest: str(r.statnTnm).replace(/역$/, ''),
         express: str(r.directAt) === '1',
+        ...(s === '3' ? { prevDep: true } : {}),
+        ...(a !== undefined ? { ageSec: a } : {}),
       };
       trains.push(t);
-      const a = ageSecOf(str(r.recptnDt));
-      if (a !== undefined) ages.set(t.trainNo, a);
     }
-    const train = approachingTrain(trains, home, towardSeoul);
-    return { configured: true, ok: true, ageSec: train ? ages.get(train.trainNo) : undefined, train };
+    const coming = approachingTrains(trains, home, towardSeoul, express);
+    const train = coming[0] ?? null;
+    return { configured: true, ok: true, ageSec: train?.ageSec, train, trains: coming.slice(0, 8) };
   } catch (e) {
     console.error('[commute] 열차 위치 호출 오류', e instanceof Error ? e.name : 'unknown');
     return { configured: true, ok: false, train: null };

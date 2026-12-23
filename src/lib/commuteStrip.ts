@@ -63,6 +63,10 @@ export interface PosTrain {
   dest: string;
   /** 급행(ITX-청춘) */
   express: boolean;
+  /** 서울시 상태 3 「전역 출발」 — at 앞 역을 떠나 at 으로 오는 중(status 는 0 으로 둔다). 잠금화면 칸이 「곧 들어와요」와 가른다 */
+  prevDep?: boolean;
+  /** 이 열차 위치를 서울시가 받은 지 몇 초 */
+  ageSec?: number;
 }
 export interface PosResp {
   configured: boolean;
@@ -71,6 +75,8 @@ export interface PosResp {
   ageSec?: number;
   /** 내 역으로 오는 가장 가까운 열차(없으면 null) */
   train: PosTrain | null;
+  /** 내 역으로 오는 열차 전부(가까운 순) — 잠금화면 칸이 「꼼이가 탈 열차」를 고른다(서버만 씀) */
+  trains?: PosTrain[];
 }
 
 /** 가는 방향 순서 안의 자리(역 번호, 소수) — stripPos 와 같은 규칙 */
@@ -84,20 +90,24 @@ const posIn = (line: readonly string[], t: StripTrain): number => {
  * 급행(ITX)은 express 를 켤 때만. 노선에 없는 종착(광운대 등 경춘선 밖)은 내 역 너머로 본다.
  */
 export function approachingTrain(list: PosTrain[], my: string, towardSeoul: boolean, express = false): PosTrain | null {
+  return approachingTrains(list, my, towardSeoul, express)[0] ?? null;
+}
+
+/** 내 역으로 오는 열차 전부 — 가까운 순. express: false 일반만 · true 둘 다 · 'only' 급행만 */
+export function approachingTrains(list: PosTrain[], my: string, towardSeoul: boolean, express: boolean | 'only' = false): PosTrain[] {
   const line = towardSeoul ? [...GYEONGCHUN_ORDER].reverse() : GYEONGCHUN_ORDER;
   const me = line.indexOf(my);
-  if (me < 0) return null;
-  let best: PosTrain | null = null;
-  let bestPos = -Infinity;
+  if (me < 0) return [];
+  const out: { t: PosTrain; p: number }[] = [];
   for (const t of list) {
-    if (t.towardSeoul !== towardSeoul || (t.express && !express)) continue;
+    if (t.towardSeoul !== towardSeoul || (t.express && !express) || (express === 'only' && !t.express)) continue;
     const p = posIn(line, t);
     if (p < 0 || p > me) continue; // 노선 밖이거나 이미 내 역을 떠남
     const d = line.indexOf(t.dest);
     if (d >= 0 && d <= me) continue; // 내 역 전(또는 내 역)에서 끝나는 열차
-    if (p > bestPos) { best = t; bestPos = p; }
+    out.push({ t, p });
   }
-  return best;
+  return out.sort((a, b) => b.p - a.p).map((x) => x.t);
 }
 
 /** 띠에 놓을 역들 — 열차가 멀면 그 역까지 늘린다(최대 before 6). 더 멀면 null(아직 띠에 안 띄움) */

@@ -12,7 +12,7 @@ type EventBody = {
   kind?: 'doodle' | 'gift' | 'gift-clear' | 'seen' | 'caps';
   /** seen: 미션 칸이 남아 있어 앱이 칸을 끄지 않았다 → update 토큰을 지우지 말 것(빌드 92~) */
   keep?: boolean;
-  /** caps: 이 폰의 앱이 그릴 줄 아는 칸 — ['mission'](빌드 92~) */
+  /** caps: 이 폰의 앱이 그릴 줄 아는 칸 — ['mission'](빌드 92~), 'train'(꼼TX 잠금화면 열차 칸) */
   caps?: string[];
   doodle?: string;
   sessionId?: string;
@@ -89,9 +89,10 @@ export async function POST(req: NextRequest) {
 
   if (body.kind === 'caps') {
     // 새 빌드가 「미션 칸을 그릴 줄 안다」고 알린다 — 옛 빌드엔 미션 칸을 안 보낸다(lib/errandLive.server.ts).
-    const caps = (body.caps ?? []).filter((c): c is string => c === 'mission');
+    // 꼼TX 아침 열차 칸('train', 12/24)도 같은 길로 — lib/commuteTrainLive.server.ts
+    const caps = (body.caps ?? []).filter((c): c is string => c === 'mission' || c === 'train');
     const capKey = keyForName(body.from);
-    await root.ref(`liveActivityCaps/${capKey}`).set({ mission: caps.includes('mission'), at: now });
+    await root.ref(`liveActivityCaps/${capKey}`).set({ mission: caps.includes('mission'), train: caps.includes('train'), at: now });
     // 우댕 폰을 열었는데 남은 미션이 있고 칸이 없으면 띄운다(소리 없이, 2시간에 한 번) — lib/errandLive.server.ts
     let live: unknown = null;
     if (capKey === 'udaeng' && caps.includes('mission')) {

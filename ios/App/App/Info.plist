@@ -47,6 +47,8 @@
 	<string>꼼톡에서 받은 사진·동영상을 사진첩에 저장할 때 씁니다.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>

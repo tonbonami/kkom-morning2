@@ -1,0 +1,155 @@
+// 꼼TX 잠금화면 열차 칸 — 값 계산(lib/commuteTrainLive). 역 이름은 공개 노선 순서(GYEONGCHUN_ORDER)의 아무 역(꼼이 역 아님).
+//   집 앞역 = 마석, 서울 쪽(상행)으로 간다 → 노선 왼쪽부터 … 굴봉산 · 가평 · 상천 · 청평 · 대성리 · 마석.
+import { describe, expect, it } from 'vitest';
+import type { PosTrain } from '../src/lib/commuteStrip';
+import {
+  buildTrainLive, lineFor, pickMine, TR_CLEAR, TR_KEYS, trainSig, trainSpot, trainWindow, type MineHit,
+} from '../src/lib/commuteTrainLive';
+import { applyLiveActivitySeen, mergeLiveActivityState } from '../src/lib/liveActivity';
+
+const line = lineFor(true);
+const me = line.indexOf('마석');
+const t = (at: string, status: 0 | 1 | 2, o: Partial<PosTrain> = {}): PosTrain => ({
+  trainNo: `${at}-${status}`, at, status, towardSeoul: true, dest: '청량리', express: false, ...o,
+});
+
+describe('trainSpot', () => {
+  it('막 떠난 열차 — 남은 정거장은 앞으로 설 역 수(내 역 포함), 분은 역 사이 실제 분의 합', () => {
+    // 청평 → 대성리 6분 + 대성리에 30초 + 대성리 → 마석 5.5분
+    const s = trainSpot(line, me, t('청평', 2))!;
+    expect(s.stops).toBe(2);
+    expect(s.eta).toBeCloseTo(12);
+    expect(s.entering).toBe(false);
+  });
+  it('위치를 받은 지 오래면 그만큼 뺀다', () => {
+    expect(trainSpot(line, me, t('청평', 2, { ageSec: 60 }))!.eta).toBeCloseTo(11);
+  });
+  it('전역 출발(prevDep)은 앞 역을 막 떠난 열차와 같은 숫자', () => {
+    const a = trainSpot(line, me, t('대성리', 0, { prevDep: true }))!;
+    const b = trainSpot(line, me, t('청평', 2))!;
+    expect(a.stops).toBe(b.stops);
+    expect(a.idx).toBe(b.idx);
+  });
+  it('내 역 진입이면 「곧 들어와요」, 내 역에 서 있으면 0정거장', () => {
+    expect(trainSpot(line, me, t('마석', 0))).toMatchObject({ entering: true, stops: 1 });
+    expect(trainSpot(line, me, t('마석', 1))).toMatchObject({ stops: 0, eta: 0 });
+  });
+  it('내 역을 지났으면 뺀다', () => {
+    expect(trainSpot(line, me, t('마석', 2))).toBeNull();
+    expect(trainSpot(line, me, t('천마산', 1))).toBeNull();
+    expect(trainSpot(line, me, t('없는역', 1))).toBeNull();
+  });
+});
+
+describe('pickMine — 꼼이가 탈 열차만', () => {
+  const dep = 7 * 60 + 35;
+  const now = 7 * 60 + 20;
+  const before = t('대성리', 2, { trainNo: 'A' });   // 7:25쯤 닿는 앞 열차 — 뛰어가면 안 된다
+  const mine = t('가평', 2, { trainNo: 'B' });       // 7:42쯤
+  const after = t('굴봉산', 1, { trainNo: 'C' });    // 7:47쯤
+  it('출발 시각에 가장 가까운 열차를 고른다(앞 열차는 안 봄)', () => {
+    expect(pickMine([before, mine, after], line, me, now, dep)?.train.trainNo).toBe('B');
+  });
+  it('지난번에 따라가던 열차는 계속 따라간다', () => {
+    expect(pickMine([before, mine, after], line, me, now, dep, 'C')?.train.trainNo).toBe('C');
+  });
+  it('맞는 열차가 없으면 null', () => {
+    expect(pickMine([before], line, me, now, dep)).toBeNull();
+  });
+});
+
+describe('trainWindow', () => {
+  it('내 역이 오른쪽 끝, 열차가 멀면 그 역까지(최대 6개 앞)', () => {
+    const w = trainWindow(line, me, me - 2);
+    expect(w.stations[w.stations.length - 1]).toBe('마석');
+    expect(w.stations.length).toBe(3);
+    expect(trainWindow(line, me, me - 9).stations.length).toBe(7);
+    expect(trainWindow(line, me, null).stations.length).toBe(4);
+  });
+});
+
+describe('buildTrainLive', () => {
+  const dep = 7 * 60 + 35;
+  const base = { nowMs: Date.UTC(2026, 11, 28, 22, 10), dep, leaveAt: 7 * 60 + 20, nextDep: 7 * 60 + 58, home: '마석', towardSeoul: true, untilMs: 1 };
+  const hit = (train: PosTrain, nowMin: number): MineHit => {
+    const spot = trainSpot(line, me, train)!;
+    return { train, spot, expected: nowMin + spot.eta };
+  };
+
+  it('꼼이 폰 — 큰 숫자 「2정거장 전」·남은 분·나갈 시각', () => {
+    const nowMin = 7 * 60 + 10;
+    const f = buildTrainLive({ ...base, who: 'kkomi', nowMin, mine: hit(t('청평', 2), nowMin) });
+    expect(f.trTitle).toBe('꼼TX · 7:35 열차');
+    expect(f.trBig).toBe('2정거장 전');
+    expect(f.trMin).toBe(12);
+    expect(f.trNote).toBe('7:20에 나가요');
+    expect(f.trTone).toBe('ok');
+    expect(f.trStations[f.trMy]).toBe('마석');
+    expect(f.trDetail).toContain('청평역 떠남');
+    expect(f.trLate).toBeNull();
+  });
+  it('나갈 시각부터 5분은 「지금 나가요」, 그 뒤엔 다음 열차', () => {
+    const go = buildTrainLive({ ...base, who: 'kkomi', nowMin: 7 * 60 + 21, mine: null });
+    expect(go.trNote).toBe('지금 나가요');
+    expect(go.trTone).toBe('go');
+    expect(buildTrainLive({ ...base, who: 'kkomi', nowMin: 7 * 60 + 26, mine: null }).trNote).toBe('집이면 다음 7:58');
+  });
+  it('늦으면 맨 위 줄에 「7:35 → 7:39」', () => {
+    const nowMin = 7 * 60 + 27;
+    const f = buildTrainLive({ ...base, who: 'kkomi', nowMin, mine: hit(t('청평', 2), nowMin) });
+    expect(f.trTitle).toBe('꼼TX · 7:35 → 7:39');
+    expect(f.trLate).toBe(true);
+  });
+  it('역에 닿으면 「열차가 왔어요」(「도착했어요」 아님), 진입이면 「곧 들어와요」', () => {
+    const nowMin = 7 * 60 + 34;
+    expect(buildTrainLive({ ...base, who: 'kkomi', nowMin, mine: hit(t('마석', 1), nowMin) }).trBig).toBe('열차가 왔어요');
+    const inn = buildTrainLive({ ...base, who: 'kkomi', nowMin, mine: hit(t('마석', 0), nowMin) });
+    expect(inn.trBig).toBe('곧 들어와요');
+    expect(inn.trMin).toBeNull();
+  });
+  it('열차를 못 찾으면 「7:35 예정 · 아직 열차 소식 없음」', () => {
+    const f = buildTrainLive({ ...base, who: 'kkomi', nowMin: 7 * 60 + 8, mine: null });
+    expect(f.trBig).toBe('7:35 예정');
+    expect(f.trDetail).toBe('아직 열차 소식 없음');
+    expect(f.trPos).toBeNull();
+  });
+  it('떠나면 「열차가 떠났어요」, 아래 글은 지운다', () => {
+    const f = buildTrainLive({ ...base, who: 'kkomi', nowMin: 7 * 60 + 36, mine: null, departed: true });
+    expect(f.trBig).toBe('열차가 떠났어요');
+    expect(f.trNote).toBeNull();
+  });
+  it('우댕 폰 — 「꼼이가 탈 열차」, 나갈 시각 경고 없음', () => {
+    const nowMin = 7 * 60 + 10;
+    const f = buildTrainLive({ ...base, who: 'udaeng', nowMin, mine: hit(t('청평', 2), nowMin) });
+    expect(f.trTitle).toBe('꼼이가 탈 열차가 오고 있어요');
+    expect(f.trNote).toBe('꼼이는 7:20에 나가요');
+    expect(f.trTone).toBe('ok');
+    expect(buildTrainLive({ ...base, who: 'udaeng', nowMin: 7 * 60 + 21, mine: null }).trTone).toBe('ok');
+    expect(buildTrainLive({ ...base, who: 'udaeng', nowMin, mine: null }).trTitle).toBe('꼼이가 탈 7:35 열차');
+    const late = buildTrainLive({ ...base, who: 'udaeng', nowMin: 7 * 60 + 27, mine: hit(t('청평', 2), 7 * 60 + 27) });
+    expect(late.trNote).toBe('꼼이 폰에도 떠 있어요');
+  });
+  it('보낼지 견줄 때 시각 값은 빼고 본다', () => {
+    const nowMin = 7 * 60 + 10;
+    const a = buildTrainLive({ ...base, who: 'kkomi', nowMin, mine: hit(t('청평', 2), nowMin) });
+    expect(trainSig({ ...a, trAt: 1, trUntil: 2 })).toBe(trainSig(a));
+    expect(trainSig({ ...a, trBig: '1정거장 전' })).not.toBe(trainSig(a));
+  });
+});
+
+describe('잠금화면 상태 합치기', () => {
+  const now = 1_000_000;
+  const tr = { trTitle: '꼼TX · 7:35 열차', trBig: '2정거장 전', trUntil: now + 60_000 };
+  it('시간이 지난 열차 줄은 다른 칸 갱신에 딸려 가지 않는다', () => {
+    expect(mergeLiveActivityState({ a: 1 }, tr, now)).toMatchObject(tr);
+    const old = mergeLiveActivityState({ a: 1 }, { ...tr, trUntil: now - 1 }, now)!;
+    expect(Object.keys(old).filter((k) => k.startsWith('tr'))).toEqual([]);
+  });
+  it('앱을 열어 봐도 열차 줄은 남는다(열차가 떠날 때까지)', () => {
+    expect(applyLiveActivitySeen(null, { ...tr, doodle: 'x' }).extra).toEqual(tr);
+  });
+  it('지우기 값은 열차 줄 전부를 null 로', () => {
+    expect(Object.keys(TR_CLEAR).sort()).toEqual([...TR_KEYS].sort());
+    expect(Object.values(TR_CLEAR).every((v) => v === null)).toBe(true);
+  });
+});

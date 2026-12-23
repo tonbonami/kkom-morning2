@@ -21,6 +21,7 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { pushTo } from '@/lib/errandPush.server';
 import { fetchCommuteLive } from '@/lib/commuteLive.server';
 import { fetchKorailNews } from '@/lib/commuteNews.server';
+import { syncTrainLive } from '@/lib/commuteTrainLive.server';
 import {
   commuteNewsKind, delayFrom, delayPush, etaMinOf, eveningPush, isCommuteNews, NEWS_PUSH_TITLE, isWorkday, kstToday, matchDelay, morningPush, morningTarget,
   leftToday, parseCommute, parseLeft, parseMissed, parseOffDays, parseTimer, parseTimetable, preAlertPush, withMissed, runsOf, toMin, toMinSec, PRE_MIN,
@@ -202,6 +203,11 @@ export async function GET(req: NextRequest) {
       await send(timer.kind === 'morning' ? `pre-${Math.floor(dep)}` : `timer-${Math.floor(dep)}`, msg, true);
       if (!dry) await setDoc(doc(db, 'userPrefs', 'kkomi'), { commuteTimer: { ...timer, fired: true } }, { merge: true }).catch(() => {});
     }
+  }
+
+  // ②'' 잠금화면 꼼TX 열차 칸(우댕 12/24 A안) — 꼼이·우댕 두 폰. 지어낸 설정(fake)으론 안 돈다(실시간 호출 아끼기).
+  if (!fake && workday) {
+    out.train = await syncTrainLive(s, tt, offDays, now, { dry }).catch((e) => ({ error: String(e).slice(0, 120) }));
   }
 
   // ③ 코레일 소식 — 05~23시, 30분마다(:00, :30)
