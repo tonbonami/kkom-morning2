@@ -16,6 +16,7 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
+  DoorOpen,
   ExternalLink,
   RotateCcw,
   SkipForward,
@@ -75,20 +76,39 @@ export interface SwapInfo { from: string; to: string; onUndo: () => void }
 
 /** 놓쳐서 바꾼 열차 한 줄 + 되돌리기(아침 카드·갈아타기 카드 같이 씀) */
 export function SwapRow({ swap }: { swap: SwapInfo }): React.JSX.Element {
+  return <UndoRow text={`${swap.from} → ${swap.to} 열차로 바꿨어요`} onUndo={swap.onUndo} />;
+}
+
+/** 한 줄 + 되돌리기(「열차 놓쳤어요」·「회사에서 나왔어요」) */
+export function UndoRow({ text, onUndo }: { text: string; onUndo: () => void }): React.JSX.Element {
   return (
     <div className="mt-3 flex items-center justify-between gap-2 rounded-[14px] bg-[var(--sd-rel-soft)] py-1 pl-3.5 pr-1">
       <span className="min-w-0 break-keep text-[13px] font-semibold leading-snug text-[var(--sd-ink)] tabular-nums">
-        {swap.from} → {swap.to} 열차로 바꿨어요
+        {text}
       </span>
       <button
         type="button"
-        onClick={swap.onUndo}
+        onClick={onUndo}
         className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[12px] px-2.5 text-[13px] font-semibold text-[var(--sd-rel)] transition-colors hover:bg-[var(--sd-surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-rel)]"
       >
         <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
         되돌리기
       </button>
     </div>
+  );
+}
+
+/** 「회사에서 나왔어요」 — 퇴근길 카드가 그 시각부터 「지금쯤」을 짚는다 */
+export function LeftButton({ onClick }: { onClick: () => void }): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[16px] border border-[var(--sd-rel)] bg-[var(--sd-rel-soft)] px-3.5 text-[14px] font-semibold text-[var(--sd-ink-btn)] shadow-[var(--sd-shadow-btn)] transition-opacity active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-rel)]"
+    >
+      <DoorOpen className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+      회사에서 나왔어요
+    </button>
   );
 }
 

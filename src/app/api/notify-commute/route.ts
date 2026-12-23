@@ -23,7 +23,7 @@ import { fetchCommuteLive } from '@/lib/commuteLive.server';
 import { fetchKorailNews } from '@/lib/commuteNews.server';
 import {
   commuteNewsKind, delayFrom, delayPush, etaMinOf, eveningPush, isCommuteNews, NEWS_PUSH_TITLE, isWorkday, kstToday, matchDelay, morningPush, morningTarget,
-  parseCommute, parseMissed, parseOffDays, parseTimer, parseTimetable, preAlertPush, withMissed, runsOf, toMin, toMinSec, PRE_MIN,
+  leftToday, parseCommute, parseLeft, parseMissed, parseOffDays, parseTimer, parseTimetable, preAlertPush, withMissed, runsOf, toMin, toMinSec, PRE_MIN,
   type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type PushMsg,
 } from '@/lib/commuteLine';
 
@@ -46,6 +46,7 @@ const FAKE_TT: CommuteTimetable = {
   evening: [{ dep: '18:05:00', arr: '18:31:00' }, { dep: '18:19:00', arr: '18:45:00' }, { dep: '18:33:00', arr: '18:59:00' }],
   itx: [{ dep: '18:24:00', arr: '18:42:00' }],
   morningLegs: [],
+  eveningLegs: [],
 };
 
 const pushRef = () => doc(db, 'commutePush', 'kkomi');
@@ -88,6 +89,7 @@ export async function GET(req: NextRequest) {
   let tt: CommuteTimetable | null;
   let timer: CommuteTimer | null = null;
   let offDays: string[] = [];
+  let left: number | null = null; // 「회사에서 나왔어요」 누른 시각(오늘)
   if (fake) {
     s = parseCommute(FAKE_SETTINGS);
     tt = FAKE_TT;
@@ -103,6 +105,7 @@ export async function GET(req: NextRequest) {
     tt = parseTimetable(raw.commuteTimetable);
     timer = parseTimer(raw.commuteTimer);
     offDays = parseOffDays(raw.commuteOff);
+    left = leftToday(parseLeft(raw.commuteLeft), now);
   }
 
   const out: Record<string, unknown> = { at: `${t.ymd} ${Math.floor(nowMin / 60)}:${String(nowMin % 60).padStart(2, '0')}` };
@@ -142,7 +145,7 @@ export async function GET(req: NextRequest) {
     if (nowMin >= eF - 15 && nowMin < eT) {
       if (nowMin >= eF) {
         const keep = timer && timer.day === t.ymd && !timer.fired && timer.kind === 'evening' ? toMinSec(timer.dep) : undefined;
-        const m = eveningPush(s, tt, nowMin, await live('down'), keep);
+        const m = eveningPush(s, tt, nowMin, await live('down'), keep, left);
         if (m) await send('evening', m);
       }
       if (every5) {

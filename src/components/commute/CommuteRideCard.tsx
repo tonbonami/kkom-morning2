@@ -3,18 +3,33 @@
 // 우댕 12/23(8:19 화면) 「지금은 다음 평내호평 열차가 아니라 갈아탈 열차가 나와야 하는 거 아냐?」
 // 모양은 같은 카드 묶음(CommuteCards)의 판단 도우미형: 머리 줄 · 왼쪽 막대 + 할 일 큰 줄 · 근거 줄 · 아래 단추.
 // 「지금쯤」은 시간표로 짐작한다(실시간 위치는 서울시 키가 들어오면). 시간표가 없는 칸(1호선 등)은 「약」.
+// 12/23 퇴근 갈아타기도 같은 카드(우댕 「퇴근길 갈아타기도 진행해」) — label·head·cur·note·actions 로 바꿔 쓴다.
+import type { ReactNode } from 'react';
 import { ChevronUp, SlidersHorizontal, TrainFront } from 'lucide-react';
 import { fmtMin, type MorningRide } from '@/lib/commute';
 import { MissedButton, SwapRow, type SwapInfo } from './CommuteCards';
 
-export function CommuteRideCard({ ride, nowMin, train, missedNext, onToggle, onOpenSettings, onMissed, swap }: {
+export function CommuteRideCard({ ride, nowMin, train = '', missedNext = null, onToggle, onOpenSettings, onMissed, swap, label, ariaLabel, head, cur: curIn, note, actions, row }: {
   ride: MorningRide;
   /** 지금(KST, 분 — 초는 소수) */
   nowMin: number;
   /** 탄 열차 시각(예: 7:50) */
-  train: string;
+  train?: string;
   /** 그 열차를 놓쳤을 때 다음 열차 */
-  missedNext: string | null;
+  missedNext?: string | null;
+  /** 머리 줄(없으면 「출근길 · 7:50 열차 탔으면」) */
+  label?: string;
+  ariaLabel?: string;
+  /** 큰 줄 자리를 통째로(퇴근 「몇 시까지 나서요」) */
+  head?: ReactNode;
+  /** 지금 구간(-1 이면 아직 안 떠남 — 짚지 않음). 없으면 시간표로 짐작 */
+  cur?: number;
+  /** 아래 작은 줄(없으면 「놓쳤으면 다음은 …」) */
+  note?: string;
+  /** 단추 줄 맨 앞(퇴근 「회사에서 나왔어요」) */
+  actions?: ReactNode;
+  /** 단추 위 한 줄(퇴근 「6:05에 나왔어요 · 되돌리기」) */
+  row?: ReactNode;
   onToggle?: () => void;
   onOpenSettings?: () => void;
   /** 「열차 놓쳤어요」 — 확인 창 뒤 다음 열차로(꼼이 화면만) */
@@ -24,21 +39,21 @@ export function CommuteRideCard({ ride, nowMin, train, missedNext, onToggle, onO
 }) {
   const { steps } = ride;
   // 지금 타고 있을 구간 — 시간표상 아직 안 내린 첫 구간
-  const cur = Math.max(0, steps.findIndex((x) => nowMin < x.arr));
+  const cur = curIn ?? Math.max(0, steps.findIndex((x) => nowMin < x.arr));
   const last = steps[steps.length - 1];
   const nextStep = steps[cur + 1];
   const t = (m: number, approx: boolean) => `${approx ? '약 ' : ''}${fmtMin(m)}`;
 
   return (
     <section
-      aria-label="출근길 갈아타기 안내"
+      aria-label={ariaLabel ?? '출근길 갈아타기 안내'}
       className="w-full overflow-hidden rounded-[26px] border border-[var(--sd-line)] bg-[var(--sd-card-solid)] shadow-[var(--sd-shadow-card)]"
     >
       <div className="px-4 py-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] font-medium text-[var(--sd-muted)]">
             <TrainFront className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <span className="truncate">출근길 · {train} 열차 탔으면</span>
+            <span className="truncate">{label ?? `출근길 · ${train} 열차 탔으면`}</span>
           </div>
           <span className="shrink-0 rounded-full bg-[var(--sd-surface-2)] px-2.5 py-1 text-[12px] font-semibold text-[var(--sd-muted)]">
             시간표 기준
@@ -48,7 +63,7 @@ export function CommuteRideCard({ ride, nowMin, train, missedNext, onToggle, onO
         <div className="mt-2.5 flex items-stretch gap-3">
           <span aria-hidden="true" className="w-[3px] shrink-0 rounded-full bg-[var(--sd-rel)]" />
           <div className="min-w-0 flex-1 space-y-1">
-            {nextStep ? (
+            {head ?? (nextStep ? (
               <>
                 <p className="break-keep text-[19px] font-bold leading-snug text-[var(--sd-ink)] tabular-nums">
                   {steps[cur].to}에서{' '}
@@ -70,7 +85,7 @@ export function CommuteRideCard({ ride, nowMin, train, missedNext, onToggle, onO
                   {last.line ? `${last.line} 타고 가는 중` : '가는 중'}
                 </p>
               </>
-            )}
+            ))}
           </div>
         </div>
 
@@ -101,14 +116,20 @@ export function CommuteRideCard({ ride, nowMin, train, missedNext, onToggle, onO
         </ol>
 
         <p className="mt-2.5 break-keep text-[12.5px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">
-          {missedNext ? `${train} 열차를 놓쳤으면 다음은 ${missedNext}` : `${train} 열차를 놓쳤으면 시간표를 봐 주세요`}
-          {last.approx ? ` · ${last.line || '마지막 구간'}은 짐작 시각` : ''}
+          {note ?? (
+            <>
+              {missedNext ? `${train} 열차를 놓쳤으면 다음은 ${missedNext}` : `${train} 열차를 놓쳤으면 시간표를 봐 주세요`}
+              {last.approx ? ` · ${last.line || '마지막 구간'}은 짐작 시각` : ''}
+            </>
+          )}
         </p>
 
         {swap && <SwapRow swap={swap} />}
+        {row}
 
-        {(onOpenSettings || onToggle || onMissed) && (
+        {(onOpenSettings || onToggle || onMissed || actions) && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
+            {actions}
             {onMissed && <MissedButton onClick={onMissed} />}
             {onOpenSettings && (
               <button

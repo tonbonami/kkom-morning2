@@ -19,16 +19,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
-import { CommuteCardHelper, UdaengDriveLine, type CommuteCardProps, type SwapInfo } from './CommuteCards';
+import { CommuteCardHelper, LeftButton, UdaengDriveLine, UndoRow, type CommuteCardProps, type SwapInfo } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
 import { CommuteRideCard } from './CommuteRideCard';
 import KkomTxCard, { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
-import { PREVIEWS, PREVIEW_SETTINGS, PREVIEW_TT, previewNowOf, type Preview } from './commutePreview';
+import { PREVIEWS, PREVIEW_SETTINGS, previewNowOf, previewTtOf, type Preview } from './commutePreview';
 import {
   commuteDayAhead, commuteDayKey, etaMinOf, isCommuteRush, fmtMin, matchDelay, median, morningChoices, morningItxTimes, morningTarget, planCommute, ridingStops, runsOf,
-  nextMorningRun, toHms, toMin, toMinSec, useCommuteSettings, withMissed,
+  eveningRide, homePlan, leftToday, nextMorningRun, toHms, toMin, toMinSec, useCommuteSettings, withMissed,
   COMMUTE_DEFAULT, LOCAL_MIN_PER_STOP, ITX_MIN_PER_STOP,
-  type CommuteMissed, type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
+  type CommuteLeft, type CommuteMissed, type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type LiveTrain,
 } from '@/lib/commute';
 import { CommuteMissedConfirm } from './CommuteMissedConfirm';
 import { isDemo } from '@/lib/demo';
@@ -226,6 +226,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   // 「열차 놓쳤어요」 — 미리보기는 화면에서만, 확인 창은 누른 열차·바꿀 열차를 들고 뜬다
   const [previewMissed, setPreviewMissed] = useState<CommuteMissed | null>(null);
   const [askMissed, setAskMissed] = useState<{ from: string; to: string; dep: string } | null>(null);
+  const [previewLeft, setPreviewLeft] = useState<CommuteLeft | null>(null);
   const [previewOffFlag, setPreviewOffFlag] = useState(false);
   const [obeyPlace, setObeyPlace] = useState(true);
 
@@ -255,7 +256,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
 
   const me = asKkomi ? '꼼이' : realMe;
   const off = !mounted || demo || preview !== null;
-  const { settings: saved, timetable: savedTt, timer: savedTimer, loaded, save, setTimer, offDays: savedOff, setDayOff, missed: savedMissed, setMissed } = useCommuteSettings(off);
+  const { settings: saved, timetable: savedTt, timer: savedTimer, loaded, save, setTimer, offDays: savedOff, setDayOff, missed: savedMissed, setMissed, left: savedLeft, setLeft } = useCommuteSettings(off);
   const [previewTimer, setPreviewTimer] = useState<CommuteTimer | null>(null);
   const effNow = useMemo(() => (preview ? previewNowOf(preview) : now), [preview, now]);
   // 설정 시트엔 평소 열차(baseSettings), 카드·자리 계산엔 오늘 「놓쳤어요」로 바꾼 열차(settings)
@@ -263,7 +264,14 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   const missedNow = preview ? previewMissed : savedMissed;
   const settings = withMissed(baseSettings, missedNow, effNow);
   const swappedToday = Boolean(missedNow && missedNow.day === commuteDayKey(effNow));
-  const timetable = preview ? (preview === 'evening' || preview === 'itx' ? null : PREVIEW_TT) : savedTt;
+  const timetable = preview ? previewTtOf(preview) : savedTt;
+  // 「회사에서 나왔어요」 누른 시각(오늘, 분) — 퇴근길 카드가 그때부터 「지금쯤」을 짚는다
+  const leftMin = leftToday(preview ? previewLeft : savedLeft, effNow);
+  const ekp = kstParts(effNow);
+  const effMin = ekp.hour * 60 + ekp.minute + effNow.getUTCSeconds() / 60;
+  const homeRide = leftMin !== null ? eveningRide(settings, timetable, leftMin) : null;
+  const homeRiding = Boolean(homeRide && effMin < homeRide.end);
+  const hasHomeLegs = Boolean(timetable?.eveningLegs?.length && settings.homeStation);
   const dayAhead = commuteDayAhead(settings, effNow);
   const offDays = preview ? (previewOff ?? (previewOffFlag && dayAhead ? [dayAhead.ymd] : [])) : savedOff;
   const toggleOff = (ymd: string, on: boolean) => {
@@ -282,13 +290,14 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   // 자리 — 몰리는 때면 위, 아니면 아래 꼼TX 칸(미리보기는 &commutePlace=1 일 때만 규칙대로, 아니면 위에 카드 + 아래 입구)
   const rush = isCommuteRush(settings, effNow, offDays);
   // 출근 중(갈아타기)과 「놓쳤어요」로 바꾼 열차를 기다리는 동안도 위(우댕 12/23 「위에 둬」)
-  const onTop = rush || plan.kind === 'ride' || (swappedToday && plan.kind === 'morning');
+  const onTop = rush || plan.kind === 'ride' || (swappedToday && plan.kind === 'morning') || (plan.kind === 'evening' && homeRiding);
   const topHasCard = obeyPlace ? onTop : true;
   const gridShown = obeyPlace ? !onTop : true;
   // 아래 칸엔 펼쳐진 아침·저녁 카드만(한 줄 안내는 꼼TX 입구 카드 아래 줄이 같은 말을 한다)
   const cardKind = kind === 'morning' || kind === 'evening' || kind === 'ride';
   const showsHere = place === 'top' ? topHasCard : !topHasCard && cardKind;
-  const wantLive = kind === 'evening' && !folded && showsHere;
+  // 퇴근 갈아타기 칸이 있으면 저녁 역 실시간은 아직 안 부른다(꼼TX 2차에서 경춘선 칸에 붙임)
+  const wantLive = kind === 'evening' && !folded && showsHere && !hasHomeLegs;
   const st = settings.eveningStation ?? '';
   const home = settings.homeStation ?? '';
 
@@ -374,6 +383,10 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     setFolded(true);
   };
   // 「열차 놓쳤어요」 — 꼼이 화면만. 지금 탈 열차(시간표 초까지)의 다음 열차가 있을 때만 단추.
+  const writeLeft = (l: CommuteLeft | null) => {
+    if (preview) setPreviewLeft(l);
+    else void setLeft(l);
+  };
   const writeMissed = (m: CommuteMissed | null) => {
     if (preview) setPreviewMissed(m);
     else void setMissed(m);
@@ -461,6 +474,67 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
         {...missedFor(plan.train)}
       />
     );
+  } else if (kind === 'evening' && hasHomeLegs && timetable) {
+    // 퇴근 갈아타기(12/23 우댕 「퇴근길 갈아타기도 진행해」) — 회사에서 몇 시까지 나서면 어느 열차, 나온 뒤엔 「지금쯤」
+    const homeName = settings.homeStation ?? '';
+    const firstNote = (r: { steps: { approx: boolean; line: string }[] }) =>
+      r.steps[0]?.approx ? `${r.steps[0].line || '첫 구간'}은 짐작 시각` : '';
+    if (leftMin !== null) {
+      content = homeRide && effMin < homeRide.end ? (
+        <CommuteRideCard
+          ride={homeRide}
+          nowMin={effMin}
+          label="퇴근길 · 집 가는 중"
+          ariaLabel="퇴근길 갈아타기 안내"
+          note={[`${homeName} ${fmtMin(homeRide.end)} 도착`, firstNote(homeRide)].filter(Boolean).join(' · ')}
+          row={me === '꼼이' ? <UndoRow text={`${fmtMin(leftMin)}에 회사에서 나왔어요`} onUndo={() => writeLeft(null)} /> : undefined}
+          onToggle={toggle}
+          onOpenSettings={openSettings}
+        />
+      ) : (
+        <OneLine
+          text={homeRide ? `${homeName} ${fmtMin(homeRide.end)} 도착 · 오늘 퇴근길 끝` : '퇴근길을 계산하지 못했어요'}
+          action={me === '꼼이' ? '되돌리기' : undefined}
+          onClick={me === '꼼이' ? () => writeLeft(null) : undefined}
+        />
+      );
+    } else {
+      const hp = homePlan(settings, timetable, effMin);
+      if (!hp) {
+        content = <OneLine text="오늘 남은 퇴근 열차가 없어요" />;
+      } else {
+        const g = hp.ride.steps[hp.ride.steps.length - 1];
+        const ng = hp.next ? hp.next.steps[hp.next.steps.length - 1] : null;
+        const minsLeft = Math.max(0, Math.floor(hp.deadline - effMin + 1e-6));
+        content = (
+          <CommuteRideCard
+            ride={hp.ride}
+            nowMin={effMin}
+            cur={-1}
+            label="퇴근길 · 지금 나서면"
+            ariaLabel="퇴근길 갈아타기 안내"
+            head={
+              <>
+                <p className="break-keep text-[19px] font-bold leading-snug text-[var(--sd-ink)] tabular-nums">
+                  <span className="text-[28px] leading-none tracking-tight">{fmtMin(hp.deadline)}</span>까지 나서요
+                  <span className="ml-1.5 text-[14px] font-semibold text-[var(--sd-muted)]">{minsLeft <= 1 ? '곧' : `${minsLeft}분 남음`}</span>
+                </p>
+                <p className="break-keep text-[13px] font-medium leading-snug text-[var(--sd-muted)] tabular-nums">
+                  {g.from} {fmtMin(g.dep)} {g.line} · {homeName} {fmtMin(hp.ride.end)} 도착
+                </p>
+              </>
+            }
+            note={[
+              hp.next && ng ? `늦으면 ${fmtMin(ng.dep)} 열차 · ${homeName} ${fmtMin(hp.next.end)} 도착` : null,
+              firstNote(hp.ride) || null,
+            ].filter(Boolean).join(' · ')}
+            actions={me === '꼼이' ? <LeftButton onClick={() => writeLeft({ day: dayKey, at: toHms(effMin) })} /> : undefined}
+            onToggle={toggle}
+            onOpenSettings={openSettings}
+          />
+        );
+      }
+    }
   } else if (kind === 'evening') {
     const v = eveningView(settings, live, effNow, timetable);
     content = 'line' in v

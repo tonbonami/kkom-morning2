@@ -12,7 +12,7 @@ import { deleteField, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { isDemo, settleDemoWrite } from './demo';
 import { isPractice } from './practice';
-import { commuteDayKey, parseCommute, parseMissed, parseOffDays, parseTimer, parseTimetable, COMMUTE_DEFAULT, type CommuteMissed, type CommuteSettings, type CommuteTimer, type CommuteTimetable } from './commuteLine';
+import { commuteDayKey, parseCommute, parseLeft, parseMissed, parseOffDays, parseTimer, parseTimetable, COMMUTE_DEFAULT, type CommuteLeft, type CommuteMissed, type CommuteSettings, type CommuteTimer, type CommuteTimetable } from './commuteLine';
 
 // 계산·설정 모양은 서버 크론과 같이 쓰려고 commuteLine.ts(순수)에 있다.
 export * from './commuteLine';
@@ -47,12 +47,16 @@ export function useCommuteSettings(off = false): {
   /** 「열차 놓쳤어요」 — 그날 바꾼 아침 열차(userPrefs/kkomi.commuteMissed, null 이면 지우기) */
   missed: CommuteMissed | null;
   setMissed: (m: CommuteMissed | null) => Promise<boolean>;
+  /** 「회사에서 나왔어요」 — 그날 나선 시각(userPrefs/kkomi.commuteLeft, null 이면 지우기) */
+  left: CommuteLeft | null;
+  setLeft: (l: CommuteLeft | null) => Promise<boolean>;
 } {
   const [settings, setSettings] = useState<CommuteSettings>(COMMUTE_DEFAULT);
   const [timetable, setTimetable] = useState<CommuteTimetable | null>(null);
   const [timer, setTimerState] = useState<CommuteTimer | null>(null);
   const [offDays, setOffDays] = useState<string[]>([]);
   const [missed, setMissedState] = useState<CommuteMissed | null>(null);
+  const [left, setLeftState] = useState<CommuteLeft | null>(null);
   const offRef = useRef<string[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -76,6 +80,7 @@ export function useCommuteSettings(off = false): {
         offRef.current = od;
         setOffDays(od);
         setMissedState(parseMissed(snap.data()?.commuteMissed));
+        setLeftState(parseLeft(snap.data()?.commuteLeft));
         setLoaded(true);
         try {
           localStorage.setItem(CACHE_KEY, JSON.stringify(next));
@@ -137,5 +142,16 @@ export function useCommuteSettings(off = false): {
     }
   }, [off]);
 
-  return { settings, timetable, timer, loaded, save, setTimer, offDays, setDayOff, missed, setMissed };
+  const setLeft = useCallback(async (l: CommuteLeft | null) => {
+    setLeftState(l);
+    if (off || isPractice()) return true; // 연습 모드는 화면에서만
+    try {
+      await settleDemoWrite(setDoc(doc(db, 'userPrefs', PREF_DOC), { commuteLeft: l ?? deleteField() }, { merge: true }));
+      return true;
+    } catch {
+      return false;
+    }
+  }, [off]);
+
+  return { settings, timetable, timer, loaded, save, setTimer, offDays, setDayOff, missed, setMissed, left, setLeft };
 }
