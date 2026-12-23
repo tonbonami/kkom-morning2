@@ -210,8 +210,9 @@ async function syncTransferLive(root: Root, s: CommuteSettings, tt: CommuteTimet
   const startKey = `x-${t.ymd}-${Math.round(legDep * 10)}`;
 
   const here = await fetchLineArrivals(leg.from, sid);
-  if (!xt.updn && here.ok) {
-    const there = await fetchLineArrivals(leg.to, sid);
+  let there: Awaited<ReturnType<typeof fetchLineArrivals>> | null = null;
+  if ((!xt.updn || opts.dry) && here.ok) there = await fetchLineArrivals(leg.to, sid);
+  if (!xt.updn && here.ok && there) {
     // 두 역 목록에 다 있는 열차 중 갈아타는 역에 먼저 닿는 것(반대 방향 열차는 내릴 역에 먼저 닿는다)
     const both = here.trains.find((a) => a.trainNo && a.cd !== '2'
       && there.trains.some((b) => b.trainNo === a.trainNo && b.updn === a.updn && b.cd !== '2' && xferStops(b) > xferStops(a)));
@@ -240,6 +241,11 @@ async function syncTransferLive(root: Root, s: CommuteSettings, tt: CommuteTimet
     near: same.length, hit: hit ? { no: hit.train.trainNo, cd: hit.train.cd, stops: hit.train.stops, at: hit.train.at, eta: Math.round((hit.expected - nowMin) * 10) / 10 } : null,
     departed, end,
   };
+  if (opts.dry) {
+    // 시험에서만 — 두 역에 보이는 그 노선 열차(번호·방향·상태·남은 정거장·지금 역)
+    const brief = (l: typeof here.trains) => l.map((a) => `${a.trainNo}/${a.updn}/${a.cd}/${a.stops ?? '-'}/${a.at}`);
+    out.seen = { here: brief(here.trains), there: there ? brief(there.trains) : null };
+  }
   const holdForError = !here.ok && here.configured && Boolean(xt.trainNo) && !end;
 
   for (const who of KEYS) {
