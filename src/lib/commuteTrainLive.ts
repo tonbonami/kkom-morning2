@@ -240,3 +240,178 @@ export function trainSig(f: TrainLiveFields): string {
   const { trAt: _a, trUntil: _u, ...rest } = f;
   return JSON.stringify(rest);
 }
+
+// ─── 갈아탈 열차(출근 갈아타기 첫 칸) ─────────────────────────────────
+// 우댕 12/24 「갈아탈 때도 띄워」 — 첫 열차가 집 앞역을 떠나면 칸을 닫지 않고 「갈아탈 열차」로 바꾼다.
+//  · 위치는 서울시 「실시간 도착」(갈아타는 역 한 곳)에서 그 노선만 — 노선 역 순서를 몰라도 되게 열차마다 「남은 정거장(ordkey)·지금 역(arvlMsg3)」을 쓴다.
+//  · 가는 방향(상행·하행)은 갈아타는 역과 내릴 역 두 곳 목록에 같이 있는 열차로 안다(서버가 그날 한 번 정해 둠).
+//  · 역 이름은 설정의 갈아타기 칸(from·to)과 서울시가 준 값뿐 — 코드엔 안 적는다.
+
+/** 서울시 실시간 subwayId — 공개 노선 번호 */
+export const SUBWAY_ID: Record<string, string> = {
+  '1호선': '1001', '2호선': '1002', '3호선': '1003', '4호선': '1004', '5호선': '1005', '6호선': '1006', '7호선': '1007',
+  '8호선': '1008', '9호선': '1009', '경의중앙선': '1063', '공항철도': '1065', '경춘선': '1067', '수인분당선': '1075',
+  '신분당선': '1077', '경강선': '1081', '우이신설선': '1092', '서해선': '1093', 'GTX-A': '1032',
+};
+export const subwayIdOf = (line: string): string | null => SUBWAY_ID[line.replace(/\s/g, '')] ?? null;
+
+/** 실시간 도착 한 줄(갈아타는 역 기준) */
+export interface ArrTrain {
+  trainNo: string;
+  /** 「상행」·「하행」 */
+  updn: string;
+  /** arvlCd — 0 진입 · 1 도착 · 2 출발 · 3 전역 출발 · 4 전역 진입 · 5 전역 도착 · 99 운행 중 */
+  cd: string;
+  /** 남은 정거장(ordkey) */
+  stops: number | null;
+  /** 열차가 지금 있는 역(arvlMsg3) */
+  at: string;
+  etaSec: number | null;
+  ageSec?: number;
+}
+
+/** 역 사이 평균(분) — 서울시가 남은 초를 안 주면 정거장 수로 짐작 */
+export const XFER_MIN_PER_STOP = 2.5;
+
+/** 갈아타는 역에 닿기까지(분) */
+export function xferEta(t: ArrTrain): number {
+  if (t.cd === '1') return 0;
+  if (t.cd === '0') return 0.5;
+  if (t.etaSec !== null && t.etaSec > 0) return t.etaSec / 60;
+  return Math.max(0.5, (t.stops ?? 3) * XFER_MIN_PER_STOP);
+}
+
+export interface XferHit { train: ArrTrain; expected: number }
+
+/** 탈 열차 — 지난번 따라가던 열차가 아직 있으면 그것, 아니면 갈아타는 역 도착 짐작이 시간표 출발 4분 전 ~ 20분 뒤 중 가장 가까운 것 */
+export function pickXfer(list: ArrTrain[], updn: string, nowMin: number, legDep: number, prevNo?: string | null): XferHit | null {
+  let best: XferHit | null = null;
+  for (const t of list) {
+    if (t.updn !== updn || t.cd === '2') continue;
+    const expected = nowMin + xferEta(t);
+    if (prevNo && t.trainNo && t.trainNo === prevNo) return { train: t, expected };
+    const d = expected - legDep;
+    if (d < -4 || d > 20) continue;
+    if (!best || Math.abs(d) < Math.abs(best.expected - legDep)) best = { train: t, expected };
+  }
+  return best;
+}
+
+/** 열차가 앞으로 설 역 수(갈아타는 역 포함). 0 = 갈아타는 역에 서 있음 */
+export function xferStops(t: ArrTrain): number {
+  if (t.cd === '1') return 0;
+  if (t.cd === '0' || t.cd === '3' || t.cd === '4' || t.cd === '5') return 1;
+  return Math.max(1, t.stops ?? 1);
+}
+
+/** 띠 — 갈아타는 역이 오른쪽 끝, 열차까지(2~6칸). 이름을 모르는 역은 「·」(칸 그림은 내 역·열차 역 이름만 쓴다) */
+export function xferWindow(from: string, hit: XferHit | null, others: ArrTrain[]): { stations: string[]; pos: number | null } {
+  const stops = hit ? xferStops(hit.train) : null;
+  const n = Math.min(6, Math.max(2, stops ?? 3));
+  const stations = Array.from({ length: n + 1 }, () => '·');
+  stations[n] = from;
+  const put = (t: ArrTrain) => {
+    const s = xferStops(t);
+    const back = t.cd === '4' || t.cd === '5' || t.cd === '3' ? 1 : s;
+    if (back >= 1 && back <= n && t.at && t.at !== from && stations[n - back] === '·') stations[n - back] = t.at;
+  };
+  if (hit) put(hit.train);
+  for (const o of others) put(o);
+  if (!hit || stops === null) return { stations, pos: null };
+  if (stops > 6) return { stations, pos: -1 };
+  const t = hit.train;
+  const pos = t.cd === '1' ? n : t.cd === '0' ? n - 0.2 : t.cd === '3' ? n - 0.5 : t.cd === '4' ? n - 1.2 : t.cd === '5' ? n - 1 : n - stops;
+  return { stations, pos: Math.round(pos * 100) / 100 };
+}
+
+export interface TransferInput {
+  who: TrainWho;
+  nowMs: number;
+  nowMin: number;
+  /** 갈아타는 역 */
+  from: string;
+  /** 탈 열차 시간표 출발(그 역) · 놓치면 다음 */
+  legDep: number;
+  alt: number | null;
+  /** 꼼이가 갈아타는 역에 닿는 짐작(첫 열차가 늦은 만큼 더함) · 내려서 갈아타기까지 */
+  arrAt: number;
+  gap: number;
+  /** 마지막 역 · 도착 짐작 */
+  endTo: string;
+  endAt: number;
+  hit: XferHit | null;
+  others: ArrTrain[];
+  departed?: boolean;
+  untilMs: number;
+}
+
+export function buildTransferLive(x: TransferInput): TrainLiveFields {
+  const depS = fmtMin(x.legDep);
+  const m = x.hit;
+  const exp = m ? Math.round(m.expected) : null;
+  const late = Boolean(m && !x.departed && exp !== null && exp - Math.floor(x.legDep) >= 2);
+  const lateS = late && exp !== null ? `${depS} → ${fmtMin(exp)}` : null;
+  const title = x.who === 'kkomi'
+    ? (lateS ? `갈아탈 열차 · ${lateS}` : `갈아탈 열차 · ${x.from} ${depS}`)
+    : (lateS ? `꼼이가 갈아탈 열차 · ${lateS}` : `꼼이가 갈아탈 열차 · ${x.from} ${depS}`);
+
+  const win = xferWindow(x.from, x.departed ? null : m, x.others);
+  let big: string;
+  let min: number | null = null;
+  let stops: number | null = null;
+  let pos = win.pos;
+  let detail: string | null;
+  const at = m && m.train.ageSec !== undefined ? x.nowMs - m.train.ageSec * 1000 : m ? x.nowMs : null;
+  const riding = x.nowMin < x.arrAt;
+  if (x.departed) {
+    big = '열차가 떠났어요';
+    stops = 0;
+    pos = win.stations.length - 1;
+    detail = `${kstHm(x.nowMs)} ${x.from}역 떠남`;
+  } else if (!m) {
+    big = `${depS} 예정`;
+    detail = riding ? `${x.from} 도착 약 ${fmtMin(x.arrAt)}` : '아직 열차 소식 없음';
+  } else {
+    const t = m.train;
+    stops = xferStops(t);
+    if (stops === 0) big = '열차가 왔어요';
+    else if (t.cd === '0') big = '곧 들어와요';
+    else { big = `${stops}정거장 전`; min = Math.max(1, Math.round(xferEta(t))); }
+    const hm = at !== null ? `${kstHm(at)} ` : '';
+    const name = t.at || x.from;
+    if (t.cd === '1') detail = `${x.from}역 도착`;
+    else if (t.cd === '0') detail = `${x.from}역 들어오는 중`;
+    else if (t.cd === '3') detail = `${hm}${name}역 떠남`;
+    else if (t.cd === '4') detail = `${name}역 들어오는 중`;
+    else if (t.cd === '5') detail = `${name}역 도착`;
+    else detail = `${name}역 부근`;
+  }
+
+  // 아래 오른쪽 — 꼼이: 갈아타기 여유(내려서 걷는 시간까지) · 우댕: 마지막 역 도착 짐작
+  let note: string | null = null;
+  let tone: 'ok' | 'go' = 'ok';
+  if (x.departed) note = null;
+  else if (x.who === 'kkomi') {
+    const comeAt = m ? m.expected : x.legDep;
+    const spare = Math.floor(comeAt - (x.arrAt + x.gap) + 1e-6);
+    if (spare >= 1) note = `갈아타기 여유 ${spare}분`;
+    else { note = x.alt !== null ? `빠듯해요 · 다음 ${fmtMin(x.alt)}` : '빠듯해요'; tone = 'go'; }
+  } else note = `${x.endTo} 도착 약 ${fmtMin(x.endAt + Math.max(0, (exp ?? x.legDep) - x.legDep))}`;
+
+  return {
+    trTitle: title,
+    trBig: big,
+    trMin: min,
+    trStops: stops,
+    trStations: win.stations,
+    trMy: win.stations.length - 1,
+    trPos: pos,
+    trDetail: detail,
+    trNote: note,
+    trTone: tone,
+    trLate: late || null,
+    trDep: depS,
+    trAt: at,
+    trUntil: x.untilMs,
+  };
+}

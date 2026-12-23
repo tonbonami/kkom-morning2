@@ -207,7 +207,10 @@ export async function GET(req: NextRequest) {
 
   // ②'' 잠금화면 꼼TX 열차 칸(우댕 12/24 A안) — 꼼이·우댕 두 폰. 지어낸 설정(fake)으론 안 돈다(실시간 호출 아끼기).
   if (!fake && workday) {
-    out.train = await syncTrainLive(s, tt, offDays, now, { dry }).catch((e) => ({ error: String(e).slice(0, 120) }));
+    // 시험: &board=07:53 이면 그 시각에 첫 열차가 떠났다고 치고 갈아탈 열차 칸을 본다(dry 에서만)
+    const bq = dry ? (url.searchParams.get('board') ?? '').match(/^(\d{1,2}):(\d{2})$/) : null;
+    const fakeBoard = bq ? Number(bq[1]) * 60 + Number(bq[2]) : null;
+    out.train = await syncTrainLive(s, tt, offDays, now, { dry, fakeBoard }).catch((e) => ({ error: String(e).slice(0, 120) }));
   }
 
   // ③ 코레일 소식 — 05~23시, 30분마다(:00, :30)

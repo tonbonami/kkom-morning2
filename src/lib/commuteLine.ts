@@ -375,7 +375,7 @@ export function morningRide(s: CommuteSettings, tt: CommuteTimetable | null | un
 }
 
 /** 갈아타는 칸들을 at(분)부터 차례로. carryApprox 면 짐작 칸 뒤의 시간표 칸도 짐작으로 */
-function chainLegs(legs: TtLeg[], start: number, carryApprox: boolean): { steps: RideStep[]; at: number } | null {
+export function chainLegs(legs: TtLeg[], start: number, carryApprox: boolean): { steps: RideStep[]; at: number } | null {
   const steps: RideStep[] = [];
   let at = start;
   let approx = false;

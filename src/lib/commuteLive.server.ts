@@ -5,6 +5,7 @@
 //  · dir 'down' = 하행(춘천 방향, 집 앞역 전에 끊기는 열차는 뺌), 'up' = 상행(서울 방향, 아침 지연 보기용).
 import { GYEONGCHUN_ORDER, type LiveResp, type LiveTrain } from '@/lib/commuteLine';
 import { approachingTrains, type PosResp, type PosTrain, type StripStatus } from '@/lib/commuteStrip';
+import type { ArrTrain } from '@/lib/commuteTrainLive';
 
 const GYEONGCHUN_ID = '1067';
 export const STATION_RE = /^[가-힣0-9]{1,12}$/;
@@ -90,6 +91,46 @@ export async function fetchCommuteLive(st: string, home: string, dir: 'down' | '
     return { configured: true, ok: true, ageSec, trains: trains.slice(0, 4) };
   } catch (e) {
     console.error('[commute] 실시간 호출 오류', e instanceof Error ? e.name : 'unknown');
+    return { configured: true, ok: false, trains: [] };
+  }
+}
+
+/**
+ * 한 역의 실시간 도착에서 한 노선(subwayId)만 — 잠금화면 「갈아탈 열차」 칸(lib/commuteTrainLive.server syncTransferLive)용.
+ * 역 이름은 설정의 갈아타기 칸에서 받는다. 30초 데이터 캐시(같은 역은 두 폰·크론이 같이 봐도 한 번).
+ */
+export async function fetchLineArrivals(st: string, subwayId: string): Promise<{ configured: boolean; ok: boolean; trains: ArrTrain[] }> {
+  const key = subwayKey();
+  if (!key) return { configured: false, ok: false, trains: [] };
+  if (!STATION_RE.test(st)) return { configured: true, ok: false, trains: [] };
+  try {
+    const url = `http://swopenapi.seoul.go.kr/api/subway/${encodeURIComponent(key)}/json/realtimeStationArrival/0/40/${encodeURIComponent(st)}`;
+    const res = await fetch(url, { next: { revalidate: 30 }, signal: AbortSignal.timeout(8000) });
+    const j = (await res.json()) as Raw;
+    const err = (j.errorMessage ?? {}) as Raw;
+    const code = str(err.code) || str(j.code);
+    const list = Array.isArray(j.realtimeArrivalList) ? (j.realtimeArrivalList as Raw[]) : [];
+    if (!list.length && code && code !== 'INFO-000' && code !== 'INFO-200') {
+      console.error('[commute] 갈아타기 실시간 실패', code + keyHint(code));
+      return { configured: true, ok: false, trains: [] };
+    }
+    const trains: ArrTrain[] = [];
+    for (const r of list) {
+      if (str(r.subwayId) !== subwayId) continue;
+      const eta = Number(str(r.barvlDt));
+      trains.push({
+        trainNo: str(r.btrainNo),
+        updn: str(r.updnLine),
+        cd: str(r.arvlCd),
+        stops: stopsAwayOf(r),
+        at: str(r.arvlMsg3).replace(/역$/, '').trim(),
+        etaSec: Number.isFinite(eta) && eta > 0 ? eta : null,
+        ageSec: ageSecOf(str(r.recptnDt)),
+      });
+    }
+    return { configured: true, ok: true, trains };
+  } catch (e) {
+    console.error('[commute] 갈아타기 실시간 오류', e instanceof Error ? e.name : 'unknown');
     return { configured: true, ok: false, trains: [] };
   }
 }

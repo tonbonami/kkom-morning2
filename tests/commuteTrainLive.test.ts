@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PosTrain } from '../src/lib/commuteStrip';
 import {
-  buildTrainLive, lineFor, pickMine, planRunFor, TR_CLEAR, TR_KEYS, trainSig, trainSpot, trainWindow, type MineHit,
+  buildTrainLive, buildTransferLive, lineFor, pickMine, pickXfer, planRunFor, TR_CLEAR, TR_KEYS, trainSig, trainSpot, trainWindow, xferWindow,
+  type ArrTrain, type MineHit,
 } from '../src/lib/commuteTrainLive';
 import { COMMUTE_DEFAULT, planCommute, type CommuteTimetable } from '../src/lib/commuteLine';
 import { applyLiveActivitySeen, mergeLiveActivityState } from '../src/lib/liveActivity';
@@ -195,5 +196,55 @@ describe('planCommute holdDep — 열차가 아직 집 앞역을 안 떠났으�
     const held = planCommute(s, at('07:44'), tt, [], 462.5);
     expect(held.kind).toBe('morning');
     expect(held.kind === 'morning' && held.target).toBe('7:42');
+  });
+});
+
+describe('갈아탈 열차 — pickXfer · xferWindow · buildTransferLive', () => {
+  // 지어낸 갈아타는 역·열차(꼼이 역 아님)
+  const A = (o: Partial<ArrTrain>): ArrTrain => ({ trainNo: 'K1', updn: '상행', cd: '99', stops: 3, at: '가역', etaSec: null, ...o });
+  const now = 8 * 60 + 10;
+  const legDep = 8 * 60 + 18;
+  it('방향이 같고 시각이 맞는 열차, 따라가던 열차가 있으면 그것', () => {
+    const near = A({ trainNo: 'K1', stops: 3 }); // 7.5분 뒤 → 8:17.5
+    const other = A({ trainNo: 'K2', updn: '하행', stops: 3 });
+    const early = A({ trainNo: 'K0', cd: '1', stops: 0 }); // 지금 서 있음 → 8:10, 8분 이르다
+    expect(pickXfer([other, early, near], '상행', now, legDep)?.train.trainNo).toBe('K1');
+    expect(pickXfer([other, early, near], '상행', now, legDep, 'K0')?.train.trainNo).toBe('K0');
+    expect(pickXfer([A({ cd: '2' })], '상행', now, legDep)).toBeNull();
+  });
+  it('띠 — 갈아타는 역이 오른쪽 끝, 열차 역 이름, 모르는 역은 「·」', () => {
+    const hit = { train: A({ stops: 3, at: '가역' }), expected: now + 7.5 };
+    const w = xferWindow('나역', hit, [A({ trainNo: 'K9', cd: '5', stops: 1, at: '다역' })]);
+    expect(w.stations).toEqual(['가역', '·', '다역', '나역']);
+    expect(w.pos).toBe(0);
+    expect(xferWindow('나역', { train: A({ cd: '0', stops: 1 }), expected: now + 0.5 }, []).pos).toBeCloseTo(1.8);
+    expect(xferWindow('나역', { train: A({ stops: 9 }), expected: now + 20 }, []).pos).toBe(-1);
+  });
+  const base = { nowMs: Date.parse('2026-12-28T08:10:00+09:00'), nowMin: now, from: '나역', legDep, alt: legDep + 13, arrAt: now + 2, gap: 4, endTo: '라역', endAt: 8 * 60 + 45, others: [], untilMs: 0 };
+  it('꼼이 — 몇 정거장 전 + 갈아타기 여유, 우댕 — 마지막 역 도착', () => {
+    const hit = { train: A({ stops: 3 }), expected: now + 7.5 };
+    const k = buildTransferLive({ ...base, who: 'kkomi', hit });
+    expect(k.trTitle).toBe('갈아탈 열차 · 나역 8:18');
+    expect(k.trBig).toBe('3정거장 전');
+    expect(k.trMin).toBe(8);
+    expect(k.trNote).toBe('갈아타기 여유 1분'); // 8:17.5 − (8:12 + 4분)
+    const u = buildTransferLive({ ...base, who: 'udaeng', hit });
+    expect(u.trTitle).toBe('꼼이가 갈아탈 열차 · 나역 8:18');
+    expect(u.trNote).toBe('라역 도착 약 8:45');
+  });
+  it('못 찾으면 예정 · 아직 타고 가는 중이면 도착 짐작 · 빠듯하면 다음 열차', () => {
+    const k = buildTransferLive({ ...base, who: 'kkomi', hit: null, arrAt: now + 5 });
+    expect(k.trBig).toBe('8:18 예정');
+    expect(k.trDetail).toBe('나역 도착 약 8:15');
+    expect(k.trNote).toBe('빠듯해요 · 다음 8:31');
+    expect(k.trTone).toBe('go');
+  });
+  it('늦으면 제목에 →, 떠나면 「열차가 떠났어요」', () => {
+    const late = buildTransferLive({ ...base, who: 'kkomi', hit: { train: A({ stops: 6 }), expected: now + 15 } });
+    expect(late.trTitle).toBe('갈아탈 열차 · 8:18 → 8:25');
+    expect(late.trLate).toBe(true);
+    const gone = buildTransferLive({ ...base, who: 'udaeng', hit: null, departed: true });
+    expect(gone.trBig).toBe('열차가 떠났어요');
+    expect(gone.trNote).toBeNull();
   });
 });
