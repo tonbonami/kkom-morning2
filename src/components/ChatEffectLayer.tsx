@@ -20,6 +20,7 @@ import ChatHeheFx, { HEHE_GUARD_MS, HEHE_MS, usePreloadHehe } from './ChatHeheFx
 import ChatTickleFx, { TICKLE_GUARD_MS, TICKLE_MS, usePreloadTickle } from './ChatTickleFx';
 import ChatDoriFx, { DORI_GUARD_MS, DORI_MS, usePreloadDori } from './ChatDoriFx';
 import ChatColdFx, { COLD_GUARD_MS, COLD_MS, usePreloadCold } from './ChatColdFx';
+import ChatAnimPopFx, { ANIM_POP_GUARD_MS, ANIM_POP_MS, usePreloadAnimPop } from './ChatAnimPopFx';
 import type { PeekVariant } from '@/lib/chatPeek';
 
 // 메시지 효과 — 특정 말이 오면 화면에 잠깐 장식이 지나간다.
@@ -29,7 +30,7 @@ import type { PeekVariant } from '@/lib/chatPeek';
 //   어떤 말에 어떤 효과인지는 lib/chatEffect.ts(effectFor) 한 곳.
 export type { ChatEffectKind };
 /** 효과 종류 — 사이담과 같이 쓰는 말 효과(ChatEffectKind) + 꼼모닝에만 있는 「꿀됑온다·꼼이온다」(arrive, lib/chatArrive)·「빼꼼·뭐해?」(ppaekkom, lib/chatPeek). */
-export type FxKind = ChatEffectKind | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'excited' | 'puppy' | 'hehe' | 'tickle' | 'dori' | 'cold';
+export type FxKind = ChatEffectKind | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'excited' | 'puppy' | 'hehe' | 'tickle' | 'dori' | 'cold' | 'snowman' | 'tteok';
 export interface ChatEffect {
   id: string;
   kind: FxKind;
@@ -58,6 +59,7 @@ export const effectMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_D[e.var
   : e.kind === 'tickle' ? TICKLE_MS
   : e.kind === 'dori' ? DORI_MS
   : e.kind === 'cold' ? COLD_MS
+  : e.kind === 'snowman' || e.kind === 'tteok' ? ANIM_POP_MS[e.kind]
   : e.kind === 'laugh' && e.level === 1 ? 2000 : isXmasGifts(e) ? GIFT_D * 1000 : EFFECT_MS[e.kind]);
 /** 이 시간 동안은 다른 말 효과가 와도 바꾸지 않는다 — 꿀됑 쿵·주르륵, 꼼이 톡톡, 선물 펑을 답장(ㅋㅋ)이 끊지 않게. */
 export const effectGuardMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_GUARD_MS[e.variant === 'kkomi' ? 'kkomi' : 'kkul'] : e.kind === 'ppaekkom' ? PPAEK_GUARD_MS
@@ -72,6 +74,7 @@ export const effectGuardMs = (e: ChatEffect) => (e.kind === 'arrive' ? ARRIVE_GU
   : e.kind === 'tickle' ? TICKLE_GUARD_MS
   : e.kind === 'dori' ? DORI_GUARD_MS
   : e.kind === 'cold' ? COLD_GUARD_MS
+  : e.kind === 'snowman' || e.kind === 'tteok' ? ANIM_POP_GUARD_MS[e.kind]
   : isXmasGifts(e) ? XMAS_GIFTS_GUARD_MS : 0);
 
 /** 크리스마스 「트리 옆 선물 열기」(12/11 우댕, GPT 회의 art/chat-effects/gpt-1211-xmas-gifts-answer.md) — 판 이름 'gifts'.
@@ -1171,6 +1174,7 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
   usePreloadTickle();
   usePreloadDori();
   usePreloadCold();
+  usePreloadAnimPop();
   // 눈덩이가 맞는 순간 꼼톡 창 전체가 덜컹 — 효과 층을 품은 창(부모)을 잠깐 흔든다. 끝나면 원래 자리(framer 의 x)로 돌아온다.
   //   power 1 = 눈덩이, 0.45 = 꿀됑 코 쿵(GPT 「눈덩이보다 약하게 한 번」).
   const shakePanel = React.useCallback((power = 1) => {
@@ -1230,6 +1234,7 @@ export default function ChatEffectLayer({ effect, rain, bottomRef, topRef }: {
             {effect.kind === 'tickle' && <ChatTickleFx id={effect.id} who={effect.who} mine={effect.mine} />}
             {effect.kind === 'dori' && <ChatDoriFx id={effect.id} who={effect.who} mine={effect.mine} />}
             {effect.kind === 'cold' && <ChatColdFx id={effect.id} who={effect.who} mine={effect.mine} />}
+            {(effect.kind === 'snowman' || effect.kind === 'tteok') && <ChatAnimPopFx id={effect.id} kind={effect.kind} mine={effect.mine} />}
             {/* 보고 싶어 — 머리 줄 아랫선이 천장(「위에서 거꾸로」와 같은 상자) */}
             {effect.kind === 'miss' && (
               <div className="absolute inset-x-0 bottom-0 overflow-hidden" style={{ top: hangTop }}>

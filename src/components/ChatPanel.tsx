@@ -51,6 +51,7 @@ import { SULK_KKOMI_READY, sulkFor } from '@/lib/chatSulk';
 import { excitedFor } from '@/lib/chatExcited';
 import { puppyFor } from '@/lib/chatPuppy';
 import { heheFor } from '@/lib/chatHehe';
+import { snowmanFor, tteokFor } from '@/lib/chatAnimPop';
 import { tickleFor, tickleTarget } from '@/lib/chatTickle';
 import { doriFor } from '@/lib/chatDori';
 import { coldFor } from '@/lib/chatCold';
@@ -2154,7 +2155,11 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
         : heheFor(last.text) && fires('hehe') ? 'hehe'
         : tickleFor(last.text) && fires('tickle') ? 'tickle'
         : doriFor(last.text) && fires('dori') ? 'dori'
-        : coldFor(last.text) && fires('cold') ? 'cold' : base && fires(base) ? base : null;
+        : coldFor(last.text) && fires('cold') ? 'cold'
+        // 「눈사람」「역시 우리·찰떡」(꼼모닝만, lib/chatAnimPop) — 둘이 나오는 움짤 한 편. 같이 쓰는 말 효과(눈·웃음)보다 먼저 — 「눈사람ㅋㅋ」도 눈사람.
+        : snowmanFor(last.text) && fires('snowman') ? 'snowman'
+        : tteokFor(last.text) && fires('tteok') ? 'tteok'
+        : base && fires(base) ? base : null;
       if (open && recent && kind === 'rain') {
         if (RAIN_ART_READY && !rainOn.current) {
           rainOn.current = true;
@@ -2178,7 +2183,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               ? { id: last.id, kind, who: last.from === '꼼이' ? '꼼이' : '우댕', mine: last.from === me }
               : kind === 'arrive'
                 ? { id: last.id, kind, variant: arrive ?? 'kkul', mine: last.from === me }
-                : kind === 'hug' || kind === 'pat' || kind === 'cute' || kind === 'miss' || kind === 'sulk' || kind === 'excited' || kind === 'puppy' || kind === 'hehe' || kind === 'tickle' || kind === 'dori' || kind === 'cold'
+                : kind === 'hug' || kind === 'pat' || kind === 'cute' || kind === 'miss' || kind === 'sulk' || kind === 'excited' || kind === 'puppy' || kind === 'hehe' || kind === 'tickle' || kind === 'dori' || kind === 'cold' || kind === 'snowman' || kind === 'tteok'
                   ? { id: last.id, kind, who: (kind === 'tickle' ? tickleTarget(last.text) : undefined) ?? (last.from === '꼼이' ? '꼼이' : '우댕'), mine: last.from === me,
                       ...(kind === 'sulk' && sulk ? { variant: sulk } : {}) }
                 : kind === 'ppaekkom'

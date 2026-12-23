@@ -15,7 +15,7 @@ import { excitedFor } from './chatExcited';
 import { puppyFor } from './chatPuppy';
 
 export type ChatFxId =
-  | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'excited' | 'puppy' | 'hehe' | 'tickle' | 'dori' | 'cold' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
+  | 'arrive' | 'ppaekkom' | 'hug' | 'pat' | 'cute' | 'miss' | 'sulk' | 'excited' | 'puppy' | 'hehe' | 'tickle' | 'dori' | 'cold' | 'snowman' | 'tteok' | 'peekaboo' | 'love' | 'kiss' | 'laugh' | 'party' | 'xmas' | 'xmasGift' | 'snow' | 'rain';
 
 export interface ChatFxWord {
   key: string;
@@ -137,6 +137,17 @@ export const CHAT_FX: ChatFxInfo[] = [
     words: [
       { key: 'cold', label: '추워 · 춥다 · 얼어 죽겠어 · 손 시려', test: any },
     ] },
+  { id: 'snowman', name: '눈사람', note: '12/23부터',
+    scene: '꼼이가 눈사람에 분홍 코를 꾹 → 눈사람이 꿀됑 얼굴로 변신 → 꿀됑 깜짝(더듬이 띠용) → 멍한 얼굴로 따라 하고, 꼼이는 키득키득(움짤 한 편).',
+    words: [
+      { key: 'snowman', label: '눈사람이 들어간 말', test: any },
+    ] },
+  { id: 'tteok', name: '역시 우리 · 찰떡', note: '12/23부터 · 「역시 우리 꼼이」처럼 다른 걸 가리키면 안 떠요.',
+    scene: '둘이 볼을 맞대다 떡처럼 쩍 붙고 → 떼려니 쭉 늘어났다 뚝 → 다시 착 붙어 콩가루 폴폴, 둘이 깔깔(움짤 한 편).',
+    words: [
+      { key: 'ours', label: '역시 우리 · 역시 우리야 · 역시 우린', test: re(/역시\s?우리|역시\s?우린/) },
+      { key: 'tteok', label: '찰떡 · 찰떡궁합 · 천생연분', test: any },
+    ] },
   { id: 'love', name: '사랑해', scene: '꽃잎이 흩날려 내려와요.',
     words: [
       { key: 'saranghae', label: '사랑해 · 사랑행', test: re(/사랑해|사랑행/) },
@@ -158,7 +169,7 @@ export const CHAT_FX: ChatFxInfo[] = [
     ] },
   { id: 'snow', name: '눈', scene: '눈송이가 내리고, 눈덩이가 날아와 화면에 퍽 붙었다 미끄러져요.',
     words: [
-      { key: 'snowman', label: '눈사람 · 눈싸움 · 눈덩이', test: re(/눈사람|눈싸움|눈덩이/) },
+      { key: 'snowman', label: '눈싸움 · 눈덩이 · 눈사람(눈사람 효과를 끄면)', test: re(/눈사람|눈싸움|눈덩이/) },
       { key: 'first', label: '첫눈 · 함박눈 · 폭설', test: re(/첫눈|함박눈|폭설/) },
       { key: 'winter', label: '겨울', test: re(/겨울/) },
       { key: 'emoji', label: '❄️ ☃️', test: (t) => /❄️|☃️/.test(t) && !/눈/.test(t) },

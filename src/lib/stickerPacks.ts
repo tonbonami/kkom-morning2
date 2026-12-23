@@ -131,6 +131,9 @@ export const KKUL_ANIM: { word: string; image: string }[] = [
   // 꼼이(말티푸) 「으악」(sai-anim/yell)의 짝 — 평소 → 씩 웃음 → 입이 「확」 얼굴만큼(코는 머리 꼭대기로, 귀 펄럭·더듬이 띠용·날개 쫙) → 버팀
   //   (art/kkuldaeng/yell: Codex 키프레임 3장 → Kling 25 → make_yell.py, 우댕 「꿀됑버전도 만들어」 → 「넣어」 2026-11-18)
   { word: '으악!', image: '/emo/sai-anim/kkul-yell.webp' },
+  // 꼼이가 눈사람에 분홍 코 꾹 → 눈사람이 꿀됑 얼굴로 → 꿀됑 깜짝(더듬이 띠용) → 멍하게 따라 하고 꼼이 키득
+  //   (art/emo-anim-1223: 안티그래비티 키프레임 → 구글 Flow 2편 → make_flow_anim.py, 우댕 「둘 다 OK 넣어」 2026-12-23). 「눈사람」 숨은 효과와 같은 그림
+  { word: '눈사람 만들자', image: '/emo/sai-anim/kkul-snowman.webp' },
 ];
 // 직장인 꼼이 탭 — 옆머리에 분홍 앞머리 찍찍이 붙인 출근길 꼼이(「출근길」, art/kkomi-subway)의 직장 일상 + 힘들어도 꿀됑 생각.
 //   2026-11-26 전면 교체(우댕 「꼼이 얼굴도 잘 안보이고…아이디어도 다 별로… 헐 같은 귀여운게」「그림이 주는 메시지가 분명해야지」→「넣어. 기존에 꺼 빼고 이걸로 교체」):
