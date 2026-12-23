@@ -126,6 +126,7 @@ export async function fetchLineArrivals(st: string, subwayId: string): Promise<{
         at: str(r.arvlMsg3).replace(/역$/, '').trim(),
         etaSec: Number.isFinite(eta) && eta > 0 ? eta : null,
         ageSec: ageSecOf(str(r.recptnDt)),
+        dest: str(r.bstatnNm).replace(/행$/, '').trim() || undefined,
       });
     }
     return { configured: true, ok: true, trains };

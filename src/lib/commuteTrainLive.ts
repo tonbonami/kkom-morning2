@@ -268,6 +268,8 @@ export interface ArrTrain {
   at: string;
   etaSec: number | null;
   ageSec?: number;
+  /** 종착역(bstatnNm, 「행」 뺌) */
+  dest?: string;
 }
 
 /** 역 사이 평균(분) — 서울시가 남은 초를 안 주면 정거장 수로 짐작 */
@@ -284,10 +286,12 @@ export function xferEta(t: ArrTrain): number {
 export interface XferHit { train: ArrTrain; expected: number }
 
 /** 탈 열차 — 지난번 따라가던 열차가 아직 있으면 그것, 아니면 갈아타는 역 도착 짐작이 시간표 출발 4분 전 ~ 20분 뒤 중 가장 가까운 것 */
-export function pickXfer(list: ArrTrain[], updn: string, nowMin: number, legDep: number, prevNo?: string | null): XferHit | null {
+export function pickXfer(
+  list: ArrTrain[], updn: string, nowMin: number, legDep: number, prevNo?: string | null, ok?: (t: ArrTrain) => boolean,
+): XferHit | null {
   let best: XferHit | null = null;
   for (const t of list) {
-    if (t.updn !== updn || t.cd === '2') continue;
+    if (t.updn !== updn || t.cd === '2' || (ok && !ok(t))) continue;
     const expected = nowMin + xferEta(t);
     if (prevNo && t.trainNo && t.trainNo === prevNo) return { train: t, expected };
     const d = expected - legDep;
@@ -326,6 +330,8 @@ export function xferWindow(from: string, hit: XferHit | null, others: ArrTrain[]
 
 export interface TransferInput {
   who: TrainWho;
+  /** xfer = 갈아탈 열차(기본) · home = 퇴근 마지막 집 가는 열차 */
+  kind?: 'xfer' | 'home';
   nowMs: number;
   nowMin: number;
   /** 갈아타는 역 */
@@ -345,15 +351,20 @@ export interface TransferInput {
   untilMs: number;
 }
 
+/** 칸 제목 앞 — 꼼이 폰은 「갈아탈 열차」, 우댕 폰은 「꼼이가 갈아탈 열차」 */
+export function xferHead(who: TrainWho, kind: 'xfer' | 'home' = 'xfer'): string {
+  if (kind === 'home') return who === 'kkomi' ? '집 가는 열차' : '꼼이 집 가는 열차';
+  return who === 'kkomi' ? '갈아탈 열차' : '꼼이가 갈아탈 열차';
+}
+
 export function buildTransferLive(x: TransferInput): TrainLiveFields {
   const depS = fmtMin(x.legDep);
   const m = x.hit;
   const exp = m ? Math.round(m.expected) : null;
   const late = Boolean(m && !x.departed && exp !== null && exp - Math.floor(x.legDep) >= 2);
   const lateS = late && exp !== null ? `${depS} → ${fmtMin(exp)}` : null;
-  const title = x.who === 'kkomi'
-    ? (lateS ? `갈아탈 열차 · ${lateS}` : `갈아탈 열차 · ${x.from} ${depS}`)
-    : (lateS ? `꼼이가 갈아탈 열차 · ${lateS}` : `꼼이가 갈아탈 열차 · ${x.from} ${depS}`);
+  const head = xferHead(x.who, x.kind);
+  const title = lateS ? `${head} · ${lateS}` : `${head} · ${x.from} ${depS}`;
 
   const win = xferWindow(x.from, x.departed ? null : m, x.others);
   let big: string;

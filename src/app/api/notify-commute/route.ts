@@ -21,7 +21,7 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { pushTo } from '@/lib/errandPush.server';
 import { fetchCommuteLive } from '@/lib/commuteLive.server';
 import { fetchKorailNews } from '@/lib/commuteNews.server';
-import { syncTrainLive } from '@/lib/commuteTrainLive.server';
+import { syncEveningLive, syncTrainLive } from '@/lib/commuteTrainLive.server';
 import {
   commuteNewsKind, delayFrom, delayPush, etaMinOf, eveningPush, isCommuteNews, NEWS_PUSH_TITLE, isWorkday, kstToday, matchDelay, morningPush, morningTarget,
   leftToday, parseCommute, parseLeft, parseMissed, parseOffDays, parseTimer, parseTimetable, preAlertPush, withMissed, runsOf, toMin, toMinSec, PRE_MIN,
@@ -211,6 +211,9 @@ export async function GET(req: NextRequest) {
     const bq = dry ? (url.searchParams.get('board') ?? '').match(/^(\d{1,2}):(\d{2})$/) : null;
     const fakeBoard = bq ? Number(bq[1]) * 60 + Number(bq[2]) : null;
     out.train = await syncTrainLive(s, tt, offDays, now, { dry, fakeBoard }).catch((e) => ({ error: String(e).slice(0, 120) }));
+    // 퇴근 — 평소엔 퇴근 알림 시작 시각에 나선다고 보고, 「회사에서 나왔어요」 누른 날은 그 시각(시험: &left=18:20, dry 에서만)
+    const lq = dry ? (url.searchParams.get('left') ?? '').match(/^(\d{1,2}):(\d{2})$/) : null;
+    out.eve = await syncEveningLive(s, tt, lq ? Number(lq[1]) * 60 + Number(lq[2]) : left, now, { dry }).catch((e) => ({ error: String(e).slice(0, 120) }));
   }
 
   // ③ 코레일 소식 — 05~23시, 30분마다(:00, :30)

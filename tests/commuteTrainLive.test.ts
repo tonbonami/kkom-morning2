@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PosTrain } from '../src/lib/commuteStrip';
 import {
-  buildTrainLive, buildTransferLive, lineFor, pickMine, pickXfer, planRunFor, TR_CLEAR, TR_KEYS, trainSig, trainSpot, trainWindow, xferWindow,
+  buildTrainLive, buildTransferLive, lineFor, pickMine, pickXfer, planRunFor, TR_CLEAR, TR_KEYS, trainSig, trainSpot, trainWindow, xferHead, xferWindow,
   type ArrTrain, type MineHit,
 } from '../src/lib/commuteTrainLive';
 import { COMMUTE_DEFAULT, planCommute, type CommuteTimetable } from '../src/lib/commuteLine';
@@ -246,5 +246,22 @@ describe('갈아탈 열차 — pickXfer · xferWindow · buildTransferLive', () 
     const gone = buildTransferLive({ ...base, who: 'udaeng', hit: null, departed: true });
     expect(gone.trBig).toBe('열차가 떠났어요');
     expect(gone.trNote).toBeNull();
+  });
+});
+
+describe('퇴근 집 가는 열차 — 제목·종착 거르기', () => {
+  it('제목 앞 — 꼼이·우댕, 갈아탈·집 가는', () => {
+    expect(xferHead('kkomi')).toBe('갈아탈 열차');
+    expect(xferHead('udaeng')).toBe('꼼이가 갈아탈 열차');
+    expect(xferHead('kkomi', 'home')).toBe('집 가는 열차');
+    expect(xferHead('udaeng', 'home')).toBe('꼼이 집 가는 열차');
+  });
+  it('집 앞역 전에 끊기는 열차는 거른다', () => {
+    const mk = (trainNo: string, dest: string, stops: number): ArrTrain => ({ trainNo, updn: '하행', cd: '99', stops, at: '가역', etaSec: null, dest });
+    const short = mk('S1', '짧은끝', 2); // 가깝지만 일찍 끊김
+    const full = mk('F1', '먼끝', 3);
+    const ok = (t: ArrTrain) => t.dest !== '짧은끝';
+    expect(pickXfer([short, full], '하행', 600, 605, null)?.train.trainNo).toBe('S1');
+    expect(pickXfer([short, full], '하행', 600, 605, null, ok)?.train.trainNo).toBe('F1');
   });
 });
