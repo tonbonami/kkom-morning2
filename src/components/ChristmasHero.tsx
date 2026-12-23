@@ -19,7 +19,7 @@ import { splitMini } from '@/lib/miniEmoticons';
 
 // 편지 창 — 우댕 12/24 「사진처럼 보이는 카드가 별로 안 예뻐 보여서. 글씨체를 바꾸거나 진짜 편지처럼 보이게 하자」
 //   → 앱 편지함과 같은 봉투(누르면 열림) + 편지지(To./From. 도장). 새 디자인 없이 이미 고른 편지 모양을 그대로 쓴다.
-//   편지지는 초록 「세이지」(크리스마스 색), 봉투도 그 편지지 짝.
+//   편지지는 초록 「세이지」(크리스마스 색), 봉투도 그 편지지 짝. 바탕은 밝게(우댕 「밝은 화면 바탕이 나아」), 본문은 손글씨 개구(「글씨는 b」).
 const XMAS_PAPER = 'sage';
 const ENVELOPE_MS = 1300;
 
@@ -252,7 +252,9 @@ export default function ChristmasHero({ me, partner }: { me: string; partner: st
                           onComplete={openNow}
                         />
                       ) : (
-                        <div className="relative m-1">
+                        <div className="xmas-hand relative m-1">
+                          {/* 본문만 손글씨(개구) — 우댕 12/24 세 글씨 중 「글씨는 b」. 앱 편지함 글씨는 그대로. */}
+                          <style>{`.xmas-hand p.whitespace-pre-wrap{font-family:"Gaegu",var(--font-sans,sans-serif);font-size:20px;line-height:1.75}`}</style>
                           <LetterPaper
                             toName={me}
                             fromName={letter.from || partner}
