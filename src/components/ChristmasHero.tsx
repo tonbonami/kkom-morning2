@@ -6,10 +6,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { X } from 'lucide-react';
+import { Gift, X } from 'lucide-react';
 import {
-  christmasMode, christmasYear, subscribeChristmasLetter, type ChristmasLetter,
+  christmasLetterRead, christmasMode, christmasYear, markChristmasLetterRead, subscribeChristmasLetter, subscribeChristmasVideo,
+  type ChristmasLetter, type ChristmasVideo,
 } from '@/lib/christmas';
+import { ChristmasVideoLetter } from '@/components/ChristmasVideoLetter';
 import { LetterPaper } from '@/components/letter/LetterPaper';
 import { EnvelopeReveal, type OpeningPhase } from '@/components/letter/EnvelopeReveal';
 import { envelopeFor } from '@/lib/letterEnvelopes';
@@ -38,9 +40,24 @@ export default function ChristmasHero({ me, partner }: { me: string; partner: st
     return subscribeChristmasLetter(me, year, setLetter);
   }, [mode, me, year]);
 
+  // 영상 편지(있을 때만) — 편지를 한 번 연 뒤에 카드에 「다시 보기」 줄이 생긴다
+  const [video, setVideo] = useState<ChristmasVideo | null>(null);
+  useEffect(() => {
+    if (mode !== 'day' || !me) return;
+    return subscribeChristmasVideo(me, year, setVideo);
+  }, [mode, me, year]);
+  const [videoOpen, setVideoOpen] = useState(false);
+  const [readOnce, setReadOnce] = useState(false);
+  useEffect(() => setReadOnce(christmasLetterRead(year)), [year]);
+
   const [open, setOpen] = useState(false);
   // 처음 열 때만 봉투를 뜯는다 — 닫았다 다시 열면 바로 편지지
   const [gate, setGate] = useState<OpeningPhase>('closed');
+  useEffect(() => {
+    if (gate !== 'opened') return;
+    markChristmasLetterRead(year);
+    setReadOnce(true);
+  }, [gate, year]);
   const reduceMotion = useReducedMotion();
   const openEnvelope = useCallback(() => setGate((g) => (g === 'closed' ? 'opening' : g)), []);
   const openNow = useCallback(() => setGate('opened'), []);
@@ -165,6 +182,19 @@ export default function ChristmasHero({ me, partner }: { me: string; partner: st
             </button>
           )}
 
+          {/* 당일 + 영상 편지 + 편지를 한 번 읽음 → 다시 보기 줄 */}
+          {isDay && letter && video && readOnce && (
+            <button
+              type="button"
+              onClick={() => setVideoOpen(true)}
+              className="mt-2 flex w-full items-center gap-2.5 rounded-[16px] border border-[#F5D799]/30 bg-white/[0.08] px-3.5 py-2.5 text-left transition active:scale-[0.99]"
+            >
+              <Gift className="h-5 w-5 shrink-0 text-[#F6D28B]" />
+              <span className="min-w-0 flex-1 text-[13px] font-bold text-[#FFF5E4]">{subj(video.from || partner)}가 보낸 영상 편지</span>
+              <span className="shrink-0 text-[12px] font-semibold text-[#F6D28B]">보기</span>
+            </button>
+          )}
+
           {/* 이브 + 편지 있음 → 비밀 예고 카드 (내용 비공개) */}
           {isEve && letter && (
             <div className="flex w-full items-center gap-3 rounded-[18px] border border-[#F5D799]/25 bg-white/[0.08] px-3.5 py-2.5">
@@ -262,14 +292,27 @@ export default function ChristmasHero({ me, partner }: { me: string; partner: st
                             parts={splitMini(letter.text, letter.from)}
                             paper={paperById(XMAS_PAPER)}
                           />
-                          <button
-                            type="button"
-                            onClick={() => setOpen(false)}
-                            className="mt-4 h-12 w-full rounded-[16px] text-[14.5px] font-bold text-white transition active:scale-[0.98]"
-                            style={{ background: 'linear-gradient(180deg, #E86A8D, #C84569)' }}
-                          >
-                            고마워 💗
-                          </button>
+                          {video ? (
+                            // 편지 다음 선물 — 영상 편지(우댕 12/24). 「고마워」는 영상 창 끝에.
+                            <button
+                              type="button"
+                              onClick={() => { setOpen(false); setVideoOpen(true); }}
+                              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[16px] text-[14.5px] font-bold text-white transition active:scale-[0.98]"
+                              style={{ background: 'linear-gradient(180deg, #E86A8D, #C84569)' }}
+                            >
+                              <Gift className="h-5 w-5" />
+                              선물이 하나 더 있어
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setOpen(false)}
+                              className="mt-4 h-12 w-full rounded-[16px] text-[14.5px] font-bold text-white transition active:scale-[0.98]"
+                              style={{ background: 'linear-gradient(180deg, #E86A8D, #C84569)' }}
+                            >
+                              고마워 💗
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -280,6 +323,12 @@ export default function ChristmasHero({ me, partner }: { me: string; partner: st
           </AnimatePresence>,
           document.body,
         )}
+      <ChristmasVideoLetter
+        open={videoOpen && isDay}
+        video={video}
+        senderLabel={subj(video?.from || partner)}
+        onClose={() => setVideoOpen(false)}
+      />
     </>
   );
 }

@@ -74,3 +74,31 @@ export async function saveChristmasLetter(from: string, to: string, year: number
     return true;
   } catch (e) { console.warn('크리스마스 편지 저장 실패:', e); return false; }
 }
+
+// ─── 영상 편지 ──────────────────────────────────────────────────
+// 우댕 12/24 「선물상자 … 카드 끝나고 나서 영상 편지 같은 것도 띄우면」「영상 자리 먼저 만들어 둬, 배경음악으로 해(내가 녹음한 거)」.
+//   christmasVideo/{year}_{받는이} {from, to, url, poster?, createdAt} — 파일은 Firebase Storage(공개 저장소엔 안 둠).
+//   넣는 건 손 스크립트로(앱에 올리는 화면 없음), 우댕이 완성본을 보고 OK 한 뒤에만. 받는 사람이 편지를 한 번 연 뒤에 보인다.
+export interface ChristmasVideo { from: string; to: string; url: string; poster: string | null }
+
+export function subscribeChristmasVideo(to: string, year: number, cb: (v: ChristmasVideo | null) => void): () => void {
+  if (!to) { cb(null); return () => {}; }
+  return onSnapshot(
+    doc(db, 'christmasVideo', `${year}_${to}`),
+    (snap) => {
+      const x = snap.data() as { from?: string; to?: string; url?: string; poster?: string } | undefined;
+      if (!x?.url || !/^(https:\/\/|\/)/.test(x.url)) { cb(null); return; }
+      cb({ from: x.from ?? '', to: x.to ?? to, url: x.url, poster: x.poster && /^(https:\/\/|\/)/.test(x.poster) ? x.poster : null });
+    },
+    () => cb(null),
+  );
+}
+
+/** 이 폰에서 올해 크리스마스 편지를 한 번 열었나 — 영상 편지는 편지를 읽은 뒤에 보인다 */
+const readKey = (year: number) => `kkom-xmas-letter-read:${year}`;
+export function christmasLetterRead(year: number): boolean {
+  try { return localStorage.getItem(readKey(year)) === '1'; } catch { return false; }
+}
+export function markChristmasLetterRead(year: number): void {
+  try { localStorage.setItem(readKey(year), '1'); } catch { /* 사생활 모드 */ }
+}

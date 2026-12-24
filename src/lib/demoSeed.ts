@@ -77,6 +77,8 @@ export async function seedDemo(db: Firestore): Promise<number> {
     from: '꼼이', to: '우댕', createdAt: at(-1, 21),
     text: '우댕아, 메리 크리스마스!\n\n올해 고마웠던 거 다 적으면 편지가 모자랄 거야. 그래도 하나만 고르면, 힘든 날 말없이 옆에 있어 준 거.\n\n내년에도 같이 맛있는 거 먹고, 많이 걷고, 많이 웃자.\n\n사랑해. 꼼이가.',
   });
+  // 영상 편지 자리 시연 — 앱에 이미 있는 장미 영상(실제 영상 편지 아님)
+  add(['christmasVideo', `${xmasYear}_꼼이`], { from: '우댕', to: '꼼이', url: '/rose.mp4', createdAt: at(-1, 22) });
   add(['letters', 'demo-letter-scheduled'], { from: '우댕', to: '꼼이', body: '', sealed: true, openAt: at(7, 9), createdAt: at(0, 9) });
   add(['letterVault', 'demo-letter-scheduled'], { body: '다음 주의 꼼이에게 보내는 작은 응원이야.', revealVersion: 1 });
   add(['letterReads', '우댕'], { id: 'demo-letter-3', at: at(-10) });
