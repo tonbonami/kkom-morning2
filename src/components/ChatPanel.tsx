@@ -871,16 +871,23 @@ function LinkPreview({ url, mine }: { url: string; mine: boolean }) {
 
 // 답장 인용 — 이모티콘이면 그림 주소도 같이 넣는다(인용에 초미니 그림, 우댕 12/24).
 function replyRefOf(m: ChatMessage): ReplyRef {
-  return { id: m.id, from: m.from, text: preview(m), ...(m.sticker ? { sticker: m.sticker } : {}) };
+  const photo = !m.sticker && m.imageUrl ? (m.imageThumbs?.[0] || m.imageUrl) : null;
+  return { id: m.id, from: m.from, text: preview(m), ...(m.sticker ? { sticker: m.sticker } : {}), ...(photo ? { image: photo } : {}) };
 }
-// 그림이 보이면 「이모티콘」 글자는 빼고 같이 보낸 말만.
+// 그림이 보이면 「이모티콘」「사진」 글자는 빼고 같이 보낸 말만(「사진 3장」은 장 수가 뜻이 있어 둔다).
 function quoteText(r: ReplyRef, hasThumb: boolean): string {
   if (!hasThumb) return r.text;
+  if (r.text === '사진') return '';
   return r.text.startsWith('이모티콘') ? r.text.slice(4).trim() : r.text;
 }
-// 인용 속 초미니 이모티콘 — 움짤은 멈춘 그림(동영상은 표지, sai-anim 은 -still)으로.
-function QuoteThumb({ src, size }: { src: string | null; size: number }) {
+// 인용 속 초미니 그림 — 이모티콘은 모양 그대로(움짤은 멈춘 그림: 동영상은 표지, sai-anim 은 -still),
+//   사진(photo)은 정사각으로 잘라 둥근 모서리.
+function QuoteThumb({ src, size, photo = false }: { src: string | null; size: number; photo?: boolean }) {
   if (!src || !/^(https:\/\/|\/)/.test(src)) return null;
+  if (photo) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="사진" loading="lazy" decoding="async" draggable={false} className="shrink-0 rounded-[5px] object-cover" style={{ height: size, width: size }} />;
+  }
   const still = isVideoSrc(src) ? posterOf(src) : drawerThumb(src);
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={still} alt="이모티콘" draggable={false} className="shrink-0 object-contain" style={{ height: size, width: 'auto', maxWidth: size * 1.4 }} />;
@@ -1018,6 +1025,10 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   // 답장 인용의 이모티콘 — 새 답장은 replyTo.sticker, 예전 답장은 불러온 톡 중 원본을 찾아 그림을 쓴다.
   const stickerById = useMemo(() => new Map(messages.filter((m) => m.sticker).map((m) => [m.id, m.sticker as string])), [messages]);
   const quoteSticker = (r: ReplyRef) => r.sticker || stickerById.get(r.id) || null;
+  // 사진 인용도 같은 식 — 새 답장은 replyTo.image(작은 판), 예전 답장은 원본 톡의 첫 장.
+  const photoById = useMemo(() => new Map(messages.filter((m) => m.imageUrl && !m.sticker).map((m) => [m.id, (m.imageThumbs?.[0] || m.imageUrl) as string])), [messages]);
+  const quotePhoto = (r: ReplyRef) => (quoteSticker(r) ? null : r.image || photoById.get(r.id) || null);
+  const quoteHas = (r: ReplyRef) => !!(quoteSticker(r) || quotePhoto(r));
   const [stickerOpen, setStickerOpen] = useState(false);
   // 챗 테마(기기별) — 라이트/다크 팔레트를 따로 고른다(모드별 선택 기억). [[feedback-design-workflow]] 팔레트는 제미나이.
   const [lightThemeId, setLightThemeId] = useState('saidam');
@@ -2560,7 +2571,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                           <span className="shrink-0 font-bold">{m.replyTo.from}</span>
                           <span className="shrink-0">·</span>
                           <QuoteThumb src={quoteSticker(m.replyTo)} size={28} />
-                          {quoteText(m.replyTo, !!quoteSticker(m.replyTo)) && <span className="min-w-0 truncate">{quoteText(m.replyTo, !!quoteSticker(m.replyTo))}</span>}
+                          <QuoteThumb src={quotePhoto(m.replyTo)} size={28} photo />
+                          {quoteText(m.replyTo, quoteHas(m.replyTo)) && <span className="min-w-0 truncate">{quoteText(m.replyTo, quoteHas(m.replyTo))}</span>}
                         </button>
                       )}
 
@@ -2783,9 +2795,10 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
             <div className="mx-3 mb-1 flex items-center gap-2 rounded-xl bg-black/5 px-3 py-2">
               <div className="w-1 self-stretch rounded-full bg-[#FB7BA8]" />
               <QuoteThumb src={quoteSticker(replyTo)} size={36} />
+              <QuoteThumb src={quotePhoto(replyTo)} size={36} photo />
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-bold text-[#FB7BA8]">{replyLabel(replyTo.from)}</div>
-                {quoteText(replyTo, !!quoteSticker(replyTo)) && <div className="text-[12px] text-slate-500 truncate">{quoteText(replyTo, !!quoteSticker(replyTo))}</div>}
+                {quoteText(replyTo, quoteHas(replyTo)) && <div className="text-[12px] text-slate-500 truncate">{quoteText(replyTo, quoteHas(replyTo))}</div>}
               </div>
               <button onClick={() => setReplyTo(null)} aria-label="답장 취소" className="text-slate-400"><X size={16} /></button>
             </div>
@@ -3431,7 +3444,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                     <p className="mb-3 flex items-center gap-1 text-[12px] font-semibold text-slate-400">
                       <span className="shrink-0">↪ {replyLabel(replyTo.from)} ·</span>
                       <QuoteThumb src={quoteSticker(replyTo)} size={20} />
-                      <span className="min-w-0 truncate">{quoteText(replyTo, !!quoteSticker(replyTo))}</span>
+                      <QuoteThumb src={quotePhoto(replyTo)} size={20} photo />
+                      <span className="min-w-0 truncate">{quoteText(replyTo, quoteHas(replyTo))}</span>
                     </p>
                   )}
                   <div className="flex gap-2">

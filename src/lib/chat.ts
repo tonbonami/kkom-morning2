@@ -13,8 +13,13 @@ import { isDemo, settleDemoWrite } from './demo';
 import { ref as sRef, uploadBytes, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 
 // sticker: 이모티콘 톡에 답장하면 그 그림 주소(인용에 초미니로 보이게 — 우댕 12/24 「인용되는 말이 이모티콘이라고만 떠서 뭔지 알 수 없어」).
-export interface ReplyRef { id: string; from: string; text: string; sticker?: string }
-const replyPayload = (r: ReplyRef) => ({ id: r.id, from: r.from, text: r.text.slice(0, 80), ...(r.sticker ? { sticker: r.sticker.slice(0, 300) } : {}) });
+// image: 사진 톡에 답장하면 첫 장의 작은 판 주소(우댕 12/24 「사진도 작은 미리보기로」).
+export interface ReplyRef { id: string; from: string; text: string; sticker?: string; image?: string }
+const replyPayload = (r: ReplyRef) => ({
+  id: r.id, from: r.from, text: r.text.slice(0, 80),
+  ...(r.sticker ? { sticker: r.sticker.slice(0, 300) } : {}),
+  ...(r.image && r.image.length <= 1000 ? { image: r.image } : {}),
+});
 
 export interface ChatMessage {
   id: string;
