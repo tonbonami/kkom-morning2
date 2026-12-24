@@ -28,7 +28,7 @@ import {
   type ChatMessage, type ReplyRef,
   subscribeTyping, setTyping, markRead, subscribeRead, uploadChatImage, uploadChatAudio, uploadChatVideo,
   toggleReaction, deleteMessage, editMessage, toggleStar, fetchRecentMessages,
-  uploadPhotoBatch, sendPhotos, photosOf, MAX_CHAT_PHOTOS,
+  uploadPhotoBatch, sendPhotos, photosOf, MAX_CHAT_PHOTOS, isSealedCapsule, lastArrived,
 } from '@/lib/chat';
 import { MOOD_OPTIONS, moodImage } from '@/lib/moods';
 import { normForMatch, toJamo, prepareAlias, matchTier, isConsonantsOnly, type PreparedAlias } from '@/lib/hangulMatch';
@@ -88,9 +88,11 @@ function VoiceBubble({ url, dur, mine }: { url: string; dur: number; mine: boole
       a = new Audio(url); audioRef.current = a;
       a.ontimeupdate = () => setPos(a && a.duration ? a.currentTime / a.duration : 0);
       a.onended = () => { setPlaying(false); setPos(0); };
+      a.onpause = () => setPlaying(false);
     }
-    if (playing) { a.pause(); setPlaying(false); } else { a.play().catch(() => {}); setPlaying(true); }
+    if (playing) { a.pause(); setPlaying(false); } else { setPlaying(true); a.play().catch(() => setPlaying(false)); }
   };
+  useEffect(() => () => { audioRef.current?.pause(); audioRef.current = null; }, []);   // 꼼톡을 닫으면 소리도 멈춘다
   const bars = 22;
   return (
     <div className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl shadow-sm ${mine ? 'rounded-tr-sm' : 'rounded-tl-sm'}`}
@@ -149,7 +151,7 @@ function dayText(d: Date | null): string {
   if (d.toDateString() === now.toDateString()) return '오늘';
   const y = new Date(now.getTime() - 86400000);
   if (d.toDateString() === y.toDateString()) return '어제';
-  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  return `${d.getFullYear() === now.getFullYear() ? '' : `${d.getFullYear()}년 `}${d.getMonth() + 1}월 ${d.getDate()}일`;
 }
 // 미니 이모티콘 — 텍스트에 [[e:id]] 토큰으로 인라인 삽입. 렌더 시 작은 이미지로 치환.
 const EMO_RE = /\[\[e:([a-z]+)\]\]/g;
@@ -1439,6 +1441,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const [savingUrl, setSavingUrl] = useState<string | null>(null); // 원본 저장 중인 미디어 URL
   const [recording, setRecording] = useState(false);
   const [recSec, setRecSec] = useState(0);
+  const [voiceFail, setVoiceFail] = useState<{ blob: Blob; dur: number } | null>(null);   // 못 올린 녹음
   const [effect, setEffect] = useState<ChatEffect | null>(null);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);   // 「지난 대화」 — 날짜로 가기(읽기 전용)
@@ -1514,8 +1517,15 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     return () => { a(); b(); };
   }, [partnerKey]);
 
-  useEffect(() => { if (open) markRead(meKey); }, [open, messages, meKey]);
+  // 읽음은 화면이 정말 보일 때만 — 꼼톡을 연 채 잠그면 뒤에서 깨어날 때 온 톡까지 「1」이 지워졌다(12/25).
+  useEffect(() => { if (open && document.visibilityState === 'visible') markRead(meKey); }, [open, messages, meKey]);
   useEffect(() => { if (!open) setTyping(meKey, false); }, [open, meKey]);
+  useEffect(() => {
+    if (!open) return;
+    const onVis = () => { if (document.visibilityState === 'visible') markRead(meKey); else setTyping(meKey, false); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [open, meKey]);
 
   // 무한스크롤 앵커 복원(위로 불러올 때 화면 튐 방지) — layout effect가 먼저 실행됨.
   //   ⚠️ 맨 위 메시지가 **바뀌었을 때만**(정말 앞에 붙었을 때) 되돌린다 — 지난 대화를 받는 사이 새 메시지·반응이 먼저 오면
@@ -1549,7 +1559,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   }, []);
   useEffect(() => {
     if (!open) { lastIdRef.current = null; return; }
-    const last = messages[messages.length - 1];
+    const last = lastArrived(messages);
     const lastId = last?.id ?? null;
     const opened = lastIdRef.current === null;
     const changed = lastId !== lastIdRef.current;
@@ -2203,10 +2213,11 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     try {
       if (files.length === 1) {
         const url = await uploadChatImage(files[0]);
-        await onSend('', url, undefined, replyTo ?? undefined);
+        // 여기부터는 보관함이 맡는다 — 서버 답까지 기다리면 끊긴 동안 단추가 잠기고, 거절되면 「안 갔어」라면서 나중에 저절로 또 갔다(12/25).
+        void Promise.resolve(onSend('', url, undefined, replyTo ?? undefined)).catch(() => {});
       } else {
         const out = await uploadPhotoBatch(files);
-        await sendPhotos(me, out, replyTo ?? undefined);
+        void sendPhotos(me, out, replyTo ?? undefined).catch(() => {});
         if (isPractice()) {
           // 연습 모드 — 진짜로는 안 보냈다. 내 화면에만 묶음 말풍선을 띄워 격자·넘겨 보기·지우기를 확인하게.
           setPracticeEcho((p) => [...p, {
@@ -2298,19 +2309,28 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     const dur = Math.round((Date.now() - recStart.current) / 1000);
     const blob = new Blob(chunksRef.current, { type: recRef.current?.mimeType || 'audio/webm' });
     if (!sendAfterStop.current || dur < 1 || blob.size < 1200) return; // 취소 or 너무 짧음
-    setUploadKind('audio'); setUploading(true);
+    await sendVoice(blob, dur);
+  };
+  // 올리기에 실패하면 녹음을 버리지 않고 들고 있다가 「다시 보내기」를 띄운다 — 예전엔 아무 말 없이 사라져 간 줄 알았다(12/25).
+  const sendVoice = async (blob: Blob, dur: number) => {
+    setVoiceFail(null); setUploadKind('audio'); setUploading(true);
     try {
       const url = await uploadChatAudio(blob);
-      onSend('', undefined, undefined, replyTo ?? undefined, { url, dur });
+      void Promise.resolve(onSend('', undefined, undefined, replyTo ?? undefined, { url, dur })).catch(() => {});
       setReplyTo(null);
-    } catch { /* 무시 */ }
+    } catch { setVoiceFail({ blob, dur }); }
     setUploading(false); setUploadKind(null);
   };
+  // 녹음 중에 꼼톡을 닫거나 다른 화면으로 가면 녹음을 멈춘다(마이크가 계속 켜져 있었다).
+  const dropRec = useRef(() => {});
+  dropRec.current = () => { if (recRef.current?.state === 'recording') stopRec(false); };
+  useEffect(() => { if (!open) dropRec.current(); }, [open]);
+  useEffect(() => () => dropRec.current(), []);
 
   // 메시지 효과 — 새 메시지에 키워드 있으면 화면 장식(꽃잎·꿀됑꼼이 등) (첫 로드/더보기는 스킵)
   useEffect(() => {
-    if (!messages.length) return;
-    const last = messages[messages.length - 1];
+    const last = lastArrived(messages);
+    if (!last) return;
     if (seenLastId.current === null) { seenLastId.current = last.id; return; }
     if (last.id !== seenLastId.current) {
       seenLastId.current = last.id;
@@ -2510,7 +2530,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           transition={{ type: 'spring', stiffness: 380, damping: 40 }}
           // 넓은 화면(768px↑)에선 끌어서 닫기를 끈다 — 손가락 기기가 아니고, 드래그 제한값이 닫힘 애니메이션과 부딪혀
           //   채팅이 화면 밖에 남고 어두운 배경도 안 걷혔다(Aside 3부 'B1 걸려 남음'의 실체).
-          drag={(isWide || memoryOpen || searchOpen || historyOpen || viewerImage || photoAsk || actionMsg || capsuleOpen || stickerOpen) ? false : 'x'}
+          drag={(isWide || recording || memoryOpen || searchOpen || historyOpen || viewerImage || photoAsk || actionMsg || capsuleOpen || stickerOpen) ? false : 'x'}
           dragDirectionLock
           dragConstraints={{ left: 0, right: 0 }}
           dragElastic={{ left: 0, right: 0.9 }}
@@ -2572,6 +2592,14 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           {stuckCount > 0 && (
             <div role="status" className="mx-4 mb-1.5 rounded-xl bg-amber-100 px-3 py-1.5 text-center text-xs font-bold text-amber-800">
               연결이 끊겨 톡 {stuckCount}개가 아직 안 갔어요 · 연결되면 저절로 보낼게요
+            </div>
+          )}
+
+          {voiceFail && (
+            <div role="alert" className="mx-4 mb-1.5 flex items-center gap-1 rounded-xl bg-amber-100 py-1 pl-3 pr-1 text-xs font-bold text-amber-800">
+              <span className="flex-1">음성 메시지({fmtDur(voiceFail.dur)})를 못 보냈어요</span>
+              <button disabled={uploading} onClick={() => void sendVoice(voiceFail.blob, voiceFail.dur)} className="min-h-9 rounded-lg bg-white px-3 disabled:opacity-50">다시 보내기</button>
+              <button onClick={() => setVoiceFail(null)} className="min-h-9 px-2 font-semibold opacity-70">버리기</button>
             </div>
           )}
 
@@ -2675,7 +2703,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                 </div>
               );
               const mine = m.from === me;
-              const pending = m.capsule === true && m.createdAt != null && m.createdAt.getTime() > Date.now();
+              const pending = isSealedCapsule(m);
               const sendingNow = mine && m.sending === true;
               const sendStuck = sendingNow && sendTick - (m.sendingSince ?? sendTick) >= SEND_STUCK_MS;
               const unread = mine && !sendingNow && !m.deleted && !pending && m.createdAt != null && (partnerLastRead == null || m.createdAt > partnerLastRead);

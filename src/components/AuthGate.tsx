@@ -21,26 +21,37 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (bypass || isDemo()) { setReady(true); return; }
     let live = true;
+    let opened = false, running = false;
     const stop = observeNativeAuth();
-    const timeout = new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('auth_timeout')), AUTH_TIMEOUT_MS));
-    Promise.race([ensureClientAuth(), timeout]).then((result) => {
-      if (!live) return;
-      if (result === 'ready' || result === 'demo') setReady(true);
-      // 1단계: 저장된 로그인은 있는데 코드가 없는 옛 기기 — 그냥 연다. 코드가 거절됐으면(새 코드로 바뀜) 로그인으로.
-      else if (result === 'missing' && !AUTH_REQUIRED && storedIdentity()) setReady(true);
-      else router.replace('/login');
-    }).catch(() => {
-      if (!live) return;
-      if (AUTH_REQUIRED) setFailed(true); else setReady(true);
-    });
-    return () => { live = false; stop(); };
+    const open = () => { opened = true; setFailed(false); setReady(true); };
+    // 열쇠를 못 받았다 — 1단계는 그냥 열고, 잠근 뒤엔 안내를 띄운 채 계속 다시 해 본다.
+    const stuck = () => { if (!live || opened) return; if (AUTH_REQUIRED) setFailed(true); else open(); };
+    const run = () => {
+      if (!live || opened || running) return;
+      running = true;
+      ensureClientAuth().then((result) => {
+        if (!live) return;
+        if (result === 'ready' || result === 'demo') open();
+        // 1단계: 저장된 로그인은 있는데 코드가 없는 옛 기기 — 그냥 연다. 코드가 거절됐으면(새 코드로 바뀜) 로그인으로.
+        else if (result === 'missing' && !AUTH_REQUIRED && storedIdentity()) open();
+        else router.replace('/login');
+      }).catch(stuck).finally(() => { running = false; });
+    };
+    run();
+    // 8초를 넘겨도 위 답은 계속 기다린다 — 예전엔 늦게라도 열쇠가 오면 풀려야 할 화면이 안내에 멈춰 있었다(12/25).
+    const timer = window.setTimeout(stuck, AUTH_TIMEOUT_MS);
+    const again = () => { if (document.visibilityState === 'visible') run(); };
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', again);
+    return () => { live = false; stop(); clearTimeout(timer); window.removeEventListener('online', again); document.removeEventListener('visibilitychange', again); };
   }, [bypass, router]);
 
   if (ready) return <>{children}</>;
   return (
     <div className="min-h-app flex items-center justify-center bg-[#fff8fa] px-6 text-center">
       <div role="status" className="text-sm font-semibold text-[#a45172]">
-        {failed ? '연결을 확인한 뒤 다시 열어 주세요' : '우리 공간의 열쇠를 준비하고 있어요'}
+        {failed ? '연결이 늦어지고 있어요. 이어지면 저절로 열려요' : '우리 공간의 열쇠를 준비하고 있어요'}
+        {failed && <button onClick={() => window.location.reload()} className="mx-auto mt-4 block min-h-11 rounded-full bg-[#FB7BA8] px-6 text-white">다시 해 보기</button>}
       </div>
     </div>
   );

@@ -100,6 +100,8 @@ export interface ApnsOpts {
   userInfo?: Record<string, unknown>;
   /** sender 없는 알림도 Notification Service Extension을 깨울 때 쓴다. */
   mutableContent?: boolean;
+  /** 같은 값의 알림은 잠금화면에서 한 칸으로 겹친다(64바이트까지). */
+  collapseId?: string;
 }
 
 // userKey('udaeng'|'kkomi')에게 알림 발송. 프로덕션 실패 시 샌드박스 폴백(dev/prod 토큰 환경 불확실성 대응).
@@ -126,11 +128,12 @@ export async function sendApns(userKey: string, title: string, body: string, opt
   if (opts?.sender) payloadObj.sender = opts.sender; // NSE가 읽어 아바타 선택
   if (opts?.url) payloadObj.url = opts.url; // 본문을 누르면 새 iOS 앱이 허용된 화면만 연다.
   const payload = JSON.stringify(payloadObj);
-  const prod = await post('api.push.apple.com', token, payload);
+  const headers: Record<string, string> = opts?.collapseId ? { 'apns-collapse-id': opts.collapseId } : {};
+  const prod = await post('api.push.apple.com', token, payload, headers);
   let res = prod;
   // 프로덕션에서 토큰 환경 불일치면 샌드박스 재시도
   if (prod.status === 400 && prod.body.includes('BadDeviceToken')) {
-    res = await post('api.sandbox.push.apple.com', token, payload);
+    res = await post('api.sandbox.push.apple.com', token, payload, headers);
   }
   // 발송 결과 로그 — 없으면 '갔는지 안 갔는지'가 조용히 묻힌다(사이담 제안).
   const detail = (r: { status: number; body: string }) => r.status === 200 ? '200' : `${r.status} ${r.body.slice(0, 60)}`;

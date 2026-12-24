@@ -59,6 +59,8 @@ export async function POST(req: NextRequest) {
     await addDoc(collection(db, 'shareList'), payload);
     return NextResponse.json({ ok: true, saved: { url, title: preview.title ?? null } });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: String(e) }, { status: 200 });
+    // 공유 창(iOS)은 2xx 면 「저장했어」라고 말한다 — 못 넣었으면 꼭 실패로 답한다(12/25).
+    console.error('[save-link] 저장 실패', e);
+    return NextResponse.json({ ok: false, error: 'save_failed' }, { status: 500 });
   }
 }

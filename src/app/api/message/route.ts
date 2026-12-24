@@ -15,7 +15,7 @@ webpush.setVapidDetails(SUBJECT, PUBLIC_KEY, PRIVATE_KEY);
 
 export async function POST(req: NextRequest) {
   await ensureServerFirebaseAuth();
-  let body: { from?: string; to?: string; text?: string };
+  let body: { from?: string; to?: string; text?: string; id?: string };
   try {
     body = await req.json();
   } catch {
@@ -25,6 +25,11 @@ export async function POST(req: NextRequest) {
   if (!from || !to || !text) {
     return NextResponse.json({ error: 'from/to/text required' }, { status: 400 });
   }
+  if ((to !== '우댕' && to !== '꼼이') || (from !== '우댕' && from !== '꼼이')) {
+    return NextResponse.json({ error: 'invalid name' }, { status: 400 });
+  }
+  // 톡 id — 같은 톡의 알림이 두 번 나가도 잠금화면에선 한 칸으로 겹친다(폰이 답을 못 듣고 다시 보내는 경우).
+  const collapseId = typeof body.id === 'string' && /^[\w-]{8,60}$/.test(body.id) ? body.id : undefined;
 
   // ⚠️ 받는 사람이 '지금 앱을 실제로 보고 있을 때만'(active + 최근 90초) 잠금화면 알림을 스킵한다.
   //   그 외(백그라운드·잠금·오프라인·기록 없음)엔 반드시 푸시. 예전엔 보내는 클라가 partnerOnline을
@@ -41,12 +46,12 @@ export async function POST(req: NextRequest) {
   // 커뮤니케이션 알림(아바타+이름) + 답장 액션(KKOM_MSG). 워치엔 별도 토큰으로 병행 발송.
   const toKey = keyForName(to);
   const [apnsOk] = await Promise.all([
-    sendApns(toKey, from, text, { category: 'KKOM_MSG', sender: from }).catch(() => false),
+    sendApns(toKey, from, text, { category: 'KKOM_MSG', sender: from, collapseId }).catch(() => false),
     sendApnsWatch(toKey, from, text).catch(() => false),
   ]);
 
-  const subSnap = await getDoc(doc(db, 'pushSubscriptions', to));
-  if (!subSnap.exists()) {
+  const subSnap = await getDoc(doc(db, 'pushSubscriptions', to)).catch(() => null);
+  if (!subSnap?.exists()) {
     return NextResponse.json({ ok: true, apns: apnsOk, pushSkipped: 'no web subscription' });
   }
   const s = subSnap.data() as { endpoint: string; keys: { p256dh: string; auth: string } };

@@ -152,7 +152,7 @@ if (MODE === 'emu' && !ONLY) {
   for (const p of people) await p.close();
   people = [await person('우댕'), await person('꼼이')];
   const [u, k] = people; const mark = Date.now().toString(36);
-  const openChat = async (p) => { await p.go('/', 3000); await p.js(`document.querySelector('button[aria-label="꼼톡"]').click()`); await p.until(`return !!document.querySelector('textarea')`, '꼼톡 열기'); };
+  const openChat = async (p) => { await p.go('/', 1500); await p.until(`const b = document.querySelector('button[aria-label="꼼톡"]'); b?.click(); return !!b`, '꼼톡 단추', 15000); await p.until(`return !!document.querySelector('textarea')`, '꼼톡 열기'); };
   const type = async (p, t) => { await p.js(`document.querySelector('textarea').focus()`); await p.S('Input.insertText', { text: t }); await sleep(250); };
   const press = (p) => p.js(`[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === '보내기').click()`);
   const sees = (p, t) => p.until(`return document.body.innerText.includes(${JSON.stringify(t)})`, `「${t}」 보이기`, 20000);
@@ -161,6 +161,36 @@ if (MODE === 'emu' && !ONLY) {
   await step('우댕 → 꼼이 톡', async () => { await type(u, `안녕 ${mark}`); await press(u); await sees(k, `안녕 ${mark}`); });
   await step('꼼이 → 우댕 톡', async () => { await type(k, `응 ${mark}`); await press(k); await sees(u, `응 ${mark}`); });
   await step('껐다 켜도 톡이 남아 있음', async () => { await openChat(k); await sees(k, `안녕 ${mark}`); await sees(k, `응 ${mark}`); });
+  // 못 보낸 톡 보관함 — 앱이 꺼진 사이 남은 톡이 한 번만 가고, 이미 간 톡은 안 덮고, 가기 전에 지운 톡은 안 가야 한다.
+  const BOX = 'kk-chat-outbox-v1';
+  const leave = (p, items) => p.js(`localStorage.setItem('${BOX}', ${JSON.stringify(JSON.stringify(items))})`);
+  const boxEmpty = (p) => p.until(`return !localStorage.getItem('${BOX}')`, '보관함 비기', 15000);
+  const count = (p, t) => p.js(`return document.body.innerText.split(${JSON.stringify(t)}).length - 1`);
+  const mine = (id, text, extra = {}) => ({ id: `${id}${mark}`, from: '우댕', payload: { from: '우댕', text, ...(extra.deliverAt ? { capsule: true } : {}) }, pushText: extra.deliverAt ? '' : text, at: Date.now(), ...extra });
+  const stored = async () => ((await (await fetch('http://127.0.0.1:8686/v1/projects/kkom-morning/databases/(default)/documents/messages?pageSize=300&orderBy=createdAt%20desc', { headers: { Authorization: 'Bearer owner' } })).json()).documents ?? []).map((d) => d.fields.text?.stringValue);
+  const offline = (p, on) => p.S('Network.emulateNetworkConditions', { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await step('꺼진 사이 남은 톡은 다시 켜면 간다', async () => { await leave(u, [mine('left', `남은톡 ${mark}`)]); await openChat(u); await sees(k, `남은톡 ${mark}`); await boxEmpty(u); });
+  await step('이미 간 톡은 덮지 않고 두 번 가지 않는다', async () => {
+    await leave(u, [mine('left', `덮은톡 ${mark}`)]); await openChat(u); await boxEmpty(u); await sleep(1200);
+    if (await count(k, `덮은톡 ${mark}`)) throw new Error('이미 간 톡을 덮었어요');
+    const n = (await stored()).filter((t) => t === `남은톡 ${mark}`).length;   // 화면엔 홈 미리보기도 있어 창고 문서로 센다
+    if (n !== 1) throw new Error(`같은 톡이 ${n}개 들어갔어요`);
+  });
+  await step('가기 전에 지운 톡은 가지 않는다', async () => {
+    await offline(u, true); await type(u, `지울톡 ${mark}`); await press(u); await sees(u, `지울톡 ${mark}`);
+    await u.js(`const el = [...document.querySelectorAll('div,span,p')].filter(e => e.innerText?.trim() === ${JSON.stringify(`지울톡 ${mark}`)}).pop(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+    await u.until(`return [...document.querySelectorAll('button')].some(b => b.innerText.trim() === '삭제')`, '삭제 단추');
+    await u.js(`[...document.querySelectorAll('button')].find(b => b.innerText.trim() === '삭제').click()`);
+    await boxEmpty(u); await offline(u, false); await openChat(u); await sleep(2500);
+    if (await count(k, `지울톡 ${mark}`) || await count(u, `지울톡 ${mark}`)) throw new Error('지운 톡이 보여요');
+  });
+  await step('타임캡슐을 심어 둬도 새 톡 점이 켜진다', async () => {
+    await leave(u, [mine('cap', `캡슐 ${mark}`, { deliverAt: Date.now() + 864e5 })]); await openChat(u); await sees(u, `캡슐 ${mark}`); await boxEmpty(u);
+    if (await count(k, `캡슐 ${mark}`)) throw new Error('캡슐이 미리 보여요');
+    await k.go('/', 3500); await openChat(k); await k.go('/', 3500);
+    await type(u, `점켜 ${mark}`); await press(u);
+    await k.until(`return !!document.querySelector('button[aria-label="꼼톡"] .bg-rose-500')`, '새 톡 점', 12000);
+  });
   note('우댕', '꼼톡 왕복', u.log); note('꼼이', '꼼톡 왕복', k.log);
 }
 

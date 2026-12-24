@@ -223,13 +223,15 @@ export function startChatSearchSync({
         void store.save(rows);
       }, 200);
 
-      let cursor = saved.cursor;
+      // 도착 전 타임캡슐은 저장 시각이 미래라 「여기까지 모았음」이 미래로 넘어간다 — 그 뒤 새 톡이 찾기에서 빠졌다(12/25).
+      //   이미 미래로 저장된 표시는 버리고 처음부터 다시 모은다.
+      let cursor = saved.cursor && saved.cursor.createdAt <= Date.now() ? saved.cursor : undefined;
       while (!stopped) {
         const from = cursor ? { id: cursor.id, createdAt: new Date(cursor.createdAt) } : new Date(0);
         const page = await fetchMessagesFrom(from, PAGE_SIZE);
         if (stopped) return;
         const rows = page.msgs.map(toSearchRow).filter((row): row is ChatSearchRow => row != null);
-        const last = [...page.msgs].reverse().find((message) => message.createdAt);
+        const last = [...page.msgs].reverse().find((message) => message.createdAt && message.createdAt.getTime() <= Date.now());
         if (last?.createdAt) cursor = { id: last.id, createdAt: last.createdAt.getTime() };
         rows.forEach((row) => known.add(row.id));
         if (rows.length) onRows(rows);

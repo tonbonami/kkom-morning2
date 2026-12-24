@@ -16,8 +16,16 @@ function currentUser(): string | null {
   }
 }
 
+// 컴퓨터(마우스)에서 3분 넘게 아무것도 안 건드리면 「보고 있음」이 아니다 — 맥 앱을 띄워 둔 채 폰만 들고 나가면
+//   서버가 「보고 있다」고 여겨 폰 알림을 통째로 건너뛰었다(2026-12-25 점검). 폰·태블릿은 화면이 저절로 꺼지므로 그대로.
+const DESK_IDLE_MS = 3 * 60_000;
+
 export default function PresenceHeartbeat() {
   useEffect(() => {
+    const desktop = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches === true && navigator.maxTouchPoints === 0;
+    let touchedAt = Date.now();
+    let away = false;
+    const watching = () => document.visibilityState === 'visible' && !(desktop && Date.now() - touchedAt > DESK_IDLE_MS);
     const beat = (active: boolean) => {
       const name = currentUser();
       if (!name) return;
@@ -27,18 +35,23 @@ export default function PresenceHeartbeat() {
       //   앱을 안 켰는데도 presence active=true + 최신 lastSeenAt이 써졌다 → 상대 화면에 '지금 함께' 오탐
       //   (자다 깬 아침 7시대에 '같이 있다'고 뜨던 그것). 이미 hidden이라 visibilitychange도 안 떠 90초간 안 꺼짐.
       //   여기서 막으면 mount·interval·onVis 어느 경로든 active=true는 보일 때만 나간다.
-      if (active && document.visibilityState !== 'visible') return;
+      if (active && !watching()) return;
       touchPresence(name, active);
       // 나갈 땐 비콘도 — 앱이 곧바로 멈추거나 꺼지면 위 Firestore 쓰기는 못 나간다(12/9 하트가 한참 남던 것).
       if (!active) beaconLeave(name);
     };
     beat(true);   // 위 가드로 '보일 때만' 실제 기록됨 — 백그라운드 마운트에선 아무것도 안 씀
     const hb = setInterval(() => {
-      if (document.visibilityState === 'visible') beat(true);
+      if (watching()) beat(true);
+      else if (document.visibilityState === 'visible' && !away) { away = true; beat(false); }   // 자리 비움 — 한 번만 알린다
     }, PRESENCE_BEAT_MS);
+    const onTouch = () => { touchedAt = Date.now(); if (away) { away = false; beat(true); } };
+    const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const;
+    if (desktop) TOUCHES.forEach((t) => window.addEventListener(t, onTouch, { passive: true }));
     let back: ReturnType<typeof setTimeout> | undefined;
     const onVis = () => {
       const visible = document.visibilityState === 'visible';
+      if (visible) { touchedAt = Date.now(); away = false; }
       beat(visible);
       // 금방 돌아오면 늦게 도착한 '나감' 비콘이 방금 쓴 '접속'을 덮을 수 있어 2초 뒤 한 번 더.
       if (back) clearTimeout(back);
@@ -52,6 +65,7 @@ export default function PresenceHeartbeat() {
     window.addEventListener('pagehide', onHide);
     return () => {
       clearInterval(hb);
+      TOUCHES.forEach((t) => window.removeEventListener(t, onTouch));
       if (back) clearTimeout(back);
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('pagehide', onHide);

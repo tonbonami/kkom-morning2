@@ -4,7 +4,7 @@ import { db, rtdb, storage, usingEmulator } from './firebase';
 import {
   collection, addDoc, doc, setDoc, getDoc, getDocs, updateDoc, deleteField,
   query, orderBy, limit, onSnapshot, serverTimestamp, Timestamp, where, startAfter, documentId, getCountFromServer,
-  getDocFromServer, disableNetwork, enableNetwork,
+  runTransaction, disableNetwork, enableNetwork,
 } from 'firebase/firestore';
 import { ref as dbRef, set as dbSet, onValue, onDisconnect } from 'firebase/database';
 import { firstUrl, youTubeId } from './links';
@@ -80,6 +80,18 @@ function errandFields(d: Record<string, unknown>): Pick<ChatMessage, 'errandEven
   };
 }
 
+/** 아직 도착 전인 타임캡슐인가 — 저장 시각이 미래라 목록 맨 끝에 온다. */
+export function isSealedCapsule(m: Pick<ChatMessage, 'capsule' | 'createdAt'>, now = Date.now()): boolean {
+  return m.capsule === true && m.createdAt != null && m.createdAt.getTime() > now;
+}
+/** 정말로 가장 최근 톡. 「마지막 톡」이 필요한 곳은 목록의 끝 대신 이걸 쓴다 —
+ *  캡슐을 하나 심으면 도착하는 날까지 새 톡 점·아래로 내리기·말 효과가 멈춰 있었다(12/25). */
+export function lastArrived(list: ChatMessage[]): ChatMessage | undefined {
+  const now = Date.now();
+  for (let i = list.length - 1; i >= 0; i--) if (!isSealedCapsule(list[i], now)) return list[i];
+  return undefined;
+}
+
 // 메시지 전송 — Firestore 저장(실시간) + 상대가 접속 안 했으면 푸시(잠긴 폰).
 export async function sendMessage(
   from: string, text: string, partnerOnline: boolean,
@@ -146,7 +158,9 @@ async function queueMessage(
 //   오래 안 가면 연결을 한 번 끊었다 다시 붙인다(kickFirestore) — 끊긴 줄 모르고 기다리는 연결을 깨운다.
 const OUTBOX_KEY = 'kk-chat-outbox-v1';
 const OUTBOX_MAX_AGE = 7 * 24 * 3600e3;   // 일주일 넘은 것은 버린다(그 사이 앱을 한 번도 안 켠 경우뿐)
-interface OutboxItem { id: string; from: string; payload: Record<string, unknown>; pushText: string; at: number }
+/** deliverAt 이 있으면 타임캡슐 — 그 시각으로 저장하고 알림은 안 보낸다.
+ *  stored = 서버는 받았고 알림만 남은 톡. 예전엔 저장되자마자 보관함에서 빼서, 그 순간 앱이 멈추면 상대 폰이 영영 안 울렸다(12/25). */
+interface OutboxItem { id: string; from: string; payload: Record<string, unknown>; pushText: string; at: number; deliverAt?: number; stored?: boolean }
 
 function readOutbox(): OutboxItem[] {
   if (typeof window === 'undefined') return [];
@@ -160,45 +174,82 @@ function writeOutbox(items: OutboxItem[]): void {
     if (items.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(items));
     else localStorage.removeItem(OUTBOX_KEY);
   } catch { /* 저장소가 꽉 찼거나 막힘 — 보내기 자체는 계속 */ }
+  outboxListeners.forEach((cb) => cb());
 }
+const outboxListeners = new Set<() => void>();
 function dropOutbox(id: string): void { writeOutbox(readOutbox().filter((x) => x.id !== id)); }
 /** 아직 서버가 받지 않은 이 톡을 처음 보낸 시각(앱을 다시 켜도 남아 있다). 없으면 undefined. */
-export function outboxSince(id: string): number | undefined { return readOutbox().find((x) => x.id === id)?.at; }
-export function outboxCount(): number { return readOutbox().length; }
+export function outboxSince(id: string): number | undefined { return readOutbox().find((x) => x.id === id && !x.stored)?.at; }
+export function outboxCount(): number { return readOutbox().filter((x) => !x.stored).length; }
+/** 보관함이 바뀔 때마다 부른다. */
+export function onOutboxChange(cb: () => void): () => void { outboxListeners.add(cb); return () => { outboxListeners.delete(cb); }; }
+/** 보관함에 있는 내 톡을 말풍선 모양으로 — 앱을 다시 켠 직후엔 Firestore 가 이 톡을 모르므로 화면이 여기서 가져다 보여 준다. */
+export function outboxMessages(me: string): ChatMessage[] {
+  if (isDemo()) return [];
+  return readOutbox().filter((it) => it.from === me && !it.stored).map((it) => {
+    const p = it.payload as Partial<ChatMessage>;
+    return {
+      id: it.id, from: it.from, text: typeof p.text === 'string' ? p.text : '',
+      imageUrl: p.imageUrl, imageUrls: p.imageUrls, imageThumbs: p.imageThumbs, sticker: p.sticker,
+      audioUrl: p.audioUrl, audioDur: p.audioDur, videoUrl: p.videoUrl, videoDur: p.videoDur,
+      replyTo: p.replyTo, capsule: p.capsule,
+      createdAt: new Date(it.deliverAt ?? it.at), sending: true, sendingSince: it.at,
+    };
+  });
+}
 
 const inFlight = new Set<string>();
+/** 가기 전에 내가 지운 톡 — 서버가 뒤늦게 받아도 알림은 보내지 않는다. */
+const cancelled = new Set<string>();
 
-function pushFor(it: OutboxItem): void {
-  if (usingEmulator) return;   // 에뮬레이터 시험에서 진짜 알림이 가지 않게
+/** 알림까지 나갔으면 true. 못 나갔으면 보관함에 stored 로 남아 다음에 또 보낸다(같은 톡 id 라 잠금화면에선 한 칸으로 겹친다). */
+async function pushFor(it: OutboxItem): Promise<boolean> {
+  if (usingEmulator || it.deliverAt || !it.pushText) return true;   // 에뮬레이터 시험에서 진짜 알림이 가지 않게 · 타임캡슐은 조용히
   const to = it.from === '우댕' ? '꼼이' : '우댕';
-  fetch('/api/message', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: it.from, to, text: it.pushText }),
-  }).catch(() => {});
+  try {
+    const r = await fetch('/api/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: it.from, to, text: it.pushText, id: it.id }),
+      keepalive: true,   // 보내자마자 앱을 내려도 이 요청은 마저 간다
+    });
+    return r.ok || r.status === 400;   // 400 은 다시 보내도 똑같다
+  } catch { return false; }
+}
+/** 서버가 받은 톡 — 알림을 보내고, 나간 것을 확인한 뒤에야 보관함에서 뺀다. */
+async function finishStored(it: OutboxItem): Promise<void> {
+  if (cancelled.has(it.id)) { dropOutbox(it.id); return; }
+  writeOutbox(readOutbox().map((x) => (x.id === it.id ? { ...x, stored: true } : x)));
+  if (await pushFor(it)) dropOutbox(it.id);
 }
 
 async function deliver(it: OutboxItem): Promise<void> {
   inFlight.add(it.id);
   try {
     // setDoc 은 서버가 받았다고 답할 때 끝난다(끊긴 동안엔 계속 기다림 — 그동안 보관함에 남아 있다).
-    await setDoc(doc(db, 'messages', it.id), { ...it.payload, createdAt: serverTimestamp() });
-    dropOutbox(it.id);
-    pushFor(it);
+    await setDoc(doc(db, 'messages', it.id), { ...it.payload, createdAt: it.deliverAt ? Timestamp.fromMillis(it.deliverAt) : serverTimestamp() });
+    await finishStored(readOutbox().find((x) => x.id === it.id) ?? it);   // 가는 사이 고쳤으면 고친 글로 알린다
   } finally {
     inFlight.delete(it.id);
   }
 }
 
-async function enqueue(from: string, payload: Record<string, unknown>, pushText: string): Promise<void> {
+async function enqueue(from: string, payload: Record<string, unknown>, pushText: string, deliverAt?: number): Promise<void> {
   if (isDemo()) {
-    await settleDemoWrite(addDoc(collection(db, 'messages'), { ...payload, createdAt: Timestamp.now() }));
-    pushFor({ id: '', from, payload, pushText, at: Date.now() });
+    await settleDemoWrite(addDoc(collection(db, 'messages'), { ...payload, createdAt: deliverAt ? Timestamp.fromMillis(deliverAt) : Timestamp.now() }));
+    void pushFor({ id: '', from, payload, pushText, at: Date.now(), deliverAt });
     return;
   }
-  const it: OutboxItem = { id: doc(collection(db, 'messages')).id, from, payload, pushText, at: Date.now() };
+  const it: OutboxItem = { id: doc(collection(db, 'messages')).id, from, payload, pushText, at: Date.now(), ...(deliverAt ? { deliverAt } : {}) };
   writeOutbox([...readOutbox(), it]);
   await deliver(it);
+}
+
+async function partnerHasRead(it: OutboxItem): Promise<boolean> {
+  try {
+    const at = (await getDoc(doc(db, 'chatReads', it.from === '우댕' ? 'kkomi' : 'udaeng'))).data()?.at as Timestamp | undefined;
+    return !!at && at.toMillis() >= it.at;
+  } catch { return false; }
 }
 
 /** 보관함에 남은 톡을 다시 보낸다 — 앱을 켤 때·인터넷이 돌아올 때·앱으로 돌아올 때. 이미 가는 중인 것은 건너뛴다. */
@@ -214,15 +265,24 @@ export function flushOutbox(): void {
     inFlight.add(it.id);
     void (async () => {
       try {
-        // 서버가 받았는데 답을 못 듣고 앱이 꺼졌을 수 있다 — 이미 있으면 다시 쓰지 않는다(반응·시각을 덮지 않게).
-        const snap = await Promise.race([
-          getDocFromServer(doc(db, 'messages', it.id)),
-          new Promise<null>((r) => setTimeout(() => r(null), 4000)),
-        ]);
-        if (snap && snap.exists()) { dropOutbox(it.id); return; }
-      } catch { /* 오프라인 — 아래에서 줄에 세운다 */ }
-      await deliver(it);
-    })().catch(() => {}).finally(() => inFlight.delete(it.id));
+        // 서버가 받았는데 답을 못 듣고 앱이 꺼졌을 수 있다 — 「없을 때만 쓰기」를 한 덩어리로(트랜잭션).
+        //   예전엔 4초 안에 확인이 안 되면 그냥 다시 써서, 느린 망에서 이미 간 톡의 반응·시각을 덮고 알림이 두 번 갈 수 있었다(12/25).
+        //   못 가면 보관함에 그대로 남아 다음에 또 해 본다(말풍선은 outboxMessages 가 보여 준다).
+        const ref = doc(db, 'messages', it.id);
+        const current = () => readOutbox().find((x) => x.id === it.id);   // 그 사이 지웠으면 안 보내고, 고쳤으면 고친 글로
+        const already = it.stored || await runTransaction(db, async (tx) => {
+          if ((await tx.get(ref)).exists()) return true;
+          const cur = current();
+          if (cur) tx.set(ref, { ...cur.payload, createdAt: cur.deliverAt ? Timestamp.fromMillis(cur.deliverAt) : serverTimestamp() });
+          return false;
+        });
+        const cur = current();
+        if (!cur) return;
+        // 예전에 이미 들어간 톡인데 알림만 못 갔을 수 있다 — 상대가 벌써 읽었으면 조용히 뺀다.
+        if (already && await partnerHasRead(it)) { dropOutbox(it.id); return; }
+        await finishStored(cur);
+      } catch { /* 오프라인·잠깐 막힘 — 보관함에 남겨 둔다 */ }
+    })().finally(() => inFlight.delete(it.id));
   }
 }
 
@@ -376,9 +436,8 @@ export async function sendCapsule(from: string, text: string, deliverAt: Date): 
   if (isPractice()) { practiceBlocked('타임캡슐'); return; }
   const t = text.trim();
   if (!t) return;
-  await settleDemoWrite(addDoc(collection(db, 'messages'), {
-    from, text: t.slice(0, 2000), capsule: true, createdAt: Timestamp.fromDate(deliverAt),
-  }));
+  // 보통 톡처럼 보관함을 거친다 — 예전엔 끊긴 동안 예약하면 「예약됨」이 떠도 앱을 다시 켤 때 사라졌다(12/25).
+  await enqueue(from, { from, text: t.slice(0, 2000), capsule: true }, '', deliverAt.getTime());
 }
 
 // 음성 업로드 → 다운로드 URL. Storage chat-audio/ 아래.
@@ -434,19 +493,30 @@ export async function toggleReaction(messageId: string, userKey: string, emoji: 
 export async function deleteMessage(messageId: string): Promise<void> {
   if (isPractice()) { practiceBlocked('삭제'); return; }
   const ref = doc(db, 'messages', messageId);
+  // 아직 안 간 톡이면 보관함에서도 뺀다 — 안 빼면 앱을 다시 켤 때 지운 톡이 상대에게 갔다(12/25).
+  const waiting = !isDemo() && readOutbox().find((x) => x.id === messageId);
+  if (waiting) {
+    cancelled.add(messageId);
+    dropOutbox(messageId);
+    void Promise.all(chatFileUrls(waiting.payload).map((url) => deleteObject(sRef(storage, url)).catch(() => {})));
+    // 서버가 이미 받았는데 답만 못 들었을 수도 있어 지움 표시는 그대로 남긴다. 문서가 없으면 조용히 넘어간다.
+    await updateDoc(ref, deletedFields()).catch(() => {});
+    return;
+  }
   try {
     const snap = await getDoc(ref);
     // ⚠️ 묶음 사진(imageUrls)·작은 판(imageThumbs)까지 지운다 — 안 하면 2번째 이후 사진이 고아로 남아 주소로 계속 열린다.
     if (!isDemo()) await Promise.all(chatFileUrls(snap.data()).map((url) =>
       deleteObject(sRef(storage, url)).catch(() => { /* 이미 없거나 접근불가 — 문서 삭제는 계속 */ })));
   } catch { /* 문서 조회 실패해도 아래 필드 비우기는 진행 */ }
-  await settleDemoWrite(updateDoc(ref, {
-    deleted: true, text: '',
-    imageUrl: deleteField(), imageUrls: deleteField(), imageThumbs: deleteField(),
-    sticker: deleteField(), videoUrl: deleteField(),
-    audioUrl: deleteField(), audioDur: deleteField(),
-  }));
+  await settleDemoWrite(updateDoc(ref, deletedFields()));
 }
+const deletedFields = () => ({
+  deleted: true, text: '',
+  imageUrl: deleteField(), imageUrls: deleteField(), imageThumbs: deleteField(),
+  sticker: deleteField(), videoUrl: deleteField(),
+  audioUrl: deleteField(), audioDur: deleteField(),
+});
 
 // 메시지 수정 — 내 텍스트 메시지 본문만. editedAt 기록 → 말풍선에 '수정됨' 표시.
 //   상대 글은 고칠 수 없다(남의 이름으로 안 한 말이 남으니까 — UI에서도 내 것만 수정 버튼).
@@ -454,6 +524,12 @@ export async function editMessage(messageId: string, text: string): Promise<void
   if (isPractice()) { practiceBlocked('수정'); return; }
   const t = text.trim();
   if (!t) return;
+  const box = isDemo() ? [] : readOutbox();
+  if (box.some((x) => x.id === messageId)) {   // 아직 안 간 톡 — 보관함의 글도 고쳐야 다시 켰을 때 고친 글로 간다
+    writeOutbox(box.map((x) => (x.id === messageId ? { ...x, payload: { ...x.payload, text: t.slice(0, 2000) }, pushText: t.slice(0, 140) } : x)));
+    await updateDoc(doc(db, 'messages', messageId), { text: t, editedAt: serverTimestamp() }).catch(() => {});
+    return;
+  }
   await settleDemoWrite(updateDoc(doc(db, 'messages', messageId), { text: t, editedAt: isDemo() ? Timestamp.now() : serverTimestamp() }));
 }
 
@@ -547,7 +623,7 @@ export async function fetchMessageCount(): Promise<number> {
 // 최근 max개 실시간 구독 (오래된→최신 순으로 콜백).
 /** opts.pending — 서버가 아직 안 받은 내 톡도 「보내는 중」(sending)으로 알려 준다(대기 중 시각은 폰 시계로 어림).
  *  꼼톡 화면만 켠다(useChatMessages). 다른 곳은 받은 것만 보면 된다. */
-export function subscribeMessages(cb: (msgs: ChatMessage[]) => void, max = 60, opts?: { pending?: boolean }): () => void {
+export function subscribeMessages(cb: (msgs: ChatMessage[], fromCache: boolean) => void, max = 60, opts?: { pending?: boolean }): () => void {
   const q = query(collection(db, 'messages'), orderBy('createdAt', 'desc'), orderBy(documentId(), 'desc'), limit(max));
   const pending = opts?.pending === true;
   return onSnapshot(
@@ -576,8 +652,8 @@ export function subscribeMessages(cb: (msgs: ChatMessage[]) => void, max = 60, o
           };
         })
         .reverse();
-      cb(msgs);
+      cb(msgs, snap.metadata.fromCache);
     },
-    () => cb([]),
+    () => cb([], true),
   );
 }

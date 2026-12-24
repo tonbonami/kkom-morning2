@@ -66,7 +66,7 @@ import { Bell, BellOff, MessageCircle } from 'lucide-react';
 import ChatPanel, { preview } from '@/components/ChatPanel';
 import SuperErrandCard from '@/components/errand/SuperErrandCard';
 import SuperErrandSheetHost from '@/components/errand/SuperErrandSheet';
-import { sendMessage, sendCapsule } from '@/lib/chat';
+import { sendMessage, sendCapsule, isSealedCapsule, lastArrived } from '@/lib/chat';
 import { useChatMessages } from '@/lib/useChatMessages';
 import { noteSnowSaid, saysSnowing } from '@/lib/snowNow';
 import type { WeatherData, OutfitGuide } from '@/types';
@@ -555,8 +555,8 @@ export default function KkomMorningHome() {
 
   // 안 읽음 표시 — 채팅 열려있으면 읽음 처리, 닫혀있고 상대 새 메시지면 뱃지
   useEffect(() => {
-    if (!userName || messages.length === 0) return;
-    const last = messages[messages.length - 1];
+    const last = lastArrived(messages);
+    if (!userName || !last) return;
     if (chatOpen) {
       lastReadIdRef.current = last.id;
       if (chatUnread) setChatUnread(false);
@@ -795,7 +795,7 @@ export default function KkomMorningHome() {
           <ChevronRight size={14} style={{ color: 'var(--sd-faint)' }} />
         </div>
         {messages.length > 0 ? (() => {
-          const recent = messages.slice(-3);
+          const recent = messages.filter((m) => !isSealedCapsule(m)).slice(-3);
           const last = recent[recent.length - 1];
           const rel = (() => {
             const d = last?.createdAt;
