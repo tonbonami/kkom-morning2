@@ -48,6 +48,8 @@
               "by": { ".validate": "newData.val() === '우댕' || newData.val() === '꼼이'" },
               "t": { ".validate": "newData.isNumber()" },
               "tool": { ".validate": "newData.isString() && newData.val().length <= 16" },
+              "b": { ".validate": "newData.isString() && newData.val().length <= 16" },
+              "sd": { ".validate": "newData.isNumber()" },
               "$other": { ".validate": false }
             }
           }
@@ -72,6 +74,8 @@
               }
             },
             "tool": { ".validate": "newData.isString() && newData.val().length <= 16" },
+            "b": { ".validate": "newData.isString() && newData.val().length <= 16" },
+            "sd": { ".validate": "newData.isNumber()" },
             "$other": { ".validate": false }
           }
         },

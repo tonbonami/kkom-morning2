@@ -74,7 +74,8 @@ export function subscribeCalendar(cb: (events: CalendarEvent[]) => void): () => 
   return onSnapshot(
     collection(db, 'calendarEvents'),
     (snap) => {
-      const events = snap.docs.map((d) => toEvent(d.id, d.data() as CalendarEventDoc));
+      // 날짜가 없는 문서 하나에 홈·달력·꼼이어리가 통째로 죽던 것(12/25 화면 점검 로봇이 찾음) — 그 문서만 건너뛴다.
+      const events = snap.docs.map((d) => toEvent(d.id, d.data() as CalendarEventDoc)).filter((e) => /^\d{4}-\d\d-\d\d/.test(e.startDate ?? ''));
       events.sort((a, b) => a.startDate.localeCompare(b.startDate));
       cb(events);
     },

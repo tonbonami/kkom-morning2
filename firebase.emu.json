@@ -1,0 +1,14 @@
+{
+  "firestore": { "rules": "firestore.rules.locked", "indexes": "firestore.indexes.json" },
+  "storage": { "rules": "storage.rules.locked" },
+  "database": { "rules": "database.rules.locked.json" },
+  "emulators": {
+    "firestore": { "host": "127.0.0.1", "port": 8686 },
+    "storage": { "host": "127.0.0.1", "port": 9196 },
+    "database": { "host": "127.0.0.1", "port": 9096 },
+    "auth": { "host": "127.0.0.1", "port": 9296 },
+    "hub": { "host": "127.0.0.1", "port": 4496 },
+    "logging": { "host": "127.0.0.1", "port": 4596 },
+    "ui": { "enabled": false }
+  }
+}

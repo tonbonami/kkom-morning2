@@ -2,6 +2,7 @@
 
 import {
   browserLocalPersistence,
+  connectAuthEmulator,
   getAuth,
   indexedDBLocalPersistence,
   initializeAuth,
@@ -13,6 +14,7 @@ import {
 } from 'firebase/auth';
 import { firebaseApp } from './firebase';
 import { isDemo } from './demo';
+import { EMU_PORTS, usingEmulator } from './emu';
 import { clearNativeAuth, syncNativeAuth } from './nativeAuth';
 
 export type KkomIdentity = { uid: 'udaeng' | 'kkomi'; name: '우댕' | '꼼이' };
@@ -30,6 +32,9 @@ export function getClientAuth(): Auth {
   } catch {
     // Fast Refresh 또는 다른 모듈이 이미 초기화한 경우 같은 인스턴스를 쓴다.
     clientAuth = getAuth(firebaseApp);
+  }
+  if (usingEmulator) {
+    try { connectAuthEmulator(clientAuth, `http://127.0.0.1:${EMU_PORTS.auth}`, { disableWarnings: true }); } catch { /* 이미 붙음 */ }
   }
   return clientAuth;
 }
@@ -99,6 +104,20 @@ export type AuthGateResult = 'ready' | 'missing' | 'rejected' | 'demo';
 export async function ensureClientAuth(): Promise<AuthGateResult> {
   if (isDemo()) return 'demo';
   const auth = getClientAuth();
+  if (usingEmulator) {
+    // 로컬 시험 — 로그인 코드 없이, 저장된 이름(kkom-user.name)으로 에뮬레이터에 들어간다. 진짜 서버와는 상관없다.
+    const who = storedIdentity();
+    if (!who) return 'missing';
+    await auth.authStateReady();
+    if (auth.currentUser?.uid !== who.uid) await signInWithCustomToken(auth, JSON.stringify({ uid: who.uid }));
+    if (new URLSearchParams(window.location.search).get('emuseed') === '1') {
+      // 빈 창고에 시연용 예시 데이터를 한 번 부어 둔다(화면 점검 로봇용).
+      const [{ seedDemo }, { db }] = await Promise.all([import('./demoSeed'), import('./firebase')]);
+      const n = await seedDemo(db);
+      document.documentElement.dataset.emuSeed = String(n);
+    }
+    return 'ready';
+  }
   await auth.authStateReady();
   if (auth.currentUser) {
     await handToNative(auth.currentUser);

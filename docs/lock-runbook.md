@@ -1,5 +1,7 @@
 # 둘만의 데이터 잠금 배포 순서
 
+> ⚠️ `--project kkom-morning` 을 꼭 붙인다. 이 폴더의 firebase 도구가 사이담 프로젝트(dandul-app)를 가리키고 있던 적이 있다(2026-12-25). 빼먹으면 꼼모닝 규칙이 사이담 운영에 올라간다.
+
 운영 규칙은 열쇠가 두 폰·위젯·워치에 도착한 것을 확인한 뒤에만 잠근다.
 
 1. Vercel 서버 환경 변수에 `KKOM_LOGIN_CODE_UDAENG`, `KKOM_LOGIN_CODE_KKOMI`를 넣고 새 버전을 배포한다.
@@ -9,7 +11,7 @@
 5. 아래 명령으로 별도 잠금 config를 배포한다. 기본 `firebase.json`과 열린 규칙 파일은 바꾸지 않는다.
 
 ```sh
-firebase deploy --config firebase.locked.json --only firestore:rules,storage,database
+firebase deploy --project kkom-morning --config firebase.locked.json --only firestore:rules,storage,database
 ```
 
 6. 같은 기능을 다시 확인하고 Firebase 로그에서 `permission-denied`가 없는지 본다.
@@ -17,7 +19,7 @@ firebase deploy --config firebase.locked.json --only firestore:rules,storage,dat
 문제가 생기면 운영 저장소의 열린 규칙 파일은 그대로 있으므로 즉시 아래처럼 되돌린다.
 
 ```sh
-firebase deploy --only firestore:rules,storage,database
+firebase deploy --project kkom-morning --only firestore:rules,storage,database
 ```
 
 되돌린 뒤 실패한 기기·기능과 시각을 적고, 잠금 규칙은 원인을 고친 다음 다시 시험한다.
@@ -30,3 +32,13 @@ PATH="/opt/homebrew/opt/openjdk/bin:$PATH" firebase emulators:exec \
   --only firestore,database,storage \
   "node tests/rules/locked-rules-check.mjs"
 ```
+
+칸마다 자세히(코드가 쓰는 Firestore 묶음 전부·낙서장·토큰·사진 폴더): `scripts/emu.sh "node tests/rules/members-check.mjs"`
+
+## 켜기 전 준비 확인(2026-12-25 추가)
+
+1. 규칙 시험 + 화면 점검: `npm run build && scripts/emu.sh "node tests/rules/members-check.mjs && RULES=locked node tests/rules/notes-rules-check.mjs && node scripts/screen-robot.mjs"` — 모든 화면을 두 사람으로 열고 꼼톡을 주고받아 본다. 「권한 거절」이 하나라도 나오면 켜지 않는다.
+2. 두 폰 로그인: `presence/{이름}` 의 `authed` 가 둘 다 true 이고 `authedAt` 이 최근인지.
+3. 켠 뒤: 열쇠 없이 읽기가 403 인지, 두 폰에서 꼼톡 한 번씩, 위젯·워치 한 번.
+
+화면 점검 로봇은 이 맥 밖으로 못 나가게 막아 둔 브라우저로만 돈다. 그 장치(`--host-resolver-rules`, 자가 확인)를 빼지 말 것.

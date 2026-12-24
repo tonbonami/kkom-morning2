@@ -1,9 +1,10 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import { getFirestore, initializeFirestore, memoryLocalCache, disableNetwork, connectFirestoreEmulator, type Firestore } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
-import { getDatabase } from 'firebase/database';
+import { getDatabase, connectDatabaseEmulator } from 'firebase/database';
 import { installDemoRuntime, isDemo } from './demo';
 import { seedDemo } from './demoSeed';
+import { EMU_PORTS, usingEmulator } from './emu';
 
 // databaseURL은 공개 값이라 fallback 리터럴을 둬도 안전 (클라 번들에 어차피 노출).
 const DATABASE_URL =
@@ -48,19 +49,13 @@ export const demoReady: Promise<void> = demoMode
   ? Promise.all([disableNetwork(db), seedDemo(db)]).then(() => undefined)
   : Promise.resolve();
 
-// 로컬 개발 전용 — 주소에 ?emu=1 을 붙이면 이 탭은 Firestore·Storage 에뮬레이터(127.0.0.1)에 붙는다(탭을 닫을 때까지 · 끄기 ?emu=0).
-//   진짜 데이터에 쓰지 않고 저장을 끝까지 시험하려는 것(다이어리 저장 검수에 처음 씀). localhost 가 아니면 절대 안 켜진다.
-//   켜는 법: firebase emulators:start --only firestore,storage (포트 8686 · 9196 으로 설정한 config)
-export const usingEmulator: boolean = (() => {
-  if (demoMode) return false;
-  if (typeof window === 'undefined' || window.location.hostname !== 'localhost') return false;
-  try {
-    const q = new URLSearchParams(window.location.search).get('emu');
-    if (q === '1') sessionStorage.setItem('kk-emu', '1');
-    if (q === '0') sessionStorage.removeItem('kk-emu');
-    return sessionStorage.getItem('kk-emu') === '1';
-  } catch { return false; }
-})();
+// 로컬 시험 전용(?emu=1, localhost 만) — Firestore·Storage·실시간DB 를 내 맥의 에뮬레이터로. 로그인은 lib/auth.ts, /api 막기는 lib/emu.ts.
+export { usingEmulator };
 if (usingEmulator) {
-  try { connectFirestoreEmulator(db, '127.0.0.1', 8686); connectStorageEmulator(storage, '127.0.0.1', 9196); } catch { /* 이미 붙음(개발 중 다시 불러옴) */ }
+  // 하나씩 — 하나가 이미 붙어 있어 던져도 나머지는 꼭 에뮬레이터로 간다(진짜로 새면 안 된다).
+  for (const connect of [
+    () => connectFirestoreEmulator(db, '127.0.0.1', EMU_PORTS.firestore),
+    () => connectStorageEmulator(storage, '127.0.0.1', EMU_PORTS.storage),
+    () => connectDatabaseEmulator(rtdb, '127.0.0.1', EMU_PORTS.database),
+  ]) { try { connect(); } catch { /* 이미 붙음(개발 중 다시 불러옴) */ } }
 }

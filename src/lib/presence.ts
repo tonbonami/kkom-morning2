@@ -2,6 +2,7 @@ import { db } from './firebase';
 import { doc, setDoc, getDocFromServer, onSnapshot, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { isPractice } from './practice';
 import { isDemo } from './demo';
+import { getClientAuth } from './auth';
 
 // presence/{name} 도큐먼트
 // - lastSeenAt: 마지막 활동 시각 (서버 시각)
@@ -41,7 +42,9 @@ export async function touchPresence(name: string, active: boolean): Promise<void
   if (!name || isPractice()) return; // 연습 모드 — 상대 화면에 '지금 함께'로 안 뜨게
   const ref = doc(db, 'presence', name);
   try {
-    await setDoc(ref, { name, lastSeenAt: serverTimestamp(), active }, { merge: true });
+    // authed = 이 폰이 로그인 열쇠를 들고 있나(docs/lock-runbook.md 의 준비 확인용).
+    const authed = isDemo() ? false : !!getClientAuth().currentUser;
+    await setDoc(ref, { name, lastSeenAt: serverTimestamp(), active, authed, ...(authed ? { authedAt: serverTimestamp() } : {}) }, { merge: true });
     void calibrateClock(ref); // 대기 안 함(쓰기 지연 방지)
   } catch (e) {
     console.warn('presence touch 실패:', e);

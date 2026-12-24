@@ -37,7 +37,7 @@
 ## 규칙 배포 (Claude가 우댕 OK 받고 실행)
 
 ```bash
-firebase deploy --only firestore:rules,storage
+firebase deploy --project kkom-morning --only firestore:rules,storage
 ```
 
 - 바뀌는 건 `skin` 경로 차단 하나. 다른 데이터·기능은 그대로다(시험 78건).

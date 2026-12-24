@@ -24,10 +24,11 @@
         ".write": "auth != null && (auth.uid === 'udaeng' || auth.uid === 'kkomi' || auth.uid === 'server') && !newData.exists() && $page.length <= 64",
         ".validate": "$page.length <= 64",
         "strokes": {
+          ".write": "!newData.exists() && auth != null && (auth.uid === 'udaeng' || auth.uid === 'kkomi' || auth.uid === 'server')",
           "$user": {
-            ".write": "!newData.exists() && auth != null && (auth.uid === $user || auth.uid === 'server')",
+            ".write": "!newData.exists() && auth != null && (auth.uid === 'udaeng' || auth.uid === 'kkomi' || auth.uid === 'server')",
             "$id": {
-              ".write": "auth != null && (auth.uid === $user || auth.uid === 'server') && ($user === 'udaeng' || $user === 'kkomi') && $id.length <= 64",
+              ".write": "auth != null && (auth.uid === 'udaeng' || auth.uid === 'kkomi' || auth.uid === 'server') && (auth.uid === $user || auth.uid === 'server' || !newData.exists()) && ($user === 'udaeng' || $user === 'kkomi') && $id.length <= 64",
               ".validate": "newData.hasChildren(['color', 'size', 'points'])",
               "color": { ".validate": "newData.isString() && newData.val().length <= 32" },
               "size": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 200" },
@@ -44,6 +45,8 @@
               "by": { ".validate": "newData.val() === '우댕' || newData.val() === '꼼이'" },
               "t": { ".validate": "newData.isNumber()" },
               "tool": { ".validate": "newData.isString() && newData.val().length <= 16" },
+              "b": { ".validate": "newData.isString() && newData.val().length <= 16" },
+              "sd": { ".validate": "newData.isNumber()" },
               "$other": { ".validate": false }
             }
           }
@@ -66,6 +69,8 @@
               }
             },
             "tool": { ".validate": "newData.isString() && newData.val().length <= 16" },
+            "b": { ".validate": "newData.isString() && newData.val().length <= 16" },
+            "sd": { ".validate": "newData.isNumber()" },
             "$other": { ".validate": false }
           }
         },
