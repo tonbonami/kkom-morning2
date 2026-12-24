@@ -15,26 +15,14 @@
 // ⚠️ 중복 방지: 승격이 끝나면(vault→letters) notifiedAt 을 '무조건' 찍는다. 하루 4번 도는 구조라
 //    푸시 결과와 무관하게 도장을 안 찍으면 같은 편지가 최대 4번 재푸시될 수 있다. 편지 본문은
 //    승격 시점에 이미 편지함에 떠서(멱등) 알림은 best-effort 로 둔다.
-import webpush from 'web-push';
 import { db } from './firebase';
 import { buildEmoticonNotificationTitle } from './emoticons';
-import { sendApns, keyForName } from './apns';
+import { isPartnerName, notifyPartner } from './notifyPartner.server';
 import { ensureServerFirebaseAuth } from './serverFirebaseAuth';
 import {
-  collection, query, where, getDocs, doc, getDoc, updateDoc, deleteDoc,
+  collection, query, where, getDocs, doc, getDoc, updateDoc, deleteDoc, runTransaction,
   serverTimestamp, Timestamp,
 } from 'firebase/firestore';
-
-let vapidReady = false;
-function ensureVapid(): void {
-  if (vapidReady) return;
-  const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const priv = process.env.VAPID_PRIVATE_KEY;
-  const subj = process.env.VAPID_SUBJECT || 'mailto:nobody@example.com';
-  if (pub && priv) {
-    try { webpush.setVapidDetails(subj, pub, priv); vapidReady = true; } catch { /* noop */ }
-  }
-}
 
 export type PromoteResult = { id: string; ok: boolean; channels?: string[]; reason?: string };
 
@@ -57,9 +45,7 @@ export async function promotePendingLetters(): Promise<{ total: number; sent: nu
       continue;
     }
 
-    // ── 봉인 해제 (letterVault → letters). 멱등: vault 가 이미 없으면 letters 내용으로 진행.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let content: any = data;
+    // ── 봉인 해제 (letterVault → letters). 멱등: vault 가 이미 없으면 그대로 진행.
     try {
       const vaultRef = doc(db, 'letterVault', d.id);
       const vaultSnap = await getDoc(vaultRef);
@@ -68,7 +54,6 @@ export async function promotePendingLetters(): Promise<{ total: number; sent: nu
         // 편지 3탄 — 배포 전에 예약해 둔 편지도 도착 뒤 첫 개봉은 봉투로(revealVersion 이 vault 에 없으면 붙인다)
         await updateDoc(d.ref, { ...v, revealVersion: v.revealVersion ?? 1, sealed: false });
         await deleteDoc(vaultRef);
-        content = { ...data, ...v };
       }
     } catch {
       // 승격 실패 → notifiedAt 안 찍고 다음 크론이 재시도
@@ -76,45 +61,32 @@ export async function promotePendingLetters(): Promise<{ total: number; sent: nu
       continue;
     }
 
+    // ── 보낼 사람 정하기: 도장(notifiedAt)을 트랜잭션으로 먼저 찍은 쪽만 보낸다.
+    //   */5 크론과 매일 크론은 같은 분(아침 07:05·08:00 등)에 함께 돈다. 예전엔 보낸 뒤에 도장을 찍어
+    //   8시 정각 같은 예약편지는 두 크론이 다 「아직」으로 보고 알림이 두 번 갈 수 있었다(2026-12-25 점검).
+    const claimed = await runTransaction(db, async (tx) => {
+      const s = await tx.get(d.ref);
+      if (!s.exists() || s.data().notifiedAt) return null;
+      tx.update(d.ref, { notifiedAt: serverTimestamp() });
+      return s.data();
+    }).catch(() => undefined);
+    if (claimed === undefined) { results.push({ id: d.id, ok: false, reason: 'claim failed' }); continue; }   // 다음 크론이 다시
+    if (claimed === null) continue;                                                                             // 다른 크론이 보냈다
+
     // ── 알림 문구
-    const hasVoice = !!content.voice?.data;
-    const emoticonIds: string[] = Array.isArray(content.emoticonIds)
-      ? content.emoticonIds.filter((x: unknown) => typeof x === 'string') : [];
+    const hasVoice = !!claimed.voice?.data;
+    const emoticonIds: string[] = Array.isArray(claimed.emoticonIds)
+      ? claimed.emoticonIds.filter((x: unknown) => typeof x === 'string') : [];
     const hasEmoticons = emoticonIds.length > 0;
-    const emoji = hasVoice ? '🎙' : '💌';
     const teaser = hasVoice && hasEmoticons ? '예약 보이스 편지와 이모티콘'
       : hasVoice ? '예약 보이스 편지' : '예약 편지';
     const title = hasEmoticons && !hasVoice
-      ? buildEmoticonNotificationTitle(from, content.body || '', emoticonIds)
-      : `${emoji} ${from}의 ${teaser}가 도착했어`;
-    const bodyText = '꼼모닝에서 열어봐 💚';
+      ? buildEmoticonNotificationTitle(from, claimed.body || '', emoticonIds)
+      : `${hasVoice ? '🎙' : '💌'} ${from}의 ${teaser}가 도착했어`;
 
-    const channels: string[] = [];
-    // 1) 네이티브 APNs 우선 (둘 다 APNs만 씀). sender→NSE 아바타.
-    try {
-      if (await sendApns(keyForName(to), title, bodyText, { sender: from, threadId: 'letters', url: '/letters' })) channels.push('apns');
-    } catch { /* noop */ }
-    // 2) 웹푸시는 구독 있을 때만 병행
-    try {
-      ensureVapid();
-      const subSnap = await getDoc(doc(db, 'pushSubscriptions', to));
-      if (subSnap.exists() && vapidReady) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const s = subSnap.data() as any;
-        try {
-          await webpush.sendNotification(s, JSON.stringify({ title, body: bodyText, url: '/letters' }));
-          channels.push('web');
-        } catch (e) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const st = (e as any)?.statusCode;
-          if (st === 404 || st === 410) { try { await deleteDoc(subSnap.ref); } catch { /* noop */ } }
-        }
-      }
-    } catch { /* noop */ }
-
-    // 승격까지 됐으면 무조건 도장 → 4윈도우 중복 푸시 방지.
-    await updateDoc(d.ref, { notifiedAt: serverTimestamp() });
-    results.push({ id: d.id, ok: channels.length > 0, channels });
+    if (!isPartnerName(to) || !isPartnerName(from)) { results.push({ id: d.id, ok: false, reason: 'unknown name' }); continue; }
+    const r = await notifyPartner(to, { title, body: '꼼모닝에서 열어봐 💚', url: '/letters', threadId: 'letters', sender: from });
+    results.push({ id: d.id, ok: r.ok, channels: [r.apns && 'apns', r.web && 'web'].filter((x): x is string => !!x) });
   }
 
   return { total: snap.docs.length, sent: results.filter((r) => r.ok).length, results };

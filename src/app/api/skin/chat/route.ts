@@ -232,7 +232,8 @@ export async function POST(req: NextRequest) {
   const prev = ((await threadRef.get()).data()?.messages ?? []) as ChatMsg[];
   const userMsg: ChatMsg = { id: newId(), role: 'user', text, at: new Date().toISOString(), ...(photos.length ? { photos } : {}) };
   // 최근 PHOTO_TURNS 말 안의 사진은 그림으로 다시 보여 주고(「아까 사진에서…」), 그보다 옛 사진은 글로 표시만
-  const recentMsgs = [...prev.slice(-HISTORY_TURNS), userMsg];
+  // 글도 사진도 없는 옛 말은 뺀다 — 빈 말이 하나라도 섞이면 API 가 거절해 그 뒤 상담이 계속 실패한다
+  const recentMsgs = [...prev.slice(-HISTORY_TURNS).filter((m) => m.text?.trim() || m.photos?.length), userMsg];
   const history: Anthropic.Beta.BetaMessageParam[] = await Promise.all(recentMsgs.map(async (m, i) => {
     const body = m.text || '(글 없이 사진만 보냄)';
     if (m.role !== 'user' || !m.photos?.length) return { role: m.role, content: m.text };
@@ -263,7 +264,13 @@ export async function POST(req: NextRequest) {
   const out = new ReadableStream<Uint8Array>({
     async start(controller) {
       let full = '';
-      const push = (t: string) => { full += t; controller.enqueue(enc.encode(t)); };
+      // 답을 받는 중에 앱을 닫으면 enqueue 가 던진다 — 그 뒤로는 화면에만 안 보내고, 답은 끝까지 받아 대화에 저장한다.
+      let open = true;
+      const push = (t: string) => {
+        full += t;
+        if (!open) return;
+        try { controller.enqueue(enc.encode(t)); } catch { open = false; }
+      };
       try {
         for await (const ev of stream) {
           if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') push(ev.delta.text);
@@ -275,6 +282,7 @@ export async function POST(req: NextRequest) {
         } else if (final.stop_reason === 'max_tokens') {
           push('\n(답이 길어서 여기서 끊겼어요. 「이어서」라고 보내 주세요.)');
         }
+        if (!full.trim()) push('답이 비어서 왔어요. 한 번만 다시 보내 주세요.');
         const reply: ChatMsg = { id: newId(), role: 'assistant', text: full, at: new Date().toISOString() };
         await saveThread(db, threadRef, [...prev, userMsg, reply], reply.at);
         const u = final.usage;
@@ -291,7 +299,7 @@ export async function POST(req: NextRequest) {
         push(full ? '\n(답을 받다가 끊겼어요. 다시 보내 주세요.)' : '지금 Claude와 연결이 안 돼요. 잠시 뒤에 다시 보내 주세요.');
         await saveThread(db, threadRef, [...prev, userMsg], userMsg.at).catch(() => {});
       } finally {
-        controller.close();
+        try { controller.close(); } catch { /* 이미 닫힘 */ }
       }
     },
   });

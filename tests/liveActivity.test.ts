@@ -11,6 +11,15 @@ import {
 const NOW = 1_800_000_000_000;
 
 describe('Live Activity 확인·자동 종료', () => {
+  it('꼼TX 열차가 떠 있으면 마지막 미션·공기 회복이 칸을 닫지 않는다', () => {
+    const train = { trBig: '3정거장 전', trUntil: NOW + 5 * 60_000 };
+    expect(hasNonMissionContent(train, NOW)).toBe(true);
+    expect(hasNonMissionContent({ ...train, trUntil: NOW - 1 }, NOW)).toBe(false);
+    expect(hasNonMissionContent({ trUntil: null }, NOW)).toBe(false);
+    expect(shouldEndAirBetterActivity({ airBetterUntil: NOW + 1000, ...train }, NOW)).toBe(false);
+    expect(shouldEndAirBetterActivity({ airBetterUntil: NOW + 1000, wxUntil: NOW + 1 }, NOW)).toBe(false);
+  });
+
   it('봤으면 갱신 토큰·낙서는 지우고 선물은 남긴다', () => {
     expect(applyLiveActivitySeen(
       { token: 'update-token', startedAt: NOW - 1_000 },

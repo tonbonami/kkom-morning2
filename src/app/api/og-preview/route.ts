@@ -9,13 +9,13 @@ export const revalidate = 3600;
 
 function extractMeta(html: string, key: string): string | undefined {
   // <meta property="og:title" content="..."> 형태 + content 가 앞에 있는 경우 둘 다 처리
-  const patterns = [
-    new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]+content=["']([^"']+)["']`, 'i'),
-    new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${key}["']`, 'i'),
-  ];
-  for (const p of patterns) {
+  // 값은 여는 따옴표와 같은 따옴표까지 — "It's …" 처럼 속에 다른 따옴표가 있으면 거기서 잘리던 것(12/25)
+  const attr = `(?:property|name)=["']${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`;
+  const val = `content=(?:"([^"]*)"|'([^']*)')`;
+  for (const p of [new RegExp(`<meta[^>]+${attr}[^>]+${val}`, 'i'), new RegExp(`<meta[^>]+${val}[^>]+${attr}`, 'i')]) {
     const m = html.match(p);
-    if (m?.[1]) return decodeHtml(m[1]);
+    const v = m?.[1] ?? m?.[2];
+    if (v) return decodeHtml(v);
   }
   return undefined;
 }

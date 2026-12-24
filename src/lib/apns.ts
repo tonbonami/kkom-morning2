@@ -43,11 +43,23 @@ function apnsJwt(): string {
   return cachedJwt;
 }
 
-async function post(host: string, token: string, payload: string,
-                    headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
+const APNS_TIMEOUT_MS = 8000;
+
+async function postOnce(host: string, token: string, payload: string,
+                        headers: Record<string, string>): Promise<{ status: number; body: string }> {
   return new Promise((resolve) => {
+    let settled = false;
     const client = http2.connect(`https://${host}`);
-    client.on('error', () => resolve({ status: 0, body: 'connect error' }));
+    // 답이 영영 안 오면 이 함수를 기다리는 크론·라우트가 시간 초과로 통째로 죽는다 → 8초에 끊는다.
+    const timer = setTimeout(() => done({ status: 0, body: 'timeout' }), APNS_TIMEOUT_MS);
+    const done = (r: { status: number; body: string }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (r.status === 0) client.destroy(); else client.close();
+      resolve(r);
+    };
+    client.on('error', () => done({ status: 0, body: 'connect error' }));
     const req = client.request({
       ':method': 'POST',
       ':path': `/3/device/${token}`,
@@ -61,11 +73,18 @@ async function post(host: string, token: string, payload: string,
     let data = '';
     req.on('response', (h) => { status = Number(h[':status']) || 0; });
     req.on('data', (d) => { data += d; });
-    req.on('end', () => { client.close(); resolve({ status, body: data }); });
-    req.on('error', () => resolve({ status: 0, body: 'request error' }));
+    req.on('end', () => done({ status, body: data }));
+    req.on('error', () => done({ status: 0, body: 'request error' }));
     req.write(payload);
     req.end();
   });
+}
+
+async function post(host: string, token: string, payload: string,
+                    headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
+  const r = await postOnce(host, token, payload, headers);
+  // 연결조차 못 한 것만 한 번 더(답을 못 들은 것은 이미 갔을 수 있어 다시 안 보낸다 — 같은 알림 두 번 방지)
+  return r.status === 0 && r.body === 'connect error' ? postOnce(host, token, payload, headers) : r;
 }
 
 // 커뮤니케이션 알림(상대 아바타+이름) + 답장 액션용 옵션.

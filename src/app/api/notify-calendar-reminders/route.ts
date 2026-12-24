@@ -5,21 +5,17 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { calendarHref } from '@/lib/calendarLink';
-import webpush from 'web-push';
 import { db } from '@/lib/firebase';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
-import { collection, getDocs, doc, getDoc, deleteDoc } from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import { promotePendingLetters } from '@/lib/promoteLetters';
+import { notifyPartner } from '@/lib/notifyPartner.server';
 
-const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
-const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
-const SUBJECT = process.env.VAPID_SUBJECT || 'mailto:nobody@example.com';
 const CRON_SECRET = process.env.CRON_SECRET || '';
-webpush.setVapidDetails(SUBJECT, PUBLIC_KEY, PRIVATE_KEY);
 
 function authorized(req: NextRequest): boolean {
   const h = req.headers.get('authorization') || '';
-  if (h === `Bearer ${CRON_SECRET}`) return true;
+  if (CRON_SECRET && h === `Bearer ${CRON_SECRET}`) return true;
   const key = new URL(req.url).searchParams.get('key');
   return !!(key && CRON_SECRET && key === CRON_SECRET);
 }
@@ -41,11 +37,7 @@ export async function POST(req: NextRequest) { return run(req); }
 export async function GET(req: NextRequest) { return run(req); }
 
 async function run(req: NextRequest) {
-  const force = new URL(req.url).searchParams.get('force') === '1';
-  if (!authorized(req) && !force) {
-    // Vercel cron은 Authorization 헤더로 오므로 authorized 통과. 그 외는 차단.
-    if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
-  }
+  if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   await ensureServerFirebaseAuth();
 
   // 예약편지 봉인 해제 + 도착 알림도 이 크론에 얹음 (하루 4윈도우 커버 — Hobby 무료 유지).
@@ -68,27 +60,14 @@ async function run(req: NextRequest) {
 
   if (targets.length === 0) return NextResponse.json({ ok: true, sent: 0 });
 
-  // 양쪽(우댕/꼼이) 구독으로 발송
-  const results: any[] = [];
-  for (const to of ['우댕', '꼼이']) {
-    const subSnap = await getDoc(doc(db, 'pushSubscriptions', to));
-    if (!subSnap.exists()) continue;
-    const s = subSnap.data() as { endpoint: string; keys: { p256dh: string; auth: string } };
-    for (const t of targets) {
-      const payload = JSON.stringify({
-        title: `🔔 ${t.when} 일정 있어`,
-        body: `${OWNER_LABEL[t.owner] || ''} · ${t.title}`,
-        url: calendarHref(t.startDate, t.id),
-      });
-      try {
-        await webpush.sendNotification(s as any, payload);
-        results.push({ to, title: t.title, ok: true });
-      } catch (e: any) {
-        const status = e?.statusCode;
-        if (status === 404 || status === 410) { try { await deleteDoc(subSnap.ref); } catch {} }
-        results.push({ to, title: t.title, ok: false, status });
-      }
-    }
-  }
+  // 둘 다에게 — 앱 알림(APNs) 먼저, 웹 알림은 구독이 있을 때만(lib/notifyPartner.server.ts).
+  //   2026-12-25까지 웹 알림뿐이라 고른 「1일 전·1주일 전」이 폰에 한 번도 안 떴다.
+  const results = await Promise.all((['우댕', '꼼이'] as const).flatMap((to) => targets.map(async (t) => ({
+    to, id: t.id, ...(await notifyPartner(to, {
+      title: `🔔 ${t.when} 일정 있어`,
+      body: [OWNER_LABEL[t.owner], t.title].filter(Boolean).join(' · '),
+      url: calendarHref(t.startDate, t.id), threadId: 'calendar',
+    })),
+  }))));
   return NextResponse.json({ ok: true, sent: results.filter((r) => r.ok).length, results });
 }

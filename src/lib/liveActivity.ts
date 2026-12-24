@@ -39,14 +39,17 @@ export const WX_KEYS = ['wxMain', 'wxSub', 'wxLoc', 'wxScene', 'wxCaption', 'wxU
 /** 슈퍼 꿀됑 미션 칸(우댕 폰에만, lib/errandLive.server.ts) — 앱을 열어도 지우지 않는다(마지막 미션이 끝나면 서버가 지움). */
 export const MSN_KEYS = ['msnLeft', 'msnDone', 'msnTitle', 'msnDue'] as const;
 
-/** 미션을 빼고도 칸에 보여 줄 게 남아 있나(낙서 12시간·선물·날씨 칸·공기 회복). 없으면 칸을 닫는다. */
+/** 꼼TX 열차 줄이 아직 살아 있나(lib/commuteTrainLive 가 trUntil 을 적는다) */
+const hasTrain = (state: Record<string, unknown>, now: number) => typeof state.trUntil === 'number' && state.trUntil > now;
+
+/** 미션을 빼고도 칸에 보여 줄 게 남아 있나(낙서 12시간·선물·날씨 칸·공기 회복·꼼TX 열차). 없으면 칸을 닫는다. */
 export function hasNonMissionContent(state: Record<string, unknown> | null | undefined, now = Date.now()): boolean {
   if (!state) return false;
   const doodle = typeof state.doodle === 'string' && typeof state.doodleAt === 'number' && state.doodleAt >= now - 12 * 60 * 60 * 1000;
   const gift = Array.isArray(state.giftIds) && state.giftIds.length > 0;
   const wx = typeof state.wxUntil === 'number' && state.wxUntil > now;
   const better = typeof state.airBetterUntil === 'number' && state.airBetterUntil > now;
-  return doodle || gift || wx || better;
+  return doodle || gift || wx || better || hasTrain(state, now);   // 열차를 빼먹으면 마지막 미션을 끝낼 때 열차 칸까지 꺼진다(12/25)
 }
 
 /** 공기 회복만 보여 주는 칸은 종료해도 되는지 판단한다. */
@@ -60,7 +63,8 @@ export function shouldEndAirBetterActivity(
     && state.doodleAt >= now - 12 * 60 * 60 * 1000;
   const hasGift = Array.isArray(state.giftIds) && state.giftIds.length > 0;
   const hasMission = typeof state.msnLeft === 'number' && state.msnLeft > 0;   // 미션 칸은 공기 회복 30분 뒤에도 남아야 한다
-  return !hasFreshDoodle && !hasGift && !hasMission;
+  const hasWeather = typeof state.wxUntil === 'number' && state.wxUntil > now;
+  return !hasFreshDoodle && !hasGift && !hasMission && !hasWeather && !hasTrain(state, now);   // 출근 중 공기가 좋아져도 열차 칸은 그대로
 }
 
 export function mergeLiveActivityState(
