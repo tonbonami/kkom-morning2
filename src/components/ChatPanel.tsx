@@ -873,13 +873,30 @@ function LinkPreview({ url, mine }: { url: string; mine: boolean }) {
 function replyRefOf(m: ChatMessage): ReplyRef {
   const photo = !m.sticker && m.imageUrl ? (m.imageThumbs?.[0] || m.imageUrl) : null;
   const video = !m.sticker && !photo && m.videoUrl ? m.videoUrl : null;
-  return { id: m.id, from: m.from, text: preview(m), ...(m.sticker ? { sticker: m.sticker } : {}), ...(photo ? { image: photo } : {}), ...(video ? { video } : {}) };
+  const voice = !m.sticker && !photo && !video && m.audioUrl ? (m.audioDur ?? 0) : null;
+  return { id: m.id, from: m.from, text: preview(m), ...(m.sticker ? { sticker: m.sticker } : {}), ...(photo ? { image: photo } : {}), ...(video ? { video } : {}), ...(voice !== null ? { voice } : {}) };
 }
 // 그림이 보이면 「이모티콘」「사진」 글자는 빼고 같이 보낸 말만(「사진 3장」은 장 수가 뜻이 있어 둔다).
 function quoteText(r: ReplyRef, hasThumb: boolean): string {
   if (!hasThumb) return r.text;
-  if (r.text === '사진' || r.text === '동영상') return '';
+  if (r.text === '사진' || r.text === '동영상' || r.text === '음성 메시지') return '';
   return r.text.startsWith('이모티콘') ? r.text.slice(4).trim() : r.text;
+}
+// 인용 속 음성 메시지 — 그림이 없으니 말풍선처럼 🎤 + 작은 파형 + 길이를 알약 모양으로. 재생은 원본 톡에서.
+function QuoteVoice({ dur, size }: { dur: number | null; size: number }) {
+  if (dur === null) return null;
+  const h = Math.round(size * 0.8);
+  const bar = (i: number) => Math.round(h * (0.28 + ((i * 7) % 5) * 0.1));
+  return (
+    <span aria-label={`음성 메시지 ${fmtDur(dur)}`} className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[#FB7BA8]/15 text-[#FB7BA8]"
+      style={{ height: h, paddingLeft: h * 0.32, paddingRight: h * 0.4 }}>
+      <Mic style={{ width: h * 0.5, height: h * 0.5 }} strokeWidth={2.4} />
+      <span className="flex items-center gap-[2px]">
+        {Array.from({ length: 6 }).map((_, i) => <span key={i} className="w-[2px] rounded-full bg-current opacity-70" style={{ height: bar(i) }} />)}
+      </span>
+      {dur > 0 && <span className="font-bold tabular-nums" style={{ fontSize: Math.max(10, Math.round(h * 0.45)) }}>{fmtDur(dur)}</span>}
+    </span>
+  );
 }
 // 인용 속 동영상 — 따로 저장된 표지가 없어 말풍선처럼 첫 장면(#t=0.1)을 작게 + ▶ 표시. 소리·재생 없음.
 function QuoteVideo({ src, size }: { src: string | null; size: number }) {
@@ -1043,7 +1060,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const quotePhoto = (r: ReplyRef) => (quoteSticker(r) ? null : r.image || photoById.get(r.id) || null);
   const videoById = useMemo(() => new Map(messages.filter((m) => m.videoUrl).map((m) => [m.id, m.videoUrl as string])), [messages]);
   const quoteVideo = (r: ReplyRef) => (quoteSticker(r) || quotePhoto(r) ? null : r.video || videoById.get(r.id) || null);
-  const quoteHas = (r: ReplyRef) => !!(quoteSticker(r) || quotePhoto(r) || quoteVideo(r));
+  const voiceById = useMemo(() => new Map(messages.filter((m) => m.audioUrl).map((m) => [m.id, m.audioDur ?? 0])), [messages]);
+  const quoteVoice = (r: ReplyRef): number | null => (typeof r.voice === 'number' ? r.voice : voiceById.get(r.id) ?? null);
+  const quoteHas = (r: ReplyRef) => !!(quoteSticker(r) || quotePhoto(r) || quoteVideo(r)) || quoteVoice(r) !== null;
   const [stickerOpen, setStickerOpen] = useState(false);
   // 챗 테마(기기별) — 라이트/다크 팔레트를 따로 고른다(모드별 선택 기억). [[feedback-design-workflow]] 팔레트는 제미나이.
   const [lightThemeId, setLightThemeId] = useState('saidam');
@@ -2588,6 +2607,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                           <QuoteThumb src={quoteSticker(m.replyTo)} size={28} />
                           <QuoteThumb src={quotePhoto(m.replyTo)} size={28} photo />
                           <QuoteVideo src={quoteVideo(m.replyTo)} size={28} />
+                          <QuoteVoice dur={quoteVoice(m.replyTo)} size={28} />
                           {quoteText(m.replyTo, quoteHas(m.replyTo)) && <span className="min-w-0 truncate">{quoteText(m.replyTo, quoteHas(m.replyTo))}</span>}
                         </button>
                       )}
@@ -2813,6 +2833,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               <QuoteThumb src={quoteSticker(replyTo)} size={36} />
               <QuoteThumb src={quotePhoto(replyTo)} size={36} photo />
               <QuoteVideo src={quoteVideo(replyTo)} size={36} />
+              <QuoteVoice dur={quoteVoice(replyTo)} size={36} />
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-bold text-[#FB7BA8]">{replyLabel(replyTo.from)}</div>
                 {quoteText(replyTo, quoteHas(replyTo)) && <div className="text-[12px] text-slate-500 truncate">{quoteText(replyTo, quoteHas(replyTo))}</div>}
@@ -3463,6 +3484,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                       <QuoteThumb src={quoteSticker(replyTo)} size={20} />
                       <QuoteThumb src={quotePhoto(replyTo)} size={20} photo />
                       <QuoteVideo src={quoteVideo(replyTo)} size={20} />
+                      <QuoteVoice dur={quoteVoice(replyTo)} size={20} />
                       <span className="min-w-0 truncate">{quoteText(replyTo, quoteHas(replyTo))}</span>
                     </p>
                   )}

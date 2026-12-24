@@ -14,12 +14,14 @@ import { ref as sRef, uploadBytes, uploadBytesResumable, getDownloadURL, deleteO
 
 // sticker: 이모티콘 톡에 답장하면 그 그림 주소(인용에 초미니로 보이게 — 우댕 12/24 「인용되는 말이 이모티콘이라고만 떠서 뭔지 알 수 없어」).
 // image: 사진 톡에 답장하면 첫 장의 작은 판 주소(우댕 12/24 「사진도 작은 미리보기로」). video: 동영상 톡이면 그 영상 주소(첫 장면을 작게).
-export interface ReplyRef { id: string; from: string; text: string; sticker?: string; image?: string; video?: string }
+// voice: 음성 메시지면 그 길이(초) — 인용에 🎤 파형·길이를 작게.
+export interface ReplyRef { id: string; from: string; text: string; sticker?: string; image?: string; video?: string; voice?: number }
 const replyPayload = (r: ReplyRef) => ({
   id: r.id, from: r.from, text: r.text.slice(0, 80),
   ...(r.sticker ? { sticker: r.sticker.slice(0, 300) } : {}),
   ...(r.image && r.image.length <= 1000 ? { image: r.image } : {}),
   ...(r.video && r.video.length <= 1000 ? { video: r.video } : {}),
+  ...(typeof r.voice === 'number' && Number.isFinite(r.voice) ? { voice: Math.max(0, Math.min(3600, Math.round(r.voice))) } : {}),
 });
 
 export interface ChatMessage {
