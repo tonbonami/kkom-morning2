@@ -11,7 +11,7 @@ import { isDemo } from '@/lib/demo';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import SwipeReplyRow from '@/components/chat/SwipeReplyRow';
-import { X, Send, ImagePlus, Smile, CornerDownRight, Copy, Trash2, Pencil, Mic, Play, Pause, Bookmark, BookmarkCheck, Hourglass, Download, Loader2, Palette, Check, Sparkles, Plus, Keyboard, Search, ChevronLeft, ChevronRight, History, ChevronDown, ChevronUp, Tags, StickyNote } from 'lucide-react';
+import { X, Send, ImagePlus, Smile, CornerDownRight, Copy, Trash2, Pencil, Mic, Play, Pause, Link2, Bookmark, BookmarkCheck, Hourglass, Download, Loader2, Palette, Check, Sparkles, Plus, Keyboard, Search, ChevronLeft, ChevronRight, History, ChevronDown, ChevronUp, Tags, StickyNote } from 'lucide-react';
 import ChatHistorySheet from './ChatHistorySheet';
 import ChatSearchSheet from './ChatSearchSheet';
 import { ErrandChatCard, ErrandCallStrip } from './errand/ErrandChat';
@@ -805,39 +805,54 @@ function BigMinis({ srcs }: { srcs: string[] }) {
 //   인스타는 세로 사진(게시물 4:5, 릴스 9:16)이라 16:9로 자르면 반 넘게 잘린다 → 4:5 틀.
 //   인스타 썸네일은 서버가 미리보기 봇으로 받아와야 해서 1초쯤 걸린다 → 그동안 같은 크기 자리를 먼저 깔아 카드가 안 튄다.
 // 네이버 장소는 가게 카드처럼 「분류 · 동네 · 리뷰 n」 + 「네이버 지도」(lib/linkPreview — 우댕 11/18 공유 리스트와 같이). 긴 주소는 안 보인다.
-const ogCache = new Map<string, { title?: string; image?: string; site?: string; sub2?: string }>();
+type OgMeta = { title?: string; image?: string; site?: string; sub2?: string };
+const ogCache = new Map<string, OgMeta>();
+// 같은 주소를 카드·인용이 동시에 물으면 한 번만 받는다(받는 중인 약속을 같이 기다림).
+const ogLoading = new Map<string, Promise<OgMeta | null>>();
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+const ytThumb = (id: string) => `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
+function loadOg(url: string): Promise<OgMeta | null> {
+  const hit = ogCache.get(url);
+  if (hit) return Promise.resolve(hit);
+  const going = ogLoading.get(url);
+  if (going) return going;
+  const ytId = youTubeId(url);
+  const p = (async (): Promise<OgMeta | null> => {
+    try {
+      const r = await fetch(`/api/og-preview?url=${encodeURIComponent(url)}`);
+      if (!r.ok) return null;
+      const pv = normalizePreview(await r.json());
+      if (!pv) return null;
+      const isPlace = linkKindOf(url, pv) === 'place';
+      const m: OgMeta = {
+        title: pv.title || pv.place?.name,
+        image: pv.image || (ytId ? ytThumb(ytId) : undefined),
+        site: isPlace
+          ? [linkSubline(url, pv), typeof pv.place?.reviews === 'number' ? `리뷰 ${pv.place.reviews.toLocaleString('ko-KR')}` : ''].filter(Boolean).join(' · ')
+          : pv.siteName || hostOf(url),
+        ...(isPlace ? { sub2: '네이버 지도' } : {}),
+      };
+      ogCache.set(url, m);
+      return m;
+    } catch { return null; /* 미리보기 실패 무시 */ }
+    finally { ogLoading.delete(url); }
+  })();
+  ogLoading.set(url, p);
+  return p;
+}
 function LinkPreview({ url, mine }: { url: string; mine: boolean }) {
   const ytId = youTubeId(url);
   const ig = igPost(url);
-  const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } })();
-  const [meta, setMeta] = useState<{ title?: string; image?: string; site?: string; sub2?: string }>(() =>
-    ogCache.get(url) ?? (ytId ? { image: `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`, site: 'YouTube' } : {}));
+  const host = hostOf(url);
+  const [meta, setMeta] = useState<OgMeta>(() =>
+    ogCache.get(url) ?? (ytId ? { image: ytThumb(ytId), site: 'YouTube' } : {}));
   const [loading, setLoading] = useState(() => !ogCache.has(url));
   useEffect(() => {
     if (ogCache.has(url)) { setMeta(ogCache.get(url)!); setLoading(false); return; }
     let alive = true;
-    (async () => {
-      try {
-        const r = await fetch(`/api/og-preview?url=${encodeURIComponent(url)}`);
-        if (!r.ok) return;
-        const pv = normalizePreview(await r.json());
-        if (!pv) return;
-        const isPlace = linkKindOf(url, pv) === 'place';
-        const m = {
-          title: pv.title || pv.place?.name,
-          image: pv.image || (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : undefined),
-          site: isPlace
-            ? [linkSubline(url, pv), typeof pv.place?.reviews === 'number' ? `리뷰 ${pv.place.reviews.toLocaleString('ko-KR')}` : ''].filter(Boolean).join(' · ')
-            : pv.siteName || host,
-          ...(isPlace ? { sub2: '네이버 지도' } : {}),
-        };
-        ogCache.set(url, m);
-        if (alive) setMeta(m);
-      } catch { /* 미리보기 실패 무시 */ }
-      finally { if (alive) setLoading(false); }
-    })();
+    loadOg(url).then((m) => { if (alive && m) setMeta(m); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [url, ytId, host]);
+  }, [url]);
 
   const frame = ig ? 'aspect-[4/5]' : 'aspect-video';
   const playable = !!ytId || ig?.kind === 'reel' || ig?.kind === 'tv';
@@ -870,17 +885,102 @@ function LinkPreview({ url, mine }: { url: string; mine: boolean }) {
 }
 
 // 답장 인용 — 이모티콘이면 그림 주소도 같이 넣는다(인용에 초미니 그림, 우댕 12/24).
+// 글 톡(그림·사진·영상·음성 없는 것)이면 링크 주소(link)·미니 토큰 글(rich, 보낸 시각 at)도 같이(우댕 12/25).
+const RICH_ONE = new RegExp(RICH_RE.source);
+const hasRichToken = (text: string) => RICH_ONE.test(text);
 function replyRefOf(m: ChatMessage): ReplyRef {
   const photo = !m.sticker && m.imageUrl ? (m.imageThumbs?.[0] || m.imageUrl) : null;
   const video = !m.sticker && !photo && m.videoUrl ? m.videoUrl : null;
   const voice = !m.sticker && !photo && !video && m.audioUrl ? (m.audioDur ?? 0) : null;
-  return { id: m.id, from: m.from, text: preview(m), ...(m.sticker ? { sticker: m.sticker } : {}), ...(photo ? { image: photo } : {}), ...(video ? { video } : {}), ...(voice !== null ? { voice } : {}) };
+  const plain = !m.sticker && !m.imageUrl && !m.videoUrl && !m.audioUrl;
+  const link = plain ? firstUrl(m.text ?? '') : null;
+  const rich = plain && m.text && hasRichToken(m.text) ? m.text : null;
+  return {
+    id: m.id, from: m.from, text: preview(m),
+    ...(m.sticker ? { sticker: m.sticker } : {}), ...(photo ? { image: photo } : {}), ...(video ? { video } : {}), ...(voice !== null ? { voice } : {}),
+    ...(link ? { link } : {}),
+    ...(rich ? { rich, ...(m.createdAt ? { at: m.createdAt.getTime() } : {}) } : {}),
+  };
 }
-// 그림이 보이면 「이모티콘」「사진」 글자는 빼고 같이 보낸 말만(「사진 3장」은 장 수가 뜻이 있어 둔다).
+const LINK_TAGS = ['▶️ 유튜브 영상', '📷 인스타그램', '🔗 링크'];
+// 그림이 보이면 「이모티콘」「사진」「🔗 링크」 같은 글자는 빼고 같이 보낸 말만(「사진 3장」은 장 수가 뜻이 있어 둔다).
 function quoteText(r: ReplyRef, hasThumb: boolean): string {
   if (!hasThumb) return r.text;
   if (r.text === '사진' || r.text === '동영상' || r.text === '음성 메시지') return '';
+  for (const t of LINK_TAGS) if (r.text.endsWith(t)) return r.text.slice(0, -t.length).trim();
   return r.text.startsWith('이모티콘') ? r.text.slice(4).trim() : r.text;
+}
+// 인용 속 링크 — 링크 카드의 그림을 정사각으로 작게(유튜브·인스타 릴스는 ▶). 그림이 없으면 🔗 칸.
+function QuoteLink({ url, size }: { url: string | null; size: number }) {
+  const [got, setGot] = useState<{ u: string; m: OgMeta } | null>(null);
+  const [bad, setBad] = useState<string | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let alive = true;
+    loadOg(url).then((m) => { if (alive && m) setGot({ u: url, m }); });
+    return () => { alive = false; };
+  }, [url]);
+  if (!url) return null;
+  const yt = youTubeId(url);
+  const ig = igPost(url);
+  const meta = got?.u === url ? got.m : ogCache.get(url);
+  const raw = meta?.image || (yt ? ytThumb(yt) : undefined);
+  const img = raw && raw !== bad && /^(https:\/\/|\/)/.test(raw) ? raw : null;
+  const playable = !!yt || ig?.kind === 'reel' || ig?.kind === 'tv';
+  return (
+    <span className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-[5px] bg-[#FB7BA8]/15 text-[#FB7BA8]" style={{ height: size, width: size }}>
+      {img
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img src={img} alt="링크" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" onError={() => setBad(img)} />
+        : <Link2 aria-label="링크" style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={2.4} />}
+      {img && playable && (
+        <span className="absolute inset-0 flex items-center justify-center">
+          <Play className="text-white drop-shadow" style={{ width: size * 0.42, height: size * 0.42 }} fill="currentColor" strokeWidth={0} />
+        </span>
+      )}
+    </span>
+  );
+}
+// 링크만 보낸 톡의 인용 글 — 카드 제목(앞부분). 제목을 못 받으면 유튜브 영상·인스타그램·사이트 이름.
+function QuoteLinkTitle({ url }: { url: string }) {
+  const [got, setGot] = useState<{ u: string; t?: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadOg(url).then((m) => { if (alive && m) setGot({ u: url, t: m.title }); });
+    return () => { alive = false; };
+  }, [url]);
+  const title = (got?.u === url ? got.t : ogCache.get(url)?.title)?.trim();
+  return <>{title || (youTubeId(url) ? '유튜브 영상' : igPost(url) ? '인스타그램' : hostOf(url))}</>;
+}
+// 인용 속 글 미니 이모티콘 — 🐶·단어 대신 그 그림을 작게, 글 사이 제자리에. 미니만 보낸 톡이면 그림을 조금 크게.
+//   그림 고르는 법은 말풍선(renderRich·parseStickerTokens)과 같다: 보낸 사람별 → 꼼이미니 → (단어) 큰 그림(보낸 시각 판).
+//   움짤은 멈춘 그림. 주소는 옆 링크 칸이 보여 주니 글에서 뺀다.
+const URL_ALL = /https?:\/\/[^\s<]+/gi;
+function QuoteRich({ text, from, at, size }: { text: string; from: string; at?: number; size: number }) {
+  const segs: ({ t: string } | { src: string; alt: string })[] = [];
+  const re = new RegExp(RICH_RE.source, 'g');
+  let last = 0; let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) segs.push({ t: text.slice(last, m.index) });
+    let src: string | undefined;
+    if (m[1] !== undefined) src = MOOD_OPTIONS.find((o) => o.id === m![1])?.image;
+    else if (m[2] !== undefined) src = senderSticker(m[2], from) ?? MINI_BY_WORD[m[2]] ?? textStickerSrc(m[2], at == null ? null : new Date(at));
+    segs.push(src ? { src, alt: m[2] ?? '' } : { t: m[0] });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) segs.push({ t: text.slice(last) });
+  const words = segs.map((s) => ('t' in s ? s.t.replace(URL_ALL, ' ') : ''));
+  const only = words.every((w) => !w.trim());
+  const h = only ? size : Math.max(14, Math.round(size * 0.62));
+  return (
+    <>
+      {segs.map((s, i) => ('src' in s
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img key={i} src={isVideoSrc(s.src) ? posterOf(s.src) : drawerThumb(s.src)} alt={s.alt} draggable={false}
+            className="inline-block align-middle object-contain mx-[1px]" style={{ height: h, width: 'auto', maxWidth: h * 1.4 }} />
+        : <React.Fragment key={i}>{words[i].replace(/\s+/g, ' ')}</React.Fragment>))}
+    </>
+  );
 }
 // 인용 속 음성 메시지 — 그림이 없으니 말풍선처럼 🎤 + 작은 파형 + 길이를 알약 모양으로. 재생은 원본 톡에서.
 function QuoteVoice({ dur, size }: { dur: number | null; size: number }) {
@@ -1062,7 +1162,26 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   const quoteVideo = (r: ReplyRef) => (quoteSticker(r) || quotePhoto(r) ? null : r.video || videoById.get(r.id) || null);
   const voiceById = useMemo(() => new Map(messages.filter((m) => m.audioUrl).map((m) => [m.id, m.audioDur ?? 0])), [messages]);
   const quoteVoice = (r: ReplyRef): number | null => (typeof r.voice === 'number' ? r.voice : voiceById.get(r.id) ?? null);
-  const quoteHas = (r: ReplyRef) => !!(quoteSticker(r) || quotePhoto(r) || quoteVideo(r)) || quoteVoice(r) !== null;
+  // 링크·글 속 미니 이모티콘도 같은 식(12/25) — 새 답장은 replyTo.link·rich, 예전 답장은 불러온 원본 글에서.
+  const plainMsgs = useMemo(() => messages.filter((m) => m.text && !m.sticker && !m.imageUrl && !m.videoUrl && !m.audioUrl), [messages]);
+  const linkById = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const m of plainMsgs) { const u = firstUrl(m.text); if (u) out.set(m.id, u); }
+    return out;
+  }, [plainMsgs]);
+  const richById = useMemo(() => new Map(plainMsgs.filter((m) => hasRichToken(m.text)).map((m) => [m.id, { text: m.text, at: m.createdAt?.getTime() }])), [plainMsgs]);
+  const quoteLink = (r: ReplyRef) => r.link || linkById.get(r.id) || null;
+  const quoteRich = (r: ReplyRef): { text: string; at?: number } | null => (r.rich ? { text: r.rich, at: r.at } : richById.get(r.id) ?? null);
+  const quoteHas = (r: ReplyRef) => !!(quoteSticker(r) || quotePhoto(r) || quoteVideo(r) || quoteLink(r)) || quoteVoice(r) !== null;
+  // 인용 글 자리 — 미니가 든 글이면 그림 섞어서, 링크만이면 카드 제목, 아니면 글(그림이 보이면 「사진」 같은 말은 뺀 것).
+  const quoteBody = (r: ReplyRef, size: number): React.ReactNode => {
+    const rich = quoteRich(r);
+    if (rich) return <QuoteRich text={rich.text} from={r.from} at={rich.at} size={size} />;
+    const t = quoteText(r, quoteHas(r));
+    if (t) return t;
+    const link = quoteLink(r);
+    return link ? <QuoteLinkTitle url={link} /> : null;
+  };
   const [stickerOpen, setStickerOpen] = useState(false);
   // 챗 테마(기기별) — 라이트/다크 팔레트를 따로 고른다(모드별 선택 기억). [[feedback-design-workflow]] 팔레트는 제미나이.
   const [lightThemeId, setLightThemeId] = useState('saidam');
@@ -2608,7 +2727,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                           <QuoteThumb src={quotePhoto(m.replyTo)} size={28} photo />
                           <QuoteVideo src={quoteVideo(m.replyTo)} size={28} />
                           <QuoteVoice dur={quoteVoice(m.replyTo)} size={28} />
-                          {quoteText(m.replyTo, quoteHas(m.replyTo)) && <span className="min-w-0 truncate">{quoteText(m.replyTo, quoteHas(m.replyTo))}</span>}
+                          <QuoteLink url={quoteLink(m.replyTo)} size={28} />
+                          {(() => { const b = quoteBody(m.replyTo, 28); return b ? <span className="min-w-0 truncate">{b}</span> : null; })()}
                         </button>
                       )}
 
@@ -2834,9 +2954,10 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               <QuoteThumb src={quotePhoto(replyTo)} size={36} photo />
               <QuoteVideo src={quoteVideo(replyTo)} size={36} />
               <QuoteVoice dur={quoteVoice(replyTo)} size={36} />
+              <QuoteLink url={quoteLink(replyTo)} size={36} />
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-bold text-[#FB7BA8]">{replyLabel(replyTo.from)}</div>
-                {quoteText(replyTo, quoteHas(replyTo)) && <div className="text-[12px] text-slate-500 truncate">{quoteText(replyTo, quoteHas(replyTo))}</div>}
+                {(() => { const b = quoteBody(replyTo, 28); return b ? <div className="text-[12px] text-slate-500 truncate">{b}</div> : null; })()}
               </div>
               <button onClick={() => setReplyTo(null)} aria-label="답장 취소" className="text-slate-400"><X size={16} /></button>
             </div>
@@ -3485,7 +3606,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                       <QuoteThumb src={quotePhoto(replyTo)} size={20} photo />
                       <QuoteVideo src={quoteVideo(replyTo)} size={20} />
                       <QuoteVoice dur={quoteVoice(replyTo)} size={20} />
-                      <span className="min-w-0 truncate">{quoteText(replyTo, quoteHas(replyTo))}</span>
+                      <QuoteLink url={quoteLink(replyTo)} size={20} />
+                      <span className="min-w-0 truncate">{quoteBody(replyTo, 20)}</span>
                     </p>
                   )}
                   <div className="flex gap-2">

@@ -15,13 +15,24 @@ import { ref as sRef, uploadBytes, uploadBytesResumable, getDownloadURL, deleteO
 // sticker: 이모티콘 톡에 답장하면 그 그림 주소(인용에 초미니로 보이게 — 우댕 12/24 「인용되는 말이 이모티콘이라고만 떠서 뭔지 알 수 없어」).
 // image: 사진 톡에 답장하면 첫 장의 작은 판 주소(우댕 12/24 「사진도 작은 미리보기로」). video: 동영상 톡이면 그 영상 주소(첫 장면을 작게).
 // voice: 음성 메시지면 그 길이(초) — 인용에 🎤 파형·길이를 작게.
-export interface ReplyRef { id: string; from: string; text: string; sticker?: string; image?: string; video?: string; voice?: number }
+// link: 링크 톡이면 그 주소 — 인용에 링크 카드의 작은 그림 + 제목(우댕 12/25 「둘다 바꿔」).
+// rich·at: 글 속 미니 이모티콘이 든 톡이면 토큰 그대로의 글과 보낸 시각(ms) — 인용에도 미니 그림을 작게.
+//   (단어) 그림은 보낸 시각으로 판을 고르기 때문에 at 이 같이 있어야 한다. text 는 옛 앱을 위해 🐶·단어로 둔다.
+export interface ReplyRef { id: string; from: string; text: string; sticker?: string; image?: string; video?: string; voice?: number; link?: string; rich?: string; at?: number }
+/** 미니 토큰이 든 글을 n자 안으로 — 끝에 반쯤 잘린 토큰(「[[e:ha」「(사랑」)은 떼어 낸다. */
+export function clipRich(text: string, n = 200): string {
+  if (text.length <= n) return text;
+  return text.slice(0, n).replace(/\[\[[^\]]*\]?$/, '').replace(/\([^()\s]*$/, '');
+}
 const replyPayload = (r: ReplyRef) => ({
   id: r.id, from: r.from, text: r.text.slice(0, 80),
   ...(r.sticker ? { sticker: r.sticker.slice(0, 300) } : {}),
   ...(r.image && r.image.length <= 1000 ? { image: r.image } : {}),
   ...(r.video && r.video.length <= 1000 ? { video: r.video } : {}),
   ...(typeof r.voice === 'number' && Number.isFinite(r.voice) ? { voice: Math.max(0, Math.min(3600, Math.round(r.voice))) } : {}),
+  ...(r.link && r.link.length <= 1000 && /^https?:\/\//i.test(r.link) ? { link: r.link } : {}),
+  ...(r.rich ? { rich: clipRich(r.rich) } : {}),
+  ...(typeof r.at === 'number' && Number.isFinite(r.at) ? { at: Math.round(r.at) } : {}),
 });
 
 export interface ChatMessage {
