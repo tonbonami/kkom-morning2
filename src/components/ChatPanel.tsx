@@ -872,13 +872,26 @@ function LinkPreview({ url, mine }: { url: string; mine: boolean }) {
 // 답장 인용 — 이모티콘이면 그림 주소도 같이 넣는다(인용에 초미니 그림, 우댕 12/24).
 function replyRefOf(m: ChatMessage): ReplyRef {
   const photo = !m.sticker && m.imageUrl ? (m.imageThumbs?.[0] || m.imageUrl) : null;
-  return { id: m.id, from: m.from, text: preview(m), ...(m.sticker ? { sticker: m.sticker } : {}), ...(photo ? { image: photo } : {}) };
+  const video = !m.sticker && !photo && m.videoUrl ? m.videoUrl : null;
+  return { id: m.id, from: m.from, text: preview(m), ...(m.sticker ? { sticker: m.sticker } : {}), ...(photo ? { image: photo } : {}), ...(video ? { video } : {}) };
 }
 // 그림이 보이면 「이모티콘」「사진」 글자는 빼고 같이 보낸 말만(「사진 3장」은 장 수가 뜻이 있어 둔다).
 function quoteText(r: ReplyRef, hasThumb: boolean): string {
   if (!hasThumb) return r.text;
-  if (r.text === '사진') return '';
+  if (r.text === '사진' || r.text === '동영상') return '';
   return r.text.startsWith('이모티콘') ? r.text.slice(4).trim() : r.text;
+}
+// 인용 속 동영상 — 따로 저장된 표지가 없어 말풍선처럼 첫 장면(#t=0.1)을 작게 + ▶ 표시. 소리·재생 없음.
+function QuoteVideo({ src, size }: { src: string | null; size: number }) {
+  if (!src || !/^(https:\/\/|\/)/.test(src)) return null;
+  return (
+    <span className="relative shrink-0 overflow-hidden rounded-[5px] bg-black/70" style={{ height: size, width: size }}>
+      <video src={`${src}#t=0.1`} muted playsInline preload="metadata" aria-label="동영상" className="pointer-events-none h-full w-full object-cover" />
+      <span className="absolute inset-0 flex items-center justify-center">
+        <Play className="text-white drop-shadow" style={{ width: size * 0.42, height: size * 0.42 }} fill="currentColor" strokeWidth={0} />
+      </span>
+    </span>
+  );
 }
 // 인용 속 초미니 그림 — 이모티콘은 모양 그대로(움짤은 멈춘 그림: 동영상은 표지, sai-anim 은 -still),
 //   사진(photo)은 정사각으로 잘라 둥근 모서리.
@@ -1028,7 +1041,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   // 사진 인용도 같은 식 — 새 답장은 replyTo.image(작은 판), 예전 답장은 원본 톡의 첫 장.
   const photoById = useMemo(() => new Map(messages.filter((m) => m.imageUrl && !m.sticker).map((m) => [m.id, (m.imageThumbs?.[0] || m.imageUrl) as string])), [messages]);
   const quotePhoto = (r: ReplyRef) => (quoteSticker(r) ? null : r.image || photoById.get(r.id) || null);
-  const quoteHas = (r: ReplyRef) => !!(quoteSticker(r) || quotePhoto(r));
+  const videoById = useMemo(() => new Map(messages.filter((m) => m.videoUrl).map((m) => [m.id, m.videoUrl as string])), [messages]);
+  const quoteVideo = (r: ReplyRef) => (quoteSticker(r) || quotePhoto(r) ? null : r.video || videoById.get(r.id) || null);
+  const quoteHas = (r: ReplyRef) => !!(quoteSticker(r) || quotePhoto(r) || quoteVideo(r));
   const [stickerOpen, setStickerOpen] = useState(false);
   // 챗 테마(기기별) — 라이트/다크 팔레트를 따로 고른다(모드별 선택 기억). [[feedback-design-workflow]] 팔레트는 제미나이.
   const [lightThemeId, setLightThemeId] = useState('saidam');
@@ -2572,6 +2587,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                           <span className="shrink-0">·</span>
                           <QuoteThumb src={quoteSticker(m.replyTo)} size={28} />
                           <QuoteThumb src={quotePhoto(m.replyTo)} size={28} photo />
+                          <QuoteVideo src={quoteVideo(m.replyTo)} size={28} />
                           {quoteText(m.replyTo, quoteHas(m.replyTo)) && <span className="min-w-0 truncate">{quoteText(m.replyTo, quoteHas(m.replyTo))}</span>}
                         </button>
                       )}
@@ -2796,6 +2812,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
               <div className="w-1 self-stretch rounded-full bg-[#FB7BA8]" />
               <QuoteThumb src={quoteSticker(replyTo)} size={36} />
               <QuoteThumb src={quotePhoto(replyTo)} size={36} photo />
+              <QuoteVideo src={quoteVideo(replyTo)} size={36} />
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-bold text-[#FB7BA8]">{replyLabel(replyTo.from)}</div>
                 {quoteText(replyTo, quoteHas(replyTo)) && <div className="text-[12px] text-slate-500 truncate">{quoteText(replyTo, quoteHas(replyTo))}</div>}
@@ -3445,6 +3462,7 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                       <span className="shrink-0">↪ {replyLabel(replyTo.from)} ·</span>
                       <QuoteThumb src={quoteSticker(replyTo)} size={20} />
                       <QuoteThumb src={quotePhoto(replyTo)} size={20} photo />
+                      <QuoteVideo src={quoteVideo(replyTo)} size={20} />
                       <span className="min-w-0 truncate">{quoteText(replyTo, quoteHas(replyTo))}</span>
                     </p>
                   )}
