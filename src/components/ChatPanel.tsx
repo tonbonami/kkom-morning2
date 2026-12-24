@@ -869,6 +869,23 @@ function LinkPreview({ url, mine }: { url: string; mine: boolean }) {
   );
 }
 
+// 답장 인용 — 이모티콘이면 그림 주소도 같이 넣는다(인용에 초미니 그림, 우댕 12/24).
+function replyRefOf(m: ChatMessage): ReplyRef {
+  return { id: m.id, from: m.from, text: preview(m), ...(m.sticker ? { sticker: m.sticker } : {}) };
+}
+// 그림이 보이면 「이모티콘」 글자는 빼고 같이 보낸 말만.
+function quoteText(r: ReplyRef, hasThumb: boolean): string {
+  if (!hasThumb) return r.text;
+  return r.text.startsWith('이모티콘') ? r.text.slice(4).trim() : r.text;
+}
+// 인용 속 초미니 이모티콘 — 움짤은 멈춘 그림(동영상은 표지, sai-anim 은 -still)으로.
+function QuoteThumb({ src, size }: { src: string | null; size: number }) {
+  if (!src || !/^(https:\/\/|\/)/.test(src)) return null;
+  const still = isVideoSrc(src) ? posterOf(src) : drawerThumb(src);
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={still} alt="이모티콘" draggable={false} className="shrink-0 object-contain" style={{ height: size, width: 'auto', maxWidth: size * 1.4 }} />;
+}
+
 export function preview(m: ChatMessage): string {
   if (m.sticker) return m.text?.trim() ? `이모티콘 ${m.text.trim().slice(0, 40)}` : '이모티콘';
   if (m.videoUrl) return '동영상';
@@ -998,6 +1015,9 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
   // 연습 모드(?practice=1)에서 보낸 묶음 사진 — 내 화면에만 잠깐 보인다(격자·넘겨 보기·지우기를 진짜 대화방 없이 확인).
   const [practiceEcho, setPracticeEcho] = useState<ChatMessage[]>([]);
   const messages = useMemo(() => (practiceEcho.length ? [...messagesIn, ...practiceEcho] : messagesIn), [messagesIn, practiceEcho]);
+  // 답장 인용의 이모티콘 — 새 답장은 replyTo.sticker, 예전 답장은 불러온 톡 중 원본을 찾아 그림을 쓴다.
+  const stickerById = useMemo(() => new Map(messages.filter((m) => m.sticker).map((m) => [m.id, m.sticker as string])), [messages]);
+  const quoteSticker = (r: ReplyRef) => r.sticker || stickerById.get(r.id) || null;
   const [stickerOpen, setStickerOpen] = useState(false);
   // 챗 테마(기기별) — 라이트/다크 팔레트를 따로 고른다(모드별 선택 기억). [[feedback-design-workflow]] 팔레트는 제미나이.
   const [lightThemeId, setLightThemeId] = useState('saidam');
@@ -2269,8 +2289,8 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
     tapRef.current = { id: m.id, t: setTimeout(() => { tapRef.current = null; setActionMsg((cur) => (cur?.id === m.id ? null : m)); }, 260) };
   };
   const doReact = (emoji: string) => { if (actionMsg) toggleReaction(actionMsg.id, meKey, emoji); setActionMsg(null); };
-  const doReply = () => { if (actionMsg) setReplyTo({ id: actionMsg.id, from: actionMsg.from, text: preview(actionMsg) }); setActionMsg(null); taRef.current?.focus(); };
-  const replyFromSwipe = (m: ChatMessage) => { if (tapRef.current) { clearTimeout(tapRef.current.t); tapRef.current = null; } setStickerOpen(false); setReplyTo({ id: m.id, from: m.from, text: preview(m) }); setActionMsg(null); taRef.current?.focus(); };
+  const doReply = () => { if (actionMsg) setReplyTo(replyRefOf(actionMsg)); setActionMsg(null); taRef.current?.focus(); };
+  const replyFromSwipe = (m: ChatMessage) => { if (tapRef.current) { clearTimeout(tapRef.current.t); tapRef.current = null; } setStickerOpen(false); setReplyTo(replyRefOf(m)); setActionMsg(null); taRef.current?.focus(); };
   const doCopy = () => { if (actionMsg?.text) navigator.clipboard?.writeText(actionMsg.text).catch(() => {}); setActionMsg(null); };
   // 노트에 담기(12/8 사이담에서 가져옴) — 내 것·상대 것 글자 말풍선 모두. 「나만 보는 노트」에 새 노트로만 쓰고
   //   상대 알림·읽음·반응은 건드리지 않는다. 미니 이모티콘 토큰은 노트에서 글자로 보이니 뺀다.
@@ -2535,9 +2555,12 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                         <button type="button"
                           onClick={(e) => { e.stopPropagation(); if (m.replyTo) jumpToMessage(m.replyTo.id); }}
                           aria-label="답장한 원본 메시지로 이동"
-                          className="mb-1 block max-w-[70%] truncate border-l-2 pl-2 text-left text-[11px] text-slate-400 opacity-80 active:opacity-100 transition-opacity"
+                          className="mb-1 flex max-w-[70%] items-center gap-1 border-l-2 pl-2 text-left text-[11px] text-slate-400 opacity-80 active:opacity-100 transition-opacity"
                           style={{ borderColor: mine ? '#FB7BA8' : 'rgba(148,163,184,0.55)' }}>
-                          <span className="font-bold">{m.replyTo.from}</span> · {m.replyTo.text}
+                          <span className="shrink-0 font-bold">{m.replyTo.from}</span>
+                          <span className="shrink-0">·</span>
+                          <QuoteThumb src={quoteSticker(m.replyTo)} size={28} />
+                          {quoteText(m.replyTo, !!quoteSticker(m.replyTo)) && <span className="min-w-0 truncate">{quoteText(m.replyTo, !!quoteSticker(m.replyTo))}</span>}
                         </button>
                       )}
 
@@ -2759,9 +2782,10 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
           {replyTo && (
             <div className="mx-3 mb-1 flex items-center gap-2 rounded-xl bg-black/5 px-3 py-2">
               <div className="w-1 self-stretch rounded-full bg-[#FB7BA8]" />
+              <QuoteThumb src={quoteSticker(replyTo)} size={36} />
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-bold text-[#FB7BA8]">{replyLabel(replyTo.from)}</div>
-                <div className="text-[12px] text-slate-500 truncate">{replyTo.text}</div>
+                {quoteText(replyTo, !!quoteSticker(replyTo)) && <div className="text-[12px] text-slate-500 truncate">{quoteText(replyTo, !!quoteSticker(replyTo))}</div>}
               </div>
               <button onClick={() => setReplyTo(null)} aria-label="답장 취소" className="text-slate-400"><X size={16} /></button>
             </div>
@@ -3404,7 +3428,11 @@ export default function ChatPanel({ me, partner, messages: messagesIn, open, onC
                     </div>
                   )}
                   {replyTo && (
-                    <p className="mb-3 truncate text-[12px] font-semibold text-slate-400">↪ {replyLabel(replyTo.from)} · {replyTo.text}</p>
+                    <p className="mb-3 flex items-center gap-1 text-[12px] font-semibold text-slate-400">
+                      <span className="shrink-0">↪ {replyLabel(replyTo.from)} ·</span>
+                      <QuoteThumb src={quoteSticker(replyTo)} size={20} />
+                      <span className="min-w-0 truncate">{quoteText(replyTo, !!quoteSticker(replyTo))}</span>
+                    </p>
                   )}
                   <div className="flex gap-2">
                     <button onClick={closePhotoAsk}

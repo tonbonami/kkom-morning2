@@ -12,7 +12,9 @@ import { isPractice, practiceBlocked } from './practice';
 import { isDemo, settleDemoWrite } from './demo';
 import { ref as sRef, uploadBytes, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 
-export interface ReplyRef { id: string; from: string; text: string }
+// sticker: 이모티콘 톡에 답장하면 그 그림 주소(인용에 초미니로 보이게 — 우댕 12/24 「인용되는 말이 이모티콘이라고만 떠서 뭔지 알 수 없어」).
+export interface ReplyRef { id: string; from: string; text: string; sticker?: string }
+const replyPayload = (r: ReplyRef) => ({ id: r.id, from: r.from, text: r.text.slice(0, 80), ...(r.sticker ? { sticker: r.sticker.slice(0, 300) } : {}) });
 
 export interface ChatMessage {
   id: string;
@@ -96,7 +98,7 @@ async function queueMessage(
   if (sticker) payload.sticker = sticker;
   if (audio) { payload.audioUrl = audio.url; payload.audioDur = audio.dur; }
   if (video) { payload.videoUrl = video.url; if (video.dur != null) payload.videoDur = video.dur; }
-  if (replyTo) payload.replyTo = { id: replyTo.id, from: replyTo.from, text: replyTo.text.slice(0, 80) };
+  if (replyTo) payload.replyTo = replyPayload(replyTo);
   // 링크는 잠금화면에도 주소 대신 종류 라벨로.
   const linkUrl = firstUrl(clipped);
   const withLinkLabel = linkUrl
@@ -308,7 +310,7 @@ export async function sendPhotos(
     imageThumbs: list.map((x) => x.thumbUrl || x.url),
   };
   if (list.length > 1) payload.imageUrls = list.map((x) => x.url);
-  if (replyTo) payload.replyTo = { id: replyTo.id, from: replyTo.from, text: replyTo.text.slice(0, 80) };
+  if (replyTo) payload.replyTo = replyPayload(replyTo);
   // 못 보낸 톡 보관함을 거친다(아래 enqueue) — 끊긴 동안 앱을 다시 켜도 사진 톡이 사라지지 않게.
   await enqueue(from, payload, list.length > 1 ? `사진 ${list.length}장을 보냈어 📷` : '사진을 보냈어 📷');
 }

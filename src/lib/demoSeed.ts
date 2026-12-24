@@ -59,6 +59,8 @@ export async function seedDemo(db: Firestore): Promise<number> {
     if (i === 6) { data.imageUrl = '/demo/demo-sunset.jpg'; data.starred = true; data.reactions = { udaeng: '💛', kkomi: '🥰' }; }
     if (i === 9) data.imageUrl = '/demo/demo-pasta.jpg';
     if (i === 3) data.sticker = '/emo/kkuldaeng/02-saranghae.webp';
+    // 예전 모양 답장(그림 주소 없이 글만) — 인용에 원본 이모티콘이 초미니로 보이는지 시연(12/24)
+    if (i === 4) data.replyTo = { id: 'demo-message-04', from: chat[3][0], text: '이모티콘' };
     add(['messages', `demo-message-${String(i + 1).padStart(2, '0')}`], data);
   });
   add(['chatReads', 'udaeng'], { at: Timestamp.now() });
