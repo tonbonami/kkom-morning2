@@ -42,5 +42,17 @@ PATH="/opt/homebrew/opt/openjdk/bin:$PATH" firebase emulators:exec \
 1. 규칙 시험 + 화면 점검: `npm run build && scripts/emu.sh "node tests/rules/members-check.mjs && RULES=locked node tests/rules/notes-rules-check.mjs && node scripts/screen-robot.mjs"` — 모든 화면을 두 사람으로 열고 꼼톡을 주고받아 본다. 「권한 거절」이 하나라도 나오면 켜지 않는다.
 2. 두 폰 로그인: `presence/{이름}` 의 `authed` 가 둘 다 true 이고 `authedAt` 이 최근인지.
 3. 켠 뒤: 열쇠 없이 읽기가 403 인지, 두 폰에서 꼼톡 한 번씩, 위젯·워치 한 번.
+4. 워치·위젯·잠금화면 답장은 빌드 94부터 열쇠를 제대로 들고 간다 — 두 폰이 94로 올라간 뒤 한 번 열고, 워치 앱도 한 번 연다.
+
+## 서버로 보내는 쓰기(/api, 2026-12-25 추가)
+
+- 앱이 보내는 요청에 로그인 열쇠가 실린다(`lib/apiFetch.ts`). 서버는 지금은 세기만 한다(`lib/apiGuard.server.ts`).
+- 센 숫자: `firebase database:get /ops/callers --project kkom-morning`. 날짜마다 `nokey` 가 며칠 동안 거의 0이면 Vercel 환경 변수 `API_AUTH_REQUIRED=1` 을 넣고 새로 배포한다. 되돌릴 땐 지우고 다시 배포한다.
+- 고장 기록도 같은 자리(`/ops/cron`, `/ops/alerts`, `/ops/client`).
+
+## 앱이 먼저 열리는 것과 잠금(2026-12-25 추가)
+
+- 지난번에 로그인된 폰은 확인을 기다리지 않고 홈부터 연다(`AuthGate`, 폰에 남긴 표시 `kk-authed`). 저장소는 확인이 끝날 때까지 스스로 기다렸다 읽으므로 잠근 뒤에도 「권한 거절」이 나지 않는다(잠긴 규칙 에뮬레이터에서 34화면 × 두 사람 확인).
+- 저장된 열쇠가 사라진 폰은 새로 받은 뒤 한 번만 새로 열린다.
 
 화면 점검 로봇은 이 맥 밖으로 못 나가게 막아 둔 브라우저로만 돈다. 그 장치(`--host-resolver-rules`, 자가 확인)를 빼지 말 것.
