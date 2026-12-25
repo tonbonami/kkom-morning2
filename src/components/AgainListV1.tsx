@@ -23,6 +23,7 @@ export interface AgainItem {
   by: '우댕' | '꼼이';
   sentBy: '우댕' | '꼼이';
   sentAt: Date;
+  photoUrls?: string[];
 }
 
 interface Props {
@@ -118,8 +119,8 @@ function AgainCard({
       >
         {/* Left: image or icon */}
         <div className="shrink-0">
-          {item.preview?.image ? (
-            <img src={item.preview.image} alt="" className="w-14 h-14 rounded-2xl object-cover shadow-sm" draggable={false} />
+          {item.photoUrls?.[0] || item.preview?.image ? (
+            <img src={item.photoUrls?.[0] || item.preview?.image} alt="" className="w-14 h-14 rounded-2xl object-cover shadow-sm" draggable={false} />
           ) : (
             <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-sm ${CATEGORY_COLORS[item.category]}`}>
               {categoryIcon(item.category)}

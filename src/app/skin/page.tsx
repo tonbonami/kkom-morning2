@@ -18,6 +18,7 @@ import {
 } from '@/lib/skinClient';
 import { isPractice } from '@/lib/practice';
 import { isDemo } from '@/lib/demo';
+import { useToday } from '@/lib/useToday';
 
 // 저장 전 기록을 폰에도 적어 둔다(앱이 꺼지거나 저장이 실패해도 다시 열면 되살림 — 우댕: 기록이 절대 날아가면 안 됨)
 const draftKey = (date: string) => `${isPractice() || isDemo() ? 'kk-skin-draft-demo' : 'kk-skin-draft'}:${date}`;
@@ -30,19 +31,28 @@ function readLocalDraft(date: string, serverUpdatedAt?: string): SkinDraft | nul
     return draft?.date === date ? draft : null;
   } catch { return null; }
 }
+// 사진을 올리면 서버 기록 시각이 새로워진다 — 그대로 두면 다시 열 때 「서버 것이 더 새롭다」며 아직 저장 안 한 글을 버린다.
+function touchLocalDraft(date: string) {
+  try {
+    const raw = localStorage.getItem(draftKey(date));
+    if (raw) localStorage.setItem(draftKey(date), JSON.stringify({ ...JSON.parse(raw), at: Date.now() }));
+  } catch {}
+}
 const RESTORED_MSG = '저장 안 된 기록을 되살렸어요 — 저장을 눌러 주세요';
 
 type Gate = 'loading' | 'locked' | 'open';
 
 export default function SkinJournalPage() {
   const router = useRouter();
-  const today = useMemo(() => kstToday(), []);
+  const today = useToday();   // 다음 날 그대로 다시 열어도 어제 칸에 적지 않게
   const [gate, setGate] = useState<Gate>('loading');
   const [role, setRole] = useState<SkinRole | null>(null);
   const readOnly = role !== 'kkomi';
   const [pinStatus, setPinStatus] = useState<'idle' | 'checking' | 'bad' | 'locked'>('idle');
   const [logs, setLogs] = useState<Record<string, SkinLog>>({});
   const [selected, setSelected] = useState(today);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const [draft, setDraft] = useState<SkinDraft>(() => draftFrom(today));
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -86,7 +96,8 @@ export default function SkinJournalPage() {
     try {
       for (const f of list) {
         const p = await uploadSkinPhoto(date, f, slot);
-        setPhotos((cur) => [...cur, p]);
+        touchLocalDraft(date);
+        if (selectedRef.current === date) setPhotos((cur) => [...cur, p]);
         // 달력 사진 표시가 새로고침 없이 바로 뜨게(서버도 사진을 올리면 그날 기록을 만든다)
         setLogs((m) => {
           const l = m[date] ?? emptyLog(date, new Date().toISOString());
@@ -114,7 +125,7 @@ export default function SkinJournalPage() {
     if (readOnly) { showReadOnly(); return; }
     setPhotos((cur) => cur.filter((p) => p.id !== id));
     setLogs((m) => (m[selected] ? { ...m, [selected]: { ...m[selected], photos: (m[selected].photos ?? []).filter((p) => p.id !== id) } } : m));
-    await deleteSkinPhoto(selected, id).catch(() => {});
+    await deleteSkinPhoto(selected, id).then(() => touchLocalDraft(selected)).catch(() => {});
   };
 
   // 고른 날 폼 채우기 — 폰에 저장 안 된 기록이 서버 것보다 새로우면 그걸 되살린다
@@ -142,7 +153,12 @@ export default function SkinJournalPage() {
       const more = await fetchSkinLogs(`${ym}-01`, last);
       if (more) { more.forEach((l) => { map[l.date] = l; }); loadedMonths.current.add(ym); }
     }
-    setLogs(map);
+    // 새로 받는 사이 저장했거나 옛 달을 받아 둔 것은 지키고, 더 새로운 것만 바꾼다
+    setLogs((m) => {
+      const next = { ...m };
+      for (const l of Object.values(map)) if (!next[l.date] || (next[l.date].updatedAt ?? '') <= (l.updatedAt ?? '')) next[l.date] = l;
+      return next;
+    });
     if (!loadedRef.current) {
       loadedRef.current = true;
       setSelected(start);
@@ -245,6 +261,31 @@ export default function SkinJournalPage() {
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onHide);
     return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide); };
+  }, []);
+  // 날이 바뀐 뒤 앱을 다시 열면 오늘 칸으로 — 어제 적던 것은 먼저 저장하고 넘어간다(보고 있는 동안엔 안 옮긴다).
+  const openedDay = useRef(today);   // 「오늘」이라서 열려 있는 날
+  const roll = useRef<() => void>(() => {});
+  roll.current = () => {
+    const now = kstToday();
+    if (gate !== 'open' || saving || now === openedDay.current) return;
+    const wasToday = selected === openedDay.current;
+    if (!wasToday) { openedDay.current = now; return; }
+    void (async () => {
+      if (dirty && !readOnly && !(await onSave())) return;   // 저장을 못 했으면 그대로 두고 다음에 다시
+      openedDay.current = now;
+      setSelected(now);
+      openDay(now, logs);
+      setCalYm(monthOf(now));
+    })();
+  };
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      if (hiddenAt && Date.now() - hiddenAt > 5 * 60_000) roll.current();   // 잠깐 다른 앱을 본 것이면 쓰던 날에 둔다
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
   const leave = async (href: string) => {
     if (dirty && !readOnly && !(await onSave())) return;

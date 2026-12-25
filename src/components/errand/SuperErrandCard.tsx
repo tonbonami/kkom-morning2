@@ -8,7 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import {
   subscribeErrands, subscribeCelebrations, markCelebrationSeen, errandBoard, openErrandSheet,
-  markPendingDone, undoPendingDone, pendingIds, subscribePending, inTodayBundle, SUPER_KKUL_IMG,
+  markPendingDone, undoPendingDone, pendingIds, subscribePending, resendDone, isUnsent, inTodayBundle, SUPER_KKUL_IMG,
   type Errand, type ErrandCelebration,
 } from '@/lib/errands';
 import ErrandRow from './ErrandRow';
@@ -62,6 +62,7 @@ export default function SuperErrandCard({ me }: { me: string }) {
   const [list, setList] = useState<Errand[]>([]);
   const [cel, setCel] = useState<ErrandCelebration | null>(null);
   useEffect(() => subscribeErrands(setList), []);
+  useEffect(() => { if (me === '우댕') resendDone(); }, [me]);   // 지난번에 못 보낸 완료
   useEffect(() => subscribeCelebrations(me, setCel), [me]);
   const pend = usePendingDone();
   const now = useMinuteNow();
@@ -213,7 +214,7 @@ export default function SuperErrandCard({ me }: { me: string }) {
                       <motion.div key="undo" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
                         <div className="mt-1 flex items-center justify-between rounded-2xl bg-[#2E1D26] py-2 pl-4 pr-2 text-[13.5px] text-white">
-                          <span className="font-medium">완료했어요</span>
+                          <span className="font-medium">{isUnsent(pendingOne) ? '완료를 보내는 중이에요' : '완료했어요'}</span>
                           <button type="button" onClick={() => undoPendingDone(pendingOne)}
                             className="h-9 rounded-xl bg-[#EE7C6C] px-3.5 text-[13px] font-bold">되돌리기</button>
                         </div>

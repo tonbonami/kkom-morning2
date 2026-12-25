@@ -25,6 +25,8 @@ import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
 import { CommuteCardHelper, SwapRow, UdaengDriveLine, UndoRow, type CommuteCardProps, type SwapInfo } from './CommuteCards';
 import { CommuteSettingsSheet } from './CommuteSettingsSheet';
+import { feedback } from '@/lib/feedback';
+import { QUEUED_TEXT } from '@/lib/slowWrite';
 import { BoardButton, KkomTxBoardCard, KkomTxDetailSheet, type BoardCardProps, type BoardLeg, type SheetAlt } from './KkomTxBoard';
 import KkomTxCard, { COMMUTE_SETTINGS_EVENT } from './KkomTxCard';
 import { PREVIEWS, PREVIEW_SETTINGS, previewNowOf, previewTtOf, type Preview } from './commutePreview';
@@ -382,10 +384,12 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
     }
     setMounted(true);
     const id = window.setInterval(() => setNow(new Date()), POLL_MS);
+    const onVis = () => { if (document.visibilityState === 'visible') setNow(new Date()); };   // 다시 열면 바로 지금 시각으로
+    document.addEventListener('visibilitychange', onVis);
     // 홈 아래 「꼼TX」 카드(KkomTxCard)를 누르면 이 시트를 연다
     const openSheet = () => setSheetOpen(true);
     if (place === 'top') window.addEventListener(COMMUTE_SETTINGS_EVENT, openSheet);
-    return () => { window.clearInterval(id); window.removeEventListener(COMMUTE_SETTINGS_EVENT, openSheet); };
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis); window.removeEventListener(COMMUTE_SETTINGS_EVENT, openSheet); };
   }, [place]);
 
   const me = asKkomi ? '꼼이' : realMe;
@@ -538,9 +542,11 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
           onSave={async (next) => {
             if (preview) { setPreviewSettings(next); setSheetOpen(false); return; }
             setSaving(true);
-            const ok = await save(next);
+            const r = await save(next);
             setSaving(false);
-            if (ok) setSheetOpen(false);
+            if (r === 'failed') { feedback('저장을 못 했어요. 다시 해 주세요', 'error'); return; }
+            setSheetOpen(false);
+            if (r === 'queued') feedback(QUEUED_TEXT, 'info');
           }}
         />,
         document.body,
@@ -582,6 +588,12 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
   const writeLeft = (l: CommuteLeft | null) => {
     if (preview) setPreviewLeft(l);
     else void setLeft(l);
+  };
+  // 누른 순간의 시각으로 — 화면의 now 는 30초마다라, 앱을 다시 연 직후엔 한참 전 시각일 수 있다
+  const leaveNow = () => {
+    const at = preview ? effNow : new Date();
+    const p = kstParts(at);
+    writeLeft({ day: commuteDayKey(at), at: toHms(p.hour * 60 + p.minute + at.getUTCSeconds() / 60) });
   };
   const writeMissed = (m: CommuteMissed | null) => {
     if (preview) setPreviewMissed(m);
@@ -793,7 +805,7 @@ export default function CommuteHomeCard({ me: realMe, place = 'top' }: { me: '�
             nextLine={hp.next && ng ? `늦으면 ${fmtMin(ng.dep)} 경춘선 · ${homeName} ${fmtMin(hp.next.end)} 도착` : undefined}
             legs={legs}
             bell={tf.onTimer && tf.timerState ? { state: tf.timerState, onClick: tf.onTimer } : undefined}
-            actions={me === '꼼이' ? [<BoardButton key="left" label="회사에서 나왔어요" icon="door" primary onClick={() => writeLeft({ day: dayKey, at: toHms(effMin) })} />] : []}
+            actions={me === '꼼이' ? [<BoardButton key="left" label="회사에서 나왔어요" icon="door" primary onClick={leaveNow} />] : []}
             onCollapse={toggle}
             onOpen={boardOpen}
           />

@@ -21,6 +21,22 @@ import {
 
 export type PraiseUser = '우댕' | '꼼이';
 
+/** 쓰는 창 — 보내기 전엔 닫았다 열어도 글이 남고, 보낸 뒤에만 새로 시작한다.
+ *  opened() = 방금 열렸나(한 번만 참), fresh() = 지난 글을 보냈나(또는 처음인가). */
+function useKeepUntilSent(open: boolean, sending: boolean) {
+  const st = useRef({ open: false, sent: true, sending: false });
+  useEffect(() => { if (!open) st.current.open = false; }, [open]);
+  useEffect(() => {
+    if (open && st.current.sending && !sending) st.current.sent = false;   // 보내기가 끝났는데 창이 그대로면 못 보낸 것
+    st.current.sending = sending;
+  }, [open, sending]);
+  return {
+    opened: () => { const first = !st.current.open; st.current.open = true; return first; },
+    fresh: () => { const f = st.current.sent; st.current.sent = false; return f; },
+    sent: () => { st.current.sent = true; },
+  };
+}
+
 export interface PraiseCardView {
   id: string;
   kind: 'praise' | 'request' | 'memo';
@@ -732,16 +748,19 @@ export function PraiseComposeSheet(props: {
   const [stickerTab, setStickerTab] = useState<'chars' | 'dojang' | 'classic' | 'recent'>('chars');
   const [showEmptyNotice, setShowEmptyNotice] = useState(false);
 
+  const keep = useKeepUntilSent(open, sending);
   useEffect(() => {
     if (!open) return;
-    setText('');
+    if (!keep.opened()) return;            // 쓰는 도중 목록이 새로 와도 글을 비우지 않는다(12/25 점검)
     setShowEmptyNotice(false);
+    if (!keep.fresh()) return;             // 보내지 않고 닫았던 글·그림은 그대로
+    setText('');
     const resolvedKey = initialStickerKey || stickers[0]?.key || '';
     setStickerKey(resolvedKey);
     setCount(initialCount || 20);
     const initialOption = stickers.find((s) => s.key === resolvedKey);
     setStickerTab(initialOption?.group ?? 'chars');
-  }, [open, initialStickerKey, initialCount, stickers]);
+  }, [open, initialStickerKey, initialCount, stickers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dateLine = useMemo(() => formatComposeDateLine(new Date()), []);
 
@@ -766,6 +785,7 @@ export function PraiseComposeSheet(props: {
       setShowEmptyNotice(true);
       return;
     }
+    keep.sent();
     onSend({
       text: trimmed,
       stickerKey: selectedSticker?.key ?? stickerKey,
@@ -1152,12 +1172,19 @@ export function PraiseReplySheet(props: {
   replies: ReplyView[];
   sending: boolean;
   onClose: () => void;
-  onSend: (text: string) => void;
+  onSend: (text: string) => void | Promise<boolean>;   // false = 못 붙였다
   onDelete: (id: string) => void;
 }): ReactElement {
   const { open, item, replies, sending, onClose, onSend, onDelete } = props;
 
-  const [draft, setDraft] = useState('');
+  const [draft, setDraftText] = useState('');
+  // 카드마다 쓰던 답장을 따로 둔다 — 다른 칭찬을 열면 섞이지 않게
+  const drafts = useRef<Record<string, string>>({});
+  const itemId = item?.id;
+  useEffect(() => { if (itemId) setDraftText(drafts.current[itemId] ?? ''); }, [itemId]);
+  const itemRef = useRef(itemId);
+  itemRef.current = itemId;
+  const setDraft = (v: string) => { if (itemId) drafts.current[itemId] = v; setDraftText(v); };
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const pressTimerRef = useRef<number | null>(null);
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
@@ -1204,8 +1231,11 @@ export function PraiseReplySheet(props: {
   const handleSendReply = () => {
     const trimmed = draft.trim();
     if (!trimmed || sending) return;
-    onSend(trimmed);
-    setDraft('');
+    void Promise.resolve(onSend(trimmed)).then((ok) => {
+      if (ok === false || !itemId) return;   // 못 붙였으면 글을 남긴다
+      if (drafts.current[itemId]?.trim() === trimmed) drafts.current[itemId] = '';
+      if (itemRef.current === itemId) setDraftText(drafts.current[itemId] ?? '');
+    });
   };
 
   return (
@@ -1404,11 +1434,12 @@ export function PraiseRequestSheet(props: {
     '오늘도 열심히 버텼어',
   ] as const;
 
+  const keep = useKeepUntilSent(open, sending);
   useEffect(() => {
-    if (!open) return;
-    setText('');
+    if (!open || !keep.opened()) return;
+    if (keep.fresh()) setText('');
     setShowEmptyNotice(false);
-  }, [open]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const trimmedText = text.trim();
   const previewLine = trimmedText.replace(/\s*\n+\s*/g, ' ');
@@ -1419,6 +1450,7 @@ export function PraiseRequestSheet(props: {
       setShowEmptyNotice(true);
       return;
     }
+    keep.sent();
     onSend(trimmedText);
   };
 

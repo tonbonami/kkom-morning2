@@ -133,16 +133,24 @@ export default function LivingKkom({ presence, partner, me, tick, onOpenDoodle }
   };
 
   // 선물 주기 — 고른 것 전부(최대 3) 한 번에. 날아가는 모션 + 토스트 + 상대 홈에 얹기 + (상대 오프라인이면) 알림 1번.
-  const doGive = () => {
-    if (!picks.length || !me) return;
+  const giving = useRef(false);
+  const doGive = async () => {
+    if (!picks.length || !me || giving.current) return;
     const summary = giftSummary(picks);
     const lastMsg = giftById(picks[picks.length - 1])?.msg ?? '';   // 받는 쪽 캡션도 '가장 최근(마지막)' 것
     setSheetOpen(false); setTab('picks');
+    giving.current = true;
+    try { await giveGifts(me, picks); }
+    catch (e) {
+      console.warn('두고 가기 실패:', e);
+      setToast('못 두고 왔어요. 고른 건 남겨 뒀으니 다시 눌러 주세요');
+      setTimeout(() => setToast(null), 3200);
+      return;
+    } finally { giving.current = false; }
     setFlying(picks.map(giftImg));
     setTimeout(() => setFlying([]), 1000);
     setToast(`${summary} 두고 왔어 🐾${lastMsg ? ` · ${lastMsg}` : ''}`);
     setTimeout(() => setToast(null), 2200);
-    void giveGifts(me, picks);
     // 왜: Firestore 선물과 잠금화면 상태는 저장소가 달라, 성공을 기다리며 한쪽을 막지 않고 각각 보낸다.
     if (!isDemo()) {
       fetch('/api/live-activity/event', {

@@ -12,6 +12,7 @@ import { deleteField, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { isDemo, settleDemoWrite } from './demo';
 import { isPractice } from './practice';
+import { settleWithin } from './slowWrite';
 import { commuteDayKey, parseCommute, parseLeft, parseMissed, parseOffDays, parseTimer, parseTimetable, COMMUTE_DEFAULT, type CommuteLeft, type CommuteMissed, type CommuteSettings, type CommuteTimer, type CommuteTimetable } from './commuteLine';
 
 // 계산·설정 모양은 서버 크론과 같이 쓰려고 commuteLine.ts(순수)에 있다.
@@ -38,7 +39,8 @@ export function useCommuteSettings(off = false): {
   timetable: CommuteTimetable | null;
   timer: CommuteTimer | null;
   loaded: boolean;
-  save: (next: CommuteSettings) => Promise<boolean>;
+  /** 'queued' = 인터넷이 끊겨 연결되면 저장된다 */
+  save: (next: CommuteSettings) => Promise<'saved' | 'queued' | 'failed'>;
   /** 카드 「3분 전 알림」 — 열차 하나 맞추기(null 이면 끄기). 크론(/api/notify-commute)이 보고 알린다. */
   setTimer: (t: CommuteTimer | null) => Promise<boolean>;
   /** 쉬는 날 'YYYY-MM-DD' 목록(userPrefs/kkomi.commuteOff) — 그날 열차 알림을 크론이 안 보낸다 */
@@ -95,13 +97,12 @@ export function useCommuteSettings(off = false): {
   const save = useCallback(async (next: CommuteSettings) => {
     const clean = parseCommute(next);
     setSettings(clean);
-    if (off || isPractice()) return true; // 연습 모드는 화면에서만 바뀐다
+    if (off || isPractice()) return 'saved'; // 연습 모드는 화면에서만 바뀐다
+    if (!isDemo()) { try { localStorage.setItem(CACHE_KEY, JSON.stringify(clean)); } catch {} }
     try {
-      await settleDemoWrite(setDoc(doc(db, 'userPrefs', PREF_DOC), { commute: clean }, { merge: true }));
-      if (!isDemo()) localStorage.setItem(CACHE_KEY, JSON.stringify(clean));
-      return true;
+      return await settleWithin(settleDemoWrite(setDoc(doc(db, 'userPrefs', PREF_DOC), { commute: clean }, { merge: true })));
     } catch {
-      return false;
+      return 'failed';
     }
   }, [off]);
 

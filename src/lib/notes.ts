@@ -177,6 +177,14 @@ export function removeLocalNoteDraft(owner: NoteOwner, id: string, expected?: No
   }
 }
 
+/** 두 기기에서 갈린 글을 새 노트로 따로 남긴다 — 어느 쪽도 말없이 사라지지 않게. 제목 끝에 어디 글인지 적는다. */
+export async function keepNoteCopy(owner: NoteOwner, note: Pick<NoteDraft, 'title' | 'body'>, tag: string, locked = false): Promise<void> {
+  const id = createNoteId(owner);
+  const head = note.title.trim() || note.body.trim().split('\n')[0].slice(0, 30) || '노트';
+  await saveNote(owner, { id, title: `${clip(head, NOTE_TITLE_MAX - tag.length - 3)} (${tag})`, body: note.body, pinned: false }, true);
+  if (locked) await setNoteLocked(owner, id, true);   // 잠근 노트의 사본이 잠기지 않은 채 보이면 안 된다
+}
+
 /** 서버 확인 스냅샷과 내용이 같은 임시본만 지운다. */
 export function clearConfirmedLocalDrafts(owner: NoteOwner, items: NoteItem[]): void {
   if (isDemo()) return;

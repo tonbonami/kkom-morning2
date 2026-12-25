@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import NotesScreen from '@/components/notes/NotesScreen';
 import {
   clearConfirmedLocalDrafts, createNoteId, deleteNote, linkKey, occasionKey, readLocalNoteDrafts,
-  removeLocalNoteDraft, resolveNoteOwner, saveNote, setNoteLocked, setNotePinned, stageNoteForLetter,
+  keepNoteCopy, removeLocalNoteDraft, resolveNoteOwner, saveNote, setNoteLocked, setNotePinned, stageNoteForLetter,
   subscribeNotes, writeLocalNoteDraft,
   type NoteDraft, type NoteItem, type NoteOccasion, type NoteOwner,
 } from '@/lib/notes';
@@ -135,8 +135,14 @@ function NotesPageInner() {
             const serverTime = server?.updatedAt?.getTime() ?? 0;
             const hasContent = draft.title.length > 0 || draft.body.trim().length > 0;
 
-            if (!hasContent || (server && serverTime >= draft.savedAt)) {
-              removeLocalNoteDraft(o, draft.id);
+            if (!hasContent) { removeLocalNoteDraft(o, draft.id); continue; }
+            if (server && serverTime >= draft.savedAt) {
+              // 그 뒤에 다른 기기가 고쳤다 — 같은 글이면 지우고, 다르면 이 폰 글을 따로 남긴 뒤에 지운다(예전엔 그냥 버렸다, 12/25).
+              const same = server.title === draft.title && server.body === draft.body;
+              if (same) { removeLocalNoteDraft(o, draft.id); continue; }
+              void keepNoteCopy(o, draft, '이 폰에 남아 있던 글', server.locked)
+                .then(() => { removeLocalNoteDraft(o, draft.id, draft); if (live) setNotice('이 폰에 남아 있던 글을 따로 담아 뒀어요'); })
+                .catch(() => {});
               continue;
             }
 
@@ -195,6 +201,11 @@ function NotesPageInner() {
     removeLocalNoteDraft(o, draft.id, draft);
   }, [need]);
 
+  const keepCopy = useCallback((note: { title: string; body: string; locked: boolean }) => {
+    void keepNoteCopy(need(), note, '다른 기기에서 고친 글', note.locked)
+      .then(() => setNotice('다른 기기에서 고친 글을 따로 담아 뒀어요')).catch(() => {});
+  }, [need]);
+
   const togglePin = useCallback((id: string, pinned: boolean) => (
     setNotePinned(need(), id, pinned)
   ), [need]);
@@ -234,6 +245,7 @@ function NotesPageInner() {
         onPersistDraft={persistDraft}
         onDiscardDraft={discardDraft}
         onSave={persistNote}
+        onKeepCopy={keepCopy}
         onTogglePin={togglePin}
         onDelete={removeNote}
         partnerKey={partnerKey}

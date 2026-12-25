@@ -47,7 +47,9 @@ export function DiaryEventSheet({
     );
     setIsExpanded(mode === 'edit' && hasExtra);
     setConfirmDelete(false);
-  }, [open, mode, value.location, value.memo, value.remindDaysBefore]);
+    // 창을 열 때만 — 장소·메모를 한 글자 칠 때마다 다시 돌아 펼친 칸이 접혔다(12/25)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, mode]);
 
   useEffect(() => {
     if (!open) return;

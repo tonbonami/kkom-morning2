@@ -322,13 +322,13 @@ export function CommuteSettingsSheet(p: {
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !saving) {
+      if (event.key === 'Escape') {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, saving, onClose]);
+  }, [open, onClose]);
 
   useEffect(() => {
     if (isAddingTime) {
@@ -348,10 +348,8 @@ export function CommuteSettingsSheet(p: {
   const canSave = isDirty && isEveningValid && isPushValid && !saving;
   const preview = useMemo(() => buildPreview(draft, isEveningValid), [draft, isEveningValid]);
 
-  const handleClose = () => {
-    if (saving) return;
-    onClose();
-  };
+  // 저장하는 중에도 닫힌다 — 끊긴 곳(지하철)에서 저장을 누르면 창에 갇혔다(12/25 점검). 저장은 뒤에서 계속된다.
+  const handleClose = () => onClose();
 
   const handleRemoveTrain = (target: string) => {
     setDraft((prev) => ({
@@ -439,7 +437,6 @@ export function CommuteSettingsSheet(p: {
                 <button
                   type="button"
                   onClick={handleClose}
-                  disabled={saving}
                   className="-mr-2 inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-3 text-[14px] font-medium text-[var(--sd-muted)] transition-colors hover:bg-[var(--sd-surface-2)] hover:text-[var(--sd-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sd-rel)] disabled:opacity-40"
                 >
                   <X className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />

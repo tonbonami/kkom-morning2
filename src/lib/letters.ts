@@ -63,6 +63,7 @@ export type Letter = {
   to: string;
   body: string;
   createdAt: Timestamp | null;
+  writtenAt?: Timestamp | null; // 예약편지를 쓴 때 — 도착하면 createdAt 은 도착 시각이 된다(promoteLetters)
   openAt?: Timestamp | null; // 예약 도착 시각 (없으면 즉시)
   // 예약편지 봉인 상태. 보낼 때 true — 본문은 letters 가 아니라 letterVault 에 있고,
   // 도착 시각에 cron 이 본문을 옮기며 false 로 푼다. 클라는 sealed 동안 본문을 받지 않는다.
@@ -215,6 +216,7 @@ export type InboxLetter = {
   to: '우댕' | '꼼이';
   body: string;
   createdAt: Date;
+  writtenAt?: Date | null;
   openAt?: Date | null;
   sealed?: boolean; // 예약편지 봉인(도착 전) — 본문 없음, 열면 안 됨
   voice?: { src: string; mime?: string; duration?: number } | null;
@@ -258,6 +260,7 @@ export function toInboxLetter(l: Letter): InboxLetter {
     to: l.to as '우댕' | '꼼이',
     body: l.body || '',
     createdAt,
+    writtenAt: l.writtenAt?.toDate?.() ?? null,
     openAt,
     sealed: l.sealed === true,
     voice,

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { takeNoteForLetter } from '@/lib/notes';
+import { clearLetterDraft, readLetterDraft, saveLetterDraft } from '@/lib/letterDraft';
 import { sendLetter, uploadVoice, nameFromCode, partnerOf, type Doodle } from '@/lib/letters';
 import { feedback } from '@/lib/feedback';
 import { emoticonSetsFor, getEmoticonsByIds } from '@/lib/emoticons';
@@ -26,7 +27,7 @@ import { LetterEmoticonSheet } from '@/components/letter/LetterEmoticonSheet';
 import { LetterAnimSheet } from '@/components/letter/LetterAnimSheet';
 import { LetterEnclosures } from '@/components/letter/LetterEnclosures';
 import { LetterMoodPanel } from '@/components/letter/LetterMoodPanel';
-import { letterMoodById, type LetterMood } from '@/lib/letterMoods';
+import { isLetterMood, letterMoodById, type LetterMood } from '@/lib/letterMoods';
 
 const MAX_REC_SEC = 30;
 const MAX_EMOTICONS_PER_LETTER = 3;
@@ -73,8 +74,35 @@ export default function NewLetterPage() {
   useEffect(() => {
     const userStr = localStorage.getItem('kkom-user');
     if (!userStr) { router.push('/login'); return; }
-    setMe(nameFromCode(JSON.parse(userStr).로그인코드));
+    const name = nameFromCode(JSON.parse(userStr).로그인코드);
+    setMe(name);
+    // 쓰던 편지가 이 폰에 남아 있으면 이어서 쓴다.
+    if (draftReadRef.current) return;
+    draftReadRef.current = true;
+    const d = readLetterDraft(name);
+    if (d) {
+      setBody((cur) => (cur.trim() ? `${cur}\n\n${d.body}` : d.body));
+      if (d.paper) setPaperId(paperById(d.paper).id);
+      if (isLetterMood(d.mood)) setMood(d.mood);
+      setSelectedEmoticonIds(d.emoticonIds.slice(0, MAX_EMOTICONS_PER_LETTER));
+      setAnimatedSticker(d.animatedSticker);
+      setDoodle(d.doodle as DoodleData | null);
+      // 예약 시각이 그 사이 지났으면 시각만 비운다 — 예약은 켜 둬서, 깜짝 편지가 말없이 바로 가지 않게.
+      setScheduled(d.scheduled);
+      setOpenAtStr(d.openAt && new Date(d.openAt).getTime() > Date.now() ? d.openAt : '');
+      feedback('✍️ 쓰던 편지를 이어서 쓸게');
+    }
+    setDraftOn(true);
   }, [router]);
+  const draftReadRef = useRef(false);
+  const [draftOn, setDraftOn] = useState(false);
+  const sentRef = useRef(false);
+  const aliveRef = useRef(true);
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
+  useEffect(() => {
+    if (!draftOn || sentRef.current) return;
+    saveLetterDraft(me, { body, paper: paperId, mood, emoticonIds: selectedEmoticonIds, animatedSticker, doodle, scheduled, openAt: openAtStr });
+  }, [draftOn, me, body, paperId, mood, selectedEmoticonIds, animatedSticker, doodle, scheduled, openAtStr]);
 
   // 노트에서 「편지로 쓰기」로 넘어왔으면 그 글로 시작한다(12/8 사이담에서 가져옴). 주소 말고 한 번 쓰고 지우는 칸이라
   // 두 번 읽히지 않는다. 쓰던 글이 있으면 덮지 않고 앞에 붙인다(이 화면은 임시본이 없어 보통 빈 칸).
@@ -216,6 +244,8 @@ export default function NewLetterPage() {
     if (!canSend) return;
     setSending(true);
     setError('');
+    // 끊겨 있으면 저장이 끝나지 않는다 — 멈춘 줄 알고 끄지 않게 알려 준다. 글은 이 폰에 남아 있다.
+    const slow = window.setTimeout(() => setError('연결이 늦어지고 있어요. 이어지면 저절로 보내요. 쓴 편지는 이 폰에 남아 있어요.'), 8000);
     try {
       let voicePayload = null;
       if (voiceBlob) {
@@ -234,15 +264,23 @@ export default function NewLetterPage() {
         paperId,
         mood
       );
+      sentRef.current = true;
+      clearLetterDraft(me);
       const partner = partnerOf(me);
       feedback(scheduled ? `⏳ ${partner}한테 예약 편지 보냈어` : `📨 ${partner}한테 편지 보냈어`);
-      router.push('/');
+      if (aliveRef.current) router.push('/');
     } catch (e) {
       console.error('편지 전송 실패:', e);
       feedback('편지 전송 실패. 다시 해보자', 'error');
       setError('편지를 보내지 못했어요. 잠시 후 다시 시도해 주세요.');
       setSending(false);
+    } finally {
+      clearTimeout(slow);
     }
+  };
+  const goBack = () => {
+    if ((voiceBlob || recording) && !sentRef.current && !confirm('녹음한 목소리는 남겨 둘 수 없어요. 그래도 나갈까요?')) return;
+    router.back();
   };
 
   // ── 편지 새 단장 1차(2026-11-06, GPT 상의 docs/gpt-letter-upgrade-*.md · 제미나이 시안 src/components/letter/*) ──
@@ -378,7 +416,7 @@ export default function NewLetterPage() {
         sending={sending}
         scheduled={scheduled}
         onSend={handleSend}
-        onBack={() => router.back()}
+        onBack={goBack}
         paper={paper}
       />
       {/* 큰 이모티콘·움직이는 포차코 고르는 창 — Gemini 시안(src/components/letter, 2026-11-07). 예전 초록·보라 창을 바꿈 */}

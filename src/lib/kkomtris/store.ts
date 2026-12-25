@@ -166,23 +166,39 @@ export function subscribeDaily(ymd: string, cb: (d: DailyDoc) => void): () => vo
   return onSnapshot(DAILY(ymd), (snap) => cb(parseDaily(snap.data())), () => cb({}));
 }
 
-/** 오늘 내 기록 — 처음 한 번만 남는다(다시 해도 안 바뀜). */
+/** 오늘 내 기록 — 처음 한 번만 남는다(다시 해도 안 바뀜).
+ *  보내기 전에 폰에 적어 두고, 가면 지운다. 못 가면 던지고 resendDaily 가 다음에 다시 보낸다(12/25 점검: 못 가도 말이 없었다). */
+const UNSENT_DAILY = (me: Who) => `kk-kkomtris-daily:v1:${uidOf(me)}`;
+type DailyValue = { grid: string; score: number; hugs: number; lines: number; blocked: boolean };
 export async function saveDaily(ymd: string, me: Who, r: DailyResult): Promise<void> {
+  const value: DailyValue = { grid: encodeGrid(r.grid), score: r.score, hugs: r.hugs, lines: r.lines, blocked: r.blocked };
+  if (!isDemo()) { try { localStorage.setItem(UNSENT_DAILY(me), JSON.stringify({ ymd, value })); } catch {} }
+  await sendDaily(ymd, me, value);
+}
+async function sendDaily(ymd: string, me: Who, value: DailyValue): Promise<void> {
   const field = uidOf(me);
-  const value = { grid: encodeGrid(r.grid), score: r.score, hugs: r.hugs, lines: r.lines, blocked: r.blocked, at: now() };
-  if (isDemo() || usingEmulator) {
+  if (isDemo()) {
     const cur = (await getDoc(DAILY(ymd)).catch(() => null))?.data();
     if (cur?.[field]) return;
-    await settleDemoWrite(setDoc(DAILY(ymd), { [field]: value }, { merge: true }));
+    await settleDemoWrite(setDoc(DAILY(ymd), { [field]: { ...value, at: now() } }, { merge: true }));
     return;
   }
   const created = await runTransaction(db, async (tx) => {
     const s = await tx.get(DAILY(ymd));
     if (s.data()?.[field]) return false;
-    tx.set(DAILY(ymd), { [field]: value }, { merge: true });
+    tx.set(DAILY(ymd), { [field]: { ...value, at: now() } }, { merge: true });
     return true;
-  }).catch((e) => { console.error('[kkomtris daily]', e); return false; });
+  });
+  try { localStorage.removeItem(UNSENT_DAILY(me)); } catch {}
   if (created) pushDaily(ymd);
+}
+/** 지난번에 못 보낸 하루 한 판이 있으면 그날 자리에 보낸다. */
+export async function resendDaily(me: Who): Promise<void> {
+  if (isDemo()) return;
+  const raw = localStorage.getItem(UNSENT_DAILY(me));
+  if (!raw) return;
+  const x = JSON.parse(raw) as { ymd: string; value: DailyValue };
+  await sendDaily(x.ymd, me, x.value);
 }
 
 /** 하루 한 판 전적 — 둘 다 한 날만 센다(점수가 높은 쪽이 그날 승). 하루 한 문서라 모아 읽어도 작다. */

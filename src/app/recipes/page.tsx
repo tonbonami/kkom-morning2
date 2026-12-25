@@ -88,12 +88,13 @@ export default function RecipesPage() {
     setTimeout(() => setToast(null), 2200);
   };
 
-  const openSheet = () => {
+  // 쓰다 닫은 글은 남겨 둔다 — 올린 뒤에만 비운다(12/25 점검: 바깥을 잘못 누르면 통째로 사라졌다)
+  const openSheet = () => setIsAdding(true);
+  const clearDraft = () => {
     setDraftTitle('');
     setDraftDesc('');
     setDraftYoutube('');
     setDraftPhotos([]);
-    setIsAdding(true);
   };
 
   const handleSubmit = async () => {
@@ -107,10 +108,13 @@ export default function RecipesPage() {
         by: me,
       });
       // 첨부 사진 순차 업로드 (실패해도 doc은 살아있음)
+      let failed = 0;
       for (const file of draftPhotos) {
-        try { await addRecipePhoto(id, file, me); } catch (e) { console.error('레시피 사진 업로드 실패:', e); }
+        try { await addRecipePhoto(id, file, me); } catch (e) { failed++; console.error('레시피 사진 업로드 실패:', e); }
       }
       setIsAdding(false);
+      clearDraft();
+      if (failed) showToast(`사진 ${failed}장을 못 올렸어요. 카드에서 다시 올려 주세요`);
     } catch (e) {
       console.error(e);
       showToast('추가에 실패했어요. 다시 해보자.');

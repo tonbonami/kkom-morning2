@@ -391,13 +391,15 @@ export default function PraisePage() {
         sending={sending}
         onClose={() => setReplyId(null)}
         onSend={async (text) => {
-          if (!replyId || sending) return;
+          if (!replyId || sending) return false;
           setSending(true);
           try {
             await addPraiseReply(replyId, me, text);
+            return true;
           } catch (e) {
             console.error(e);
             flash('답장을 못 붙였어요. 다시 해 주세요');
+            return false;
           } finally {
             setSending(false);
           }

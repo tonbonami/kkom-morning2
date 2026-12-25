@@ -2,9 +2,9 @@
 //   gifts/{받는이} doc 의 items[] 에 '쌓는다'(최대 3개, 넘치면 오래된 것부터 밀어냄). 받는 쪽이
 //   톡 누르면 전부 지워진다(고마워). 캡션 메시지는 '가장 최근' 선물 것만 보여준다(우댕 요청).
 import { db } from './firebase';
-import { doc, setDoc, getDoc, onSnapshot, deleteDoc, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, onSnapshot, deleteDoc, runTransaction, Timestamp } from 'firebase/firestore';
 import { partnerOf } from './letters';
-import { settleDemoWrite } from './demo';
+import { isDemo, settleDemoWrite } from './demo';
 
 // 소품 — 공통(보살핌, 누구든 서로에게) + 받는 사람 최애. 이미지 /emo/gifts/{id}.png.
 // 2026-11-22 사이담 선물함 개편을 옮겨 칸 6개 + 추천 탭으로 정리했다.
@@ -164,6 +164,7 @@ function readItems(d: Record<string, unknown> | undefined): RawEntry[] {
 
 // 두고 가기 — 상대 gifts/{받는이}.items 에 쌓는다(최대 MAX_GIFTS, 오래된 것부터 밀어냄).
 //   한 번에 여러 개(최대 3, 같은 것 여러 번 가능 — "인형 3개") 고른 걸 한 번에 쓴다(우댕 요청 2026-10-15).
+//   못 두고 왔으면 던진다 — 부른 쪽이 「못 두고 왔어요」를 띄우고 고른 것을 남겨 둔다(12/25 점검: 끊겨도 두고 왔다고 했다).
 // ⚠️ Firestore는 배열 '원소 안'에 serverTimestamp() sentinel을 못 넣는다 → 클라 Timestamp.now() 사용.
 export async function giveGifts(from: string, itemIds: string[]): Promise<void> {
   if (!from || !itemIds.length) return;
@@ -174,11 +175,10 @@ export async function giveGifts(from: string, itemIds: string[]): Promise<void> 
     nonce: `${now + i}_${Math.random().toString(36).slice(2, 8)}`,
   }));
   const ref = doc(db, 'gifts', to);
-  try {
-    const snap = await getDoc(ref);
-    const items = [...readItems(snap.data()), ...entries].slice(-MAX_GIFTS);   // 최근 3개만 유지
-    await settleDemoWrite(setDoc(ref, { items }));
-  } catch (e) { console.warn('두고 가기 실패:', e); }
+  const merge = (cur: Record<string, unknown> | undefined) => ({ items: [...readItems(cur), ...entries].slice(-MAX_GIFTS) });   // 최근 3개만 유지
+  if (isDemo()) { await settleDemoWrite(setDoc(ref, merge((await getDoc(ref)).data()))); return; }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline');
+  await runTransaction(db, async (tx) => { tx.set(ref, merge((await tx.get(ref)).data())); });
 }
 export const giveGift = (from: string, itemId: string) => giveGifts(from, [itemId]);
 

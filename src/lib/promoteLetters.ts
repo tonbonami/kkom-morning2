@@ -52,7 +52,12 @@ export async function promotePendingLetters(): Promise<{ total: number; sent: nu
       if (vaultSnap.exists()) {
         const v = vaultSnap.data();
         // 편지 3탄 — 배포 전에 예약해 둔 편지도 도착 뒤 첫 개봉은 봉투로(revealVersion 이 vault 에 없으면 붙인다)
-        await updateDoc(d.ref, { ...v, revealVersion: v.revealVersion ?? 1, sealed: false });
+        //   도착한 때를 createdAt 으로 — 쓴 날 그대로 두면 그 뒤에 온 편지보다 옛것이 되어 홈·목록 맨 위에 안 떴다(12/25).
+        //   쓴 날은 writtenAt 에 남겨 편지지 날짜로 보여 준다.
+        await updateDoc(d.ref, {
+          ...v, revealVersion: v.revealVersion ?? 1, sealed: false,
+          ...(data.writtenAt ? {} : { writtenAt: data.createdAt ?? null, createdAt: data.openAt }),
+        });
         await deleteDoc(vaultRef);
       }
     } catch {

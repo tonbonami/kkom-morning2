@@ -101,13 +101,14 @@ export default function PoemsPage() {
 
   if (!me) return <div className="min-h-app bg-[#FFFCF5] max-w-md mx-auto" />;
 
-  const openSheet = () => {
+  // 쓰다 닫은 시는 남겨 둔다 — 엮은 뒤에만 비운다(12/25 점검)
+  const openSheet = () => setIsAdding(true);
+  const clearDraft = () => {
     setDraftTitle('');
     setDraftBody('');
     setDraftPhoto(null);
     setDraftArt(null);
     setOcrUsed(false);
-    setIsAdding(true);
   };
 
   // 이미 올라간 시에 시화만 붙이기 (내 시·상대 시 둘 다 가능 — 그림 선물)
@@ -176,6 +177,7 @@ export default function PoemsPage() {
       markPoemsSeen(); // 내가 방금 올린 건 나한텐 NEW 아님
       feedback('📜 시 한 편 엮었어');
       setIsAdding(false);
+      clearDraft();
     } catch (e) {
       console.error(e);
       feedback('올리기 실패. 다시 해보자', 'error');

@@ -27,6 +27,7 @@ export interface AgainDoc {
   sentBy: '우댕' | '꼼이';      // 또 갈래로 옮긴 사람
   sentAt?: Timestamp | null;
   wishlistCreatedAt?: Timestamp | null;
+  photoUrls?: string[];         // 위시리스트에서 붙인 사진(wishMove 가 같이 옮긴다)
 }
 
 export interface AgainItemView {
@@ -41,6 +42,7 @@ export interface AgainItemView {
   sentBy: '우댕' | '꼼이';
   sentAt: Date;
   wishlistCreatedAt?: Date;
+  photoUrls?: string[];
 }
 
 function toView(id: string, d: AgainDoc): AgainItemView {
@@ -56,6 +58,7 @@ function toView(id: string, d: AgainDoc): AgainItemView {
     sentBy: d.sentBy,
     sentAt: d.sentAt?.toDate?.() ?? new Date(),
     wishlistCreatedAt: d.wishlistCreatedAt?.toDate?.(),
+    photoUrls: Array.isArray(d.photoUrls) ? d.photoUrls.filter((u) => typeof u === 'string') : [],
   };
 }
 

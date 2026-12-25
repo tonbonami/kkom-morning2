@@ -55,6 +55,8 @@ export interface NotesScreenProps {
   onDiscardDraft: (id: string) => void;
   /** create=true인 첫 쓰기만 setDoc, 이후 쓰기는 같은 id에 updateDoc한다. */
   onSave: (draft: NoteDraft, create: boolean) => Promise<void>;
+  /** 고치는 사이 다른 기기가 바꾼 글 — 지금 글로 덮이기 전에 새 노트로 따로 남긴다. */
+  onKeepCopy: (note: Pick<NoteItem, 'id' | 'title' | 'body' | 'locked'>) => void;
   onTogglePin: (id: string, pinned: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   /** 상대(붙일 수 있는 사람) — 꼼모닝은 한 명 */
@@ -482,6 +484,7 @@ export default function NotesScreen({
   onPersistDraft,
   onDiscardDraft,
   onSave,
+  onKeepCopy,
   onTogglePin,
   onDelete,
   partnerKey,
@@ -873,6 +876,28 @@ export default function NotesScreen({
     if (!editorSession?.initial.id) return null;
     return notes.find((n) => n.id === editorSession.initial.id) ?? null;
   }, [editorSession, notes]);
+
+  // 폰에서 노트를 열어 둔 채 아이패드에서 고치면, 폰의 옛 글이 새 글을 덮었다(12/25 점검).
+  //   여기서 안 고쳤으면 새 글로 바꿔 보여 주고, 고치는 중이면 저쪽 글을 따로 남긴 뒤 내 글을 계속 쓴다.
+  const seenRemoteRef = useRef('');
+  useEffect(() => {
+    const live = liveEditingNote, draft = latestDraftRef.current;
+    if (!live || live.pending || !draft || draft.id !== live.id) return;
+    const theirs = draftFingerprint(live);
+    if (theirs === lastQueuedRef.current || theirs === acknowledgedFingerprintRef.current || theirs === seenRemoteRef.current) return;
+    const mineNow = draftFingerprint(draft);
+    if (theirs === mineNow) return;
+    seenRemoteRef.current = theirs;
+    if (mineNow === acknowledgedFingerprintRef.current) {
+      savedLinkRef.current = linkKey(live); savedOccasionRef.current = occasionKey(live);
+      lastQueuedRef.current = theirs; lastLocalFingerprintRef.current = theirs; acknowledgedFingerprintRef.current = theirs;
+      setDraftTitle(live.title); setDraftBody(live.body); setDraftPinned(live.pinned);
+      setDraftPerson(live.personUid); setDraftOccasion(live.occasion);
+      setSaveStatus('saved');
+    } else if (live.title !== draft.title.trim() || live.body !== draft.body.replace(/\s+$/, '')) {
+      onKeepCopy(live);
+    }
+  }, [liveEditingNote, onKeepCopy]);
 
   const editorMetaText = editorSession
     ? formatEditorMeta(

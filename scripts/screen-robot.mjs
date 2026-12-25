@@ -1,6 +1,7 @@
 // 화면 점검 로봇 — 모든 화면을 우댕·꼼이로 한 번씩 열어 보고 고장 흔적을 모은다(진짜 데이터·진짜 폰엔 닿지 않는다).
 //   쓰는 법: npm run build && scripts/emu.sh "node scripts/screen-robot.mjs"          잠긴 가짜 창고(에뮬레이터) + 두 사람 꼼톡 왕복
 //            npm run build && node scripts/screen-robot.mjs demo                       시연 모드로만(에뮬레이터 없이)
+//            scripts/emu.sh "node scripts/screen-robot.mjs emu chat"  꼼톡 왕복만 · "… emu keep"  쓰던 것·끊긴 동안 한 일이 남는지만
 //   잡는 것: 권한 거절 · 화면 오류 · 빈 화면 · 옆으로 넘침 · 안 열리는 파일 · 진짜 Firebase 로 새는 요청 · 느린 화면
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -11,7 +12,8 @@ import path from 'node:path';
 const WebSocket = createRequire(import.meta.url)('next/dist/compiled/ws');
 const MODE = process.argv[2] === 'demo' ? 'demo' : 'emu';
 const CHAT = process.argv[3] === 'chat';   // 꼼톡 왕복만
-const ONLY = CHAT ? '' : process.argv[3];
+const KEEP = process.argv[3] === 'keep';   // 쓰던 것·끊긴 동안 한 일이 남는지만
+const ONLY = CHAT || KEEP ? '' : process.argv[3];
 const OUT = process.env.ROBOT_OUT || path.join(os.tmpdir(), 'kkom-robot');
 fs.mkdirSync(OUT, { recursive: true });
 const PORT = MODE === 'demo' ? 3101 : 3100, BASE = `http://localhost:${PORT}`, CDP = PORT + 6233;
@@ -20,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const routes = execSync('git ls-files src/app', { encoding: 'utf8' }).split('\n')
   .filter((f) => /page\.tsx$/.test(f)).map((f) => f.replace('src/app', '').replace(/\/page\.tsx$/, '') || '/')
-  .filter((r) => !/test|\[|^\/login$/.test(r)).filter((r) => !CHAT && (!ONLY || ONLY.split(',').includes(r)));
+  .filter((r) => !/test|\[|^\/login$/.test(r)).filter((r) => !CHAT && !KEEP && (!ONLY || ONLY.split(',').includes(r)));
 
 const server = spawn('npx', ['next', 'start', '-p', String(PORT)], { stdio: ['ignore', 'pipe', 'pipe'] });
 let serverLog = ''; server.stdout.on('data', (d) => { serverLog += d; }); server.stderr.on('data', (d) => { serverLog += d; });
@@ -147,7 +149,7 @@ await Promise.all(people.map(async (first) => {
 }));
 console.log(` 화면 ${routes.length}개 × 두 사람, ${Math.round((Date.now() - t0) / 1000)}초`);
 
-if (MODE === 'emu' && !ONLY) {
+if (MODE === 'emu' && !ONLY && !KEEP) {
   // 화면을 돌던 탭은 닫고 새로 연다 — 오래 쓴 탭은 에뮬레이터 연결이 막혀 있을 수 있다.
   for (const p of people) await p.close();
   people = [await person('우댕'), await person('꼼이')];
@@ -192,6 +194,82 @@ if (MODE === 'emu' && !ONLY) {
     await k.until(`return !!document.querySelector('button[aria-label="꼼톡"] .bg-rose-500')`, '새 톡 점', 12000);
   });
   note('우댕', '꼼톡 왕복', u.log); note('꼼이', '꼼톡 왕복', k.log);
+}
+
+// ── 쓰던 것·끊긴 동안 한 일이 남나(12/25 점검에서 고친 것들) ──
+const DOCS = 'http://127.0.0.1:8686/v1/projects/kkom-morning/databases/(default)/documents';
+const OWNER = { headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' } };
+const field = (v) => (v == null ? null : v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fields ?? {}).map(([k, x]) => [k, field(x)])) : v.arrayValue ? (v.arrayValue.values ?? []).map(field) : v.integerValue !== undefined ? Number(v.integerValue) : Object.values(v)[0]);
+const docOf = async (path) => { const r = await fetch(`${DOCS}/${path}`, OWNER); return r.ok ? field({ mapValue: await r.json() }) : null; };
+const wait = async (fn, label, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await sleep(300); } throw new Error(`${label} 안 됨`); };
+const net = (p, on, latency = 0) => p.S('Network.emulateNetworkConditions', { offline: !on, latency, downloadThroughput: -1, uploadThroughput: -1 });
+const button = (p, text, ms) => p.until(`const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || x.innerText).trim().includes(${JSON.stringify(text)}) && !x.disabled); b?.click(); return !!b`, `단추 「${text}」`, ms);
+const typeIn = async (p, sel, text) => { await p.until(`const e = document.querySelector(${JSON.stringify(sel)}); e?.focus(); return !!e && document.activeElement === e`, `칸 ${sel}`); await p.S('Input.insertText', { text }); };
+const valueOf = (p, sel) => p.js(`return document.querySelector(${JSON.stringify(sel)})?.value ?? null`);
+// 이 탭의 시계를 앞으로 돌리고 「앱을 다시 연 것」처럼 알린다
+const reopenLater = (p, ms) => p.js(`const see = (v) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); };
+  see('hidden'); await new Promise((r) => setTimeout(r, 300)); const D = Date, off = ${ms}; class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; see('visible');`);
+const kst = (ms = 0) => new Date(Date.now() + 9 * 3600e3 + ms).toISOString().slice(0, 10);
+const korDay = (ms = 0) => { const [, m, d] = kst(ms).split('-').map(Number); return `${m}월 ${d}일`; };
+
+if (KEEP && MODE === 'emu') {
+  for (const p of people) await p.close();
+  const mark = Date.now().toString(36); const today = kst();
+  const run = (name, fn) => person(name).then((p) => fn(p).then(() => p.close()));
+  console.log('쓰던 것·끊긴 동안 한 일');
+  await Promise.all([
+    run('우댕', async (p) => {
+      const L = 'textarea[placeholder*="전할 마음"]', body = `쓰던 편지 ${mark}`;
+      await step('쓰던 편지가 껐다 켜도 남는다', async () => { await p.go('/letter/new', 1500); await typeIn(p, L, body); await sleep(1500); await p.go('/', 1000); await p.go('/letter/new', 1500); await p.until(`return document.querySelector(${JSON.stringify(L)})?.value === ${JSON.stringify(body)}`, '쓰던 편지'); });
+      const T = 'input[placeholder="제목"]';
+      await step('시집 — 쓰다 닫은 시가 남는다', async () => { await p.go('/poems', 1500); await button(p, '새 시 엮기'); await typeIn(p, T, `시 ${mark}`); await button(p, '닫기'); await sleep(700); await button(p, '새 시 엮기'); await sleep(300); if (await valueOf(p, T) !== `시 ${mark}`) throw new Error('제목이 사라짐'); });
+    }),
+    run('꼼이', async (p) => {
+      await step('일기 — 사진이 올라가는 사이 날짜를 넘겨도 그날에 남는다', async () => {
+        await p.go(`/diary?date=${today}`, 3000); await p.until(`return !!document.querySelector('input[type=file][multiple]')`, '사진 칸');
+        const before = ((await docOf(`diaryPages/${today}_kkomi/content/main`))?.items ?? []).length;
+        await net(p, true, 1500);
+        await p.js(`const c = document.createElement('canvas'); c.width = c.height = 900; const g = c.getContext('2d'); g.fillStyle = '#e88'; g.fillRect(0, 0, 900, 900); g.fillStyle = '#48c'; g.fillRect(200, 200, 400, 300);
+          const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); const dt = new DataTransfer(); dt.items.add(new File([b], 'a.jpg', { type: 'image/jpeg' }));
+          const i = document.querySelector('input[type=file][multiple]'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true }));`);
+        await sleep(700); await p.js(`document.querySelector('button[aria-label$="— 달력 열기"]').previousElementSibling.click()`); await sleep(1500); await net(p, true);
+        await wait(async () => { const x = (await docOf(`diaryPages/${today}_kkomi/content/main`))?.items ?? []; return x.length > before && /^http/.test(JSON.stringify(x[x.length - 1]).match(/https?:[^"]+/)?.[0] ?? ''); }, '그날 장에 사진 저장', 25000);
+      });
+    }),
+    run('우댕', async (p) => {
+      await step('미션 — 끊긴 채 완료를 눌러도 연결되면 간다', async () => {
+        const id = `robot${mark}`, ts = { timestampValue: new Date().toISOString() }, str = (v) => ({ stringValue: v });
+        await fetch(`${DOCS}/errands?documentId=${id}`, { method: 'POST', ...OWNER, body: JSON.stringify({ fields: { title: str(`미션 ${mark}`), requester: str('꼼이'), assignee: str('우댕'), status: str('open'), deadlineType: str('day'), dueDay: str(today), createdAt: ts, updatedAt: ts } }) });
+        await p.go('/', 2500); await button(p, `미션 ${mark}」 완료하기`, 15000); await sleep(400); await net(p, false); await sleep(9500);
+        if ((await docOf(`errands/${id}`))?.status !== 'open') throw new Error('끊긴 게 아니었음');
+        const kept = await p.js(`return localStorage.getItem('kk-errand-done:v1') || ''`); if (!kept.includes(id)) throw new Error('폰에 안 남음');
+        await net(p, true); await p.go('/', 2500);
+        await wait(async () => (await docOf(`errands/${id}`))?.status === 'done', '다시 보내기'); await wait(() => p.js(`return !(localStorage.getItem('kk-errand-done:v1') || '').includes('${id}')`), '남은 표시 지우기');
+      });
+      await step('출퇴근 설정 — 끊긴 채 저장해도 창에 안 갇힌다', async () => {
+        await p.go('/?commuteSettings=1', 2500); await p.until(`return document.body.innerText.includes('출퇴근 열차 설정')`, '설정 창'); await net(p, false);
+        await p.js(`document.querySelector('[role=switch]').click()`); await sleep(300); await button(p, '저장'); await p.until(`return !document.body.innerText.includes('출퇴근 열차 설정')`, '창 닫히기', 9000); await net(p, true);
+      });
+    }),
+    run('꼼이', async (p) => {
+      await step('꼼트리스 — 못 보낸 하루 한 판이 다시 간다', async () => {
+        await p.js(`localStorage.setItem('kk-kkomtris-daily:v1:kkomi', JSON.stringify({ ymd: '20260101', value: { grid: '.'.repeat(60), score: 7, hugs: 1, lines: 0, blocked: false } }))`);
+        await p.go('/', 2500); await wait(async () => (await docOf('kkomtrisDaily/20260101'))?.kkomi?.score === 7, '다시 보내기'); await wait(() => p.js(`return !localStorage.getItem('kk-kkomtris-daily:v1:kkomi')`), '남은 표시 지우기');
+      });
+      await step('홈 — 다음 날 다시 열면 날짜가 바뀐다', async () => { await p.go('/', 2500); await p.until(`return document.body.innerText.includes(${JSON.stringify(korDay())})`, '오늘 날짜'); await reopenLater(p, 864e5); await p.until(`return document.body.innerText.includes(${JSON.stringify(korDay(864e5))})`, '다음 날 날짜'); });
+      const C = 'textarea[aria-label="칭찬 한 줄"], input[aria-label="칭찬 한 줄"]';
+      await step('칭찬 — 쓰다 닫은 글이 남는다', async () => { await p.go('/praise', 2500); await button(p, '칭찬 한 장 쓰기'); await typeIn(p, C, `칭찬 ${mark}`); await button(p, '취소'); await sleep(900); await button(p, '칭찬 한 장 쓰기'); await sleep(500); if (await valueOf(p, C) !== `칭찬 ${mark}`) throw new Error('쓰던 글이 사라짐'); });
+    }),
+  ]);
+}
+if (MODE === 'demo' && (!ONLY || ONLY === '/skin')) {
+  const p = people[1];
+  await step('꿀닥터 — 다음 날 다시 열면 오늘 칸으로', async () => {
+    await p.go('/skin?demo=1&as=%EA%BC%BC%EC%9D%B4', 3000); const before = await p.js('return document.body.innerText'); await reopenLater(p, 864e5); await sleep(1500);
+    const d = Number(kst(864e5).slice(8)); const after = await p.js('return document.body.innerText');
+    if (!new RegExp(`^${d}$`, 'm').test(after)) throw new Error(`달력에 ${d}일이 없음 / 글자 ${before.length}`);
+    if (await p.js(`return [...document.querySelectorAll('button')].some((b) => /^오늘(로|로 가기)?$/.test(b.innerText.trim()))`)) throw new Error('아직 어제 칸을 보고 있음');
+  });
 }
 
 console.log(`\n== 찾은 것 ${fails}가지`);

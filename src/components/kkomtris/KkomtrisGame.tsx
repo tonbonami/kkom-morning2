@@ -7,9 +7,10 @@ import { ArrowLeft, Crown, Pause } from 'lucide-react';
 import { storedIdentity } from '@/lib/auth';
 import { isDemo } from '@/lib/demo';
 import { tapHaptic } from '@/lib/nativeHaptics';
-import { COLS, ROWS, SKY_ROWS, RELAY_GOAL, RELAY_PER_TURN, DAILY_COUNT, botRun, breathe, cloneGrid, dailySeq, kstYmd, newGrid, overlap, rng32, other, type Grid, type PieceShape, type Who } from '@/lib/kkomtris/engine';
+import { useToday } from '@/lib/useToday';
+import { COLS, ROWS, SKY_ROWS, RELAY_GOAL, RELAY_PER_TURN, DAILY_COUNT, botRun, breathe, cloneGrid, dailySeq, newGrid, overlap, rng32, other, type Grid, type PieceShape, type Who } from '@/lib/kkomtris/engine';
 import {
-  subscribeRelay, startRelayRound, saveRelayProgress, passRelay, finishRelay, subscribeDaily, saveDaily,
+  subscribeRelay, startRelayRound, saveRelayProgress, passRelay, finishRelay, subscribeDaily, saveDaily, resendDaily,
   subscribeSoloBest, saveSoloBest, soloKey, type SoloLimit, type SoloKey, subscribeDailyRecord, whoOf, personOf, type RelayState, type DailyDoc, type DailyRecord, type SoloBest, type GiftKind, type Person,
 } from '@/lib/kkomtris/store';
 import { FACE_SRC, loadFaces, paintBoard, paintMerged, sizeCanvas, type Faces } from './draw';
@@ -189,7 +190,9 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
 
   // ── 저장된 것 ──
   const [relay, setRelay] = useState<RelayState | null | undefined>(undefined);
-  const ymd = useMemo(() => kstYmd(), []);
+  const today = useToday();
+  const ymd = today.replace(/-/g, '');
+  const playYmd = useRef(ymd);   // 시작한 날 — 자정을 넘겨 끝내도 그 꾸러미의 날에 남긴다
   const seq = useMemo(() => dailySeq(ymd), [ymd]);
   const [daily, setDaily] = useState<DailyDoc>({});
   const [best, setBest] = useState<SoloBest>({});
@@ -234,10 +237,17 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
       else if (kind === 'won' || kind === 'over') void finishRelay(who, prog, kind).catch(() => say('저장이 안 됐어요. 인터넷을 확인해 주세요'));
     } else if (m === 'daily') {
       const blocked = snap.placed < DAILY_COUNT;
-      if (!practiceRef.current) void saveDaily(ymd, me, { grid: snap.grid, score: snap.score, hugs: snap.hugs, lines: snap.lines, blocked }).catch(() => {});
+      if (!practiceRef.current) void saveDaily(playYmd.current, me, { grid: snap.grid, score: snap.score, hugs: snap.hugs, lines: snap.lines, blocked })
+        .catch(() => say('아직 저장이 안 됐어요. 연결되면 다시 보낼게요', 3500));
       setDailyView('home');
     }
-  }, [me, myName, say, ymd]);
+  }, [me, myName, say]);
+  useEffect(() => {
+    const again = () => { void resendDaily(me).catch(() => {}); };
+    again();
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [me]);
 
   useEffect(() => {
     if (!cvRef.current || !faces) return;
@@ -348,7 +358,7 @@ export default function KkomtrisGame({ initialMode, onBack }: { initialMode: Mod
     setPassSnap(null);
     if (ok) say(`${personOf(other(actor))}에게 넘겼어요${demo ? '' : ' — 알림이 가요'}`);
   };
-  const startDaily = (again = false) => { setPractice(again); setDailyView('home'); setPlaying(true); rt.current?.start({ mode: 'daily', seq }); };
+  const startDaily = (again = false) => { playYmd.current = ymd; setPractice(again); setDailyView('home'); setPlaying(true); rt.current?.start({ mode: 'daily', seq }); };
   const melt = () => {
     if (rt.current?.melt()) { setHoney(false); say('사르르 — 칸 하나가 녹았어요'); }
     else say('녹일 칸이 아직 없어요');

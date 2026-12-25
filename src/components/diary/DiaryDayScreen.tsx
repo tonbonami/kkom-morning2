@@ -58,6 +58,8 @@ export interface DiaryDayScreenProps {
   materials: DiaryMaterialVM[];
   hasPage: Record<Person, boolean>;
   saveState: 'saved' | 'saving' | 'offline';
+  /** 내 장을 아직 못 읽었다 — 빈 종이처럼 보여도 못 쓰게 막는다(쓴 글이 버려졌다, 12/25) */
+  loading?: boolean;
   isToday: boolean;
   selectedItemId: string | null;
   onBack: () => void;
@@ -127,6 +129,7 @@ export function DiaryDayScreen({
   materials,
   hasPage,
   saveState,
+  loading = false,
   isToday,
   selectedItemId,
   onBack,
@@ -185,7 +188,7 @@ export function DiaryDayScreen({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
-  const isEditable = me === pageOwner && !future;
+  const isEditable = me === pageOwner && !future && !loading;
 
   // 아이패드(폭 700↑ — 아이패드 미니 세로 744 포함): 우댕 11/18 「아이패드에서 보면 비효율적이야 중간에 빈 공간 많이 생기고 하단에 도구 전환은 뚝 떨어져 있고」
   //   세로(tall) = 종이를 화면 높이에 맞춰 키우고 단추 줄을 종이 바로 아래 · 가로(side) = 종이 왼쪽 크게, 주인 전환·단추 줄은 오른쪽 옆.
@@ -293,7 +296,7 @@ export function DiaryDayScreen({
           {/* 저장 표시는 버튼을 밀지 않게 머리말 아래에 띄운다. */}
           {saveState !== 'saved' && (
             <span className="absolute right-0 top-full mt-0.5 text-[10px] leading-none whitespace-nowrap text-[var(--sd-faint)] pointer-events-none">
-              {saveState === 'saving' ? '저장 중…' : '폰에 보관 중'}
+              {saveState === 'saving' ? '저장 중…' : loading ? '다시 불러오는 중' : '폰에 보관 중'}
             </span>
           )}
           <button
@@ -416,7 +419,7 @@ export function DiaryDayScreen({
           })}
         </div>
 
-        {!isEditable && (
+        {!isEditable && !loading && (
           <p className="text-[11px] text-[var(--sd-faint)] mt-1">
             {me === pageOwner
               ? '아직 오지 않은 날이에요 — 그날이 되면 쓸 수 있어요'

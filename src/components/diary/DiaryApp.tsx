@@ -8,6 +8,7 @@
 //   월간 꾸미기: 만진 칸만 바로 저장. 「같이」는 둘 다, 각자 달력은 주인만 고친다.
 //
 // ⚠️ 못 읽은 장(오프라인)은 고치지 못하게 막는다 — 빈 장인 줄 알고 저장하면 서버의 진짜 장을 덮는다.
+import { QUEUED_TEXT, settleWithin } from '@/lib/slowWrite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DiaryDayScreen } from './DiaryDayScreen';
 import { DiaryAssetDrawer, type DiaryPackVM } from './DiaryAssetDrawer';
@@ -98,7 +99,7 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
   initialEventId?: string;     // 보러 온 일정 — 날짜가 안 왔으면 이 일정의 시작 날로 찾아간다
   onExit: () => void;
 }) {
-  const TODAY = useMemo(() => todayYmd(), []);
+  const [TODAY, setToday] = useState(todayYmd);
   const partner: Person = me === '우댕' ? '꼼이' : '우댕';
   const practice = useMemo(() => isPractice(), []);
 
@@ -190,12 +191,20 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
           // 다른 기기(아이패드↔폰)가 먼저 고쳤다 — 서버 장을 다시 읽어 보이고, 이 기기에서 쓴 장은 따로 보관한 뒤 알린다(11/19).
           //   ⚠️ 이 기기 장을 그대로 다시 저장하면 다른 기기 글이 통째로 덮인다 — 그게 막으려던 일이다.
           //   보관본의 사진·필기 파일은 아래 파일 정리에서도 빼서, 이 장을 꺼낼 때까지 남긴다.
+          const got = await loadDiaryPage(d, me).catch(() => undefined);
+          if (got === undefined) {
+            // 못 읽었다 — 폰에 적어 둔 것(임시 보관)은 그대로 두고 잠시 뒤 다시 부딪혀 본다.
+            //   ⚠️ 여기서 서버 판 번호를 받아 적으면 다음 저장이 그대로 통과해 다른 기기 글을 덮는다(12/25 점검).
+            if (mineRef.current.date === d) {
+              dirtyRef.current = true; setSaveState('offline');
+              if (!timerRef.current) timerRef.current = window.setTimeout(() => void flush(), 5000);
+            }
+            return;
+          }
           const mineNow = mineRef.current.date === d ? mineRef.current : (lastRef.current[d] ?? page);
           const stored = stashDiaryConflictPage(mineNow);
           if (stored) refreshStashes();
           clearDiaryDraft(d, me);
-          const got = await loadDiaryPage(d, me).catch(() => undefined);
-          if (got === undefined) { revsRef.current[d] = e.serverRevision; return; }   // 못 읽었다 — 다음 저장도 다시 부딪혀 여기로 온다
           const fresh = got?.page ?? blankDiaryPage(d, me);
           revsRef.current[d] = got?.revision ?? 0;
           pathsRef.current[d] = got ? pathsOf(got.page) : new Set();
@@ -242,8 +251,16 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
       const serverRev = got?.revision ?? 0;
       const draft = readDiaryDraft(date, me);
       const useDraft = !!draft && draft.baseRevision >= serverRev;
-      if (draft && !useDraft) clearDiaryDraft(date, me);
-      const page = useDraft ? draft!.page : got?.page ?? fresh;
+      if (draft && !useDraft) {
+        // 다른 기기가 먼저 고친 날 — 이 폰에 남아 있던 글이 서버 것과 다르면 말없이 버리지 않고 따로 보관한다(12/25).
+        const differs = diaryPageHasContent(draft.page) && JSON.stringify(draft.page) !== JSON.stringify(got?.page ?? null);
+        const kept = differs ? stashDiaryConflictPage(draft.page) : null;
+        clearDiaryDraft(date, me);
+        if (kept) { refreshStashes(); say('다른 기기에서 고친 장을 불러왔어요. 여기서 쓴 건 따로 보관했어요', { label: '보기', onClick: () => setStashOpen(true) }); }
+      }
+      const base = useDraft ? draft!.page : got?.page ?? fresh;
+      const late = [...upRef.current.values()].filter((u) => u.date === date && !base.items.some((i) => i.id === u.item.id)).map((u) => u.item);
+      const page = late.length ? { ...base, items: [...base.items, ...late] } : base;
       mineRef.current = page; setMine(page);
       revsRef.current[date] = serverRev;
       pathsRef.current[date] = got ? pathsOf(got.page) : new Set();
@@ -253,7 +270,7 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
     };
     void load();
     return () => { alive = false; if (retry) window.clearTimeout(retry); };
-  }, [date, me, schedule, reloadKey]);
+  }, [date, me, schedule, reloadKey, refreshStashes, say]);
 
   // 열어 둔 내 장 — 다른 기기가 저장해서 서버 판이 올라가면, 이 기기에서 고치는 중이 아닐 때 새로 불러온다(11/19 저장 충돌 막기).
   //   그래야 아이패드에서 쓴 뒤 폰을 열어 둔 채 스티커를 붙여도 옛 장 위에 붙이지 않는다(붙이기 전에 이미 새 장이다).
@@ -295,6 +312,64 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
     dirtyRef.current = true; saveDiaryDraft(next, revsRef.current[next.date] ?? 0); schedule();
   }, [schedule]);
   const goDate = useCallback((d: string) => { void flush(); setSel(null); setDate(d); }, [flush]);
+
+  // 켜 둔 채 자정을 넘기면 「오늘」이 어제로 굳어 있었다(12/25). 1분마다·다시 볼 때 날짜를 맞춘다.
+  //   새 날의 장으로 옮기는 것은 다시 열었을 때만 — 자정에 쓰고 있던 사람의 종이를 갑자기 넘기지 않는다.
+  useEffect(() => {
+    const tick = (moved: boolean) => {
+      const now = todayYmd();
+      if (now === TODAY) return;
+      setToday(now);
+      if (moved && date === TODAY && view === 'day' && !dirtyRef.current && busyRef.current === 0) goDate(now);
+    };
+    const t = window.setInterval(() => tick(false), 60_000);
+    const onVis = () => { if (document.visibilityState === 'visible') tick(true); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [TODAY, date, view, goDate]);
+
+  // ── 올리는 중인 사진·필기 ──
+  // 올라가는 사이 다른 날로 넘기면 그 그림이 말없이 버려졌다(12/25). 어느 날 것인지 적어 두고, 다 올라가면 그날 장에 넣는다.
+  const upRef = useRef<Map<string, { date: string; item: DiaryItemVM }>>(new Map());
+  /** 다 올라간 그림을 그 날짜의 장에 넣는다. 보고 있는 날이면 화면에서, 아니면 서버 장을 읽어 고쳐 저장한다. */
+  const settleOn = useCallback(async (d: string, edit: (p: DiaryPageVM) => DiaryPageVM): Promise<boolean> => {
+    if (mineRef.current.date === d && readyRef.current) { put(edit); return true; }
+    let ok = false;
+    chainRef.current = chainRef.current.then(async () => {
+      for (let i = 0; i < 4 && !ok; i++) {
+        try {
+          const got = await loadDiaryPage(d, me);
+          const rev = got?.revision ?? 0;
+          const draft = readDiaryDraft(d, me);
+          const useDraft = !!draft && draft.baseRevision >= rev;
+          const next = edit(useDraft ? draft!.page : got?.page ?? blankDiaryPage(d, me));
+          const saved = await saveDiaryPage(next, rev);
+          revsRef.current[d] = saved; pathsRef.current[d] = pathsOf(next); lastRef.current[d] = next;
+          if (useDraft) clearDiaryDraft(d, me);
+          ok = true;
+        } catch (e) { if (e instanceof PracticeBlocked) return; if (!(e instanceof DiaryConflict)) await new Promise((r) => setTimeout(r, 3000)); }
+      }
+    });
+    await chainRef.current;
+    if (mineRef.current.date === d && readyRef.current) { put(edit); return true; }   // 그 사이 이 날로 돌아왔다
+    return ok;
+  }, [me, put]);
+  /** 끊기면 기다렸다 다시 올린다(세 번까지). */
+  const uploadKeep = async <T,>(job: () => Promise<T>): Promise<T> => {
+    for (let i = 0; ; i++) {
+      try { return await job(); }
+      catch (e) {
+        if (e instanceof PracticeBlocked || i >= 2) throw e;
+        await new Promise<void>((r) => { const done = () => { clearTimeout(t); window.removeEventListener('online', done); r(); }; const t = window.setTimeout(done, 4000 * (i + 1)); window.addEventListener('online', done); });
+      }
+    }
+  };
+  /** 물건 그림을 진짜 주소로 — 없으면(다른 날에 다녀와 빠졌으면) 도로 붙인다. */
+  const fillItem = (item: DiaryItemVM, patch: Partial<DiaryItemVM>) => (p: DiaryPageVM): DiaryPageVM => (
+    p.items.some((i) => i.id === item.id)
+      ? { ...p, items: p.items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)) }
+      : { ...p, items: [...p.items, { ...item, ...patch }] }
+  );
 
   // ── 상대 장(보기만) ──
   const [theirs, setTheirs] = useState<DiaryPageVM | null>(null);
@@ -339,7 +414,7 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
         refreshStashes();
         clearDiaryDraft(d, me);
         const got = await loadDiaryPage(d, me).catch(() => undefined);
-        if (got === undefined) { revsRef.current[d] = e.serverRevision; setSaveState('offline'); say('다른 기기에서 먼저 고쳤어요. 새 장을 불러오지 못했어요'); return; }
+        if (got === undefined) { setSaveState('offline'); say('다른 기기에서 먼저 고쳤어요. 새 장을 불러오지 못했어요'); return; }
         const fresh = got?.page ?? blankDiaryPage(d, me);
         revsRef.current[d] = got?.revision ?? 0; pathsRef.current[d] = got ? pathsOf(got.page) : new Set(); lastRef.current[d] = fresh;
         mineRef.current = fresh; setMine(fresh); dirtyRef.current = false; setSel(null); setSaveState('saved');
@@ -392,7 +467,7 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
       const cur = p.items.find((i) => i.id === sel);
       if (!cur) return p;
       const top = Math.max(0, ...p.items.map((i) => i.z));
-      if (a === 'delete') return { ...p, items: p.items.filter((i) => i.id !== sel) };
+      if (a === 'delete') { upRef.current.delete(sel); return { ...p, items: p.items.filter((i) => i.id !== sel) }; }
       if (a === 'back') return { ...p, items: sendItemToBack(p.items, sel) };
       if (a === 'duplicate') {
         if (p.items.length >= DIARY_LIMITS.items) return p;
@@ -461,12 +536,19 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
       const slot = mineRef.current.items.filter((i) => i.type === 'photo').length;
       const id = addItem({ type: 'photo', src: local, w: 0.42, ratio: prep.ratio, source }, newId('i'), lone ? undefined : PHOTO_SLOTS[slot % PHOTO_SLOTS.length]);
       if (!id) { URL.revokeObjectURL(local); return; }
-      track(uploadDiaryPhoto(startDate, me, prep.blob)).then(({ src, path }) => {
-        const here = mineRef.current.date === startDate && mineRef.current.items.some((i) => i.id === id);
-        if (!here) { void deleteDiaryPhotos([path]); return; }       // 그새 지웠거나 다른 날로 갔다 — 올라간 파일만 치운다
-        put((p) => ({ ...p, items: p.items.map((i) => (i.id === id || i.src === local ? { ...i, src, path } : i)) }));
+      const item = mineRef.current.items.find((i) => i.id === id)!;
+      upRef.current.set(id, { date: startDate, item });
+      track(uploadKeep(() => uploadDiaryPhoto(startDate, me, prep.blob)).then(async ({ src, path }) => {
+        if (!upRef.current.has(id)) { void deleteDiaryPhotos([path]); return; }       // 그새 지웠다 — 올라간 파일만 치운다
+        const kept = await settleOn(startDate, (p) => {
+          const filled = fillItem(item, { src, path })(p);
+          return { ...filled, items: filled.items.map((i) => (i.src === local ? { ...i, src, path } : i)) };   // 올라가는 사이 복제한 것도
+        });
+        upRef.current.delete(id);
+        if (!kept) say('사진을 그날 장에 넣지 못했어요. 한 번 더 넣어 주세요');
         window.setTimeout(() => URL.revokeObjectURL(local), 4000);
-      }).catch((e) => {
+      })).catch((e) => {
+        upRef.current.delete(id);
         if (e instanceof PracticeBlocked) return;                    // 연습 모드 — 화면에만 둔다
         if (mineRef.current.date === startDate) put((p) => ({ ...p, items: p.items.filter((i) => i.src !== local) }));
         say('사진을 올리지 못했어요. 잠시 뒤에 다시 해 주세요');
@@ -500,16 +582,23 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
     if (!id) { URL.revokeObjectURL(local); return; }
     const side = sideOf(r);
     if (side) inkSideRef.current[id] = side;
-    track(uploadDiaryInk(startDate, me, r.png, side ? JSON.stringify(side) : undefined)).then(({ src, path, strokeSrc, strokePath }) => {
-      const here = mineRef.current.date === startDate && mineRef.current.items.some((i) => i.id === id);
-      if (!here) { void deleteDiaryPhotos([path, ...(strokePath ? [strokePath] : [])]); return; }
-      put((p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, src, path, ...(strokeSrc && strokePath ? { strokeSrc, strokePath } : {}) } : i)) }));
-      window.setTimeout(() => URL.revokeObjectURL(local), 4000);
-    }).catch((e) => {
-      if (e instanceof PracticeBlocked) return;
-      if (mineRef.current.date === startDate) put((p) => ({ ...p, items: p.items.filter((i) => i.id !== id) }));
-      say('필기를 올리지 못했어요. 잠시 뒤에 다시 해 주세요');
-    });
+    const item = mineRef.current.items.find((i) => i.id === id)!;
+    const png = r.png;
+    const upload = () => {
+      upRef.current.set(id, { date: startDate, item });
+      track(uploadKeep(() => uploadDiaryInk(startDate, me, png, side ? JSON.stringify(side) : undefined)).then(async ({ src, path, strokeSrc, strokePath }) => {
+        if (!upRef.current.has(id)) { void deleteDiaryPhotos([path, ...(strokePath ? [strokePath] : [])]); return; }   // 그새 지웠다
+        const kept = await settleOn(startDate, fillItem(item, { src, path, ...(strokeSrc && strokePath ? { strokeSrc, strokePath } : {}) }));
+        if (!kept) { say('필기를 그날 장에 넣지 못했어요', { label: '다시', onClick: upload }); return; }
+        upRef.current.delete(id);
+        window.setTimeout(() => URL.revokeObjectURL(local), 4000);
+      })).catch((e) => {
+        if (e instanceof PracticeBlocked) { upRef.current.delete(id); return; }
+        // 손으로 그린 것은 다시 못 만든다 — 종이에 그대로 두고 다시 올릴 길을 준다(예전엔 지워 버렸다, 12/25).
+        say('필기를 아직 못 올렸어요. 앱을 끄지 말고 연결을 확인해 주세요', { label: '다시', onClick: upload });
+      });
+    };
+    upload();
   };
   // 고른 필기를 다시 그리기 — 저장된 획을 「지금 놓인 자리·크기」로 옮겨 필기 화면에 다시 열고, 다 그리면 그 물건의 그림·자리만 바꾼다.
   //   ⚠️ 새 그림이 다 올라갈 때까지 옛 그림을 그대로 둔다 — 올리는 중 앱이 닫혀도 옛 필기는 남게(임시 blob 물건은 저장에서 빠진다).
@@ -541,18 +630,26 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
     const next = sideOf(r);
     if (next) inkSideRef.current[id] = next;
     const swap = (patch: Partial<DiaryItemVM>) => put((p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, ...g, ...patch } : i)) }));
-    track(uploadDiaryInk(startDate, me, r.png, next ? JSON.stringify(next) : undefined)).then(({ src, path, strokeSrc, strokePath }) => {
-      const here = mineRef.current.date === startDate && mineRef.current.items.some((i) => i.id === id);
-      if (!here) { void deleteDiaryPhotos([path, ...(strokePath ? [strokePath] : [])]); return; }
-      // 옛 PNG·획 파일은 장에서 빠지면 저장(flush) 때 정리된다 — 복제해 둔 같은 그림이 있으면 그건 남는다.
-      swap({ src, path, strokeSrc, strokePath });
-    }).catch((e) => {
-      if (e instanceof PracticeBlocked) {                              // 연습 모드 — 화면에만 바꿔 둔다
-        if (mineRef.current.date === startDate && r) swap({ src: URL.createObjectURL(r.png), path: undefined, strokeSrc: undefined, strokePath: undefined });
-        return;
-      }
-      say('다시 그린 필기를 올리지 못했어요. 잠시 뒤에 다시 해 주세요');
-    });
+    const png = r.png;
+    const upload = () => {
+      track(uploadKeep(() => uploadDiaryInk(startDate, me, png, next ? JSON.stringify(next) : undefined)).then(async ({ src, path, strokeSrc, strokePath }) => {
+        // 옛 PNG·획 파일은 장에서 빠지면 저장(flush) 때 정리된다 — 복제해 둔 같은 그림이 있으면 그건 남는다.
+        let found = false;
+        const kept = await settleOn(startDate, (p) => {
+          found = p.items.some((i) => i.id === id);                    // 그새 지웠으면 되살리지 않는다
+          return found ? { ...p, items: p.items.map((i) => (i.id === id ? { ...i, ...g, src, path, strokeSrc, strokePath } : i)) } : p;
+        });
+        if (!found) void deleteDiaryPhotos([path, ...(strokePath ? [strokePath] : [])]);
+        else if (!kept) say('다시 그린 필기를 그날 장에 넣지 못했어요', { label: '다시', onClick: upload });
+      })).catch((e) => {
+        if (e instanceof PracticeBlocked) {                              // 연습 모드 — 화면에만 바꿔 둔다
+          if (mineRef.current.date === startDate) swap({ src: URL.createObjectURL(png), path: undefined, strokeSrc: undefined, strokePath: undefined });
+          return;
+        }
+        say('다시 그린 필기를 아직 못 올렸어요. 앱을 끄지 말고 연결을 확인해 주세요', { label: '다시', onClick: upload });
+      });
+    };
+    upload();
   };
   const pickAppPhotos = async (list: AppPhotoVM[]) => {
     if (!isMine || !readyRef.current || list.length === 0) return;
@@ -666,18 +763,18 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
     if (!norm) { say('제목을 적어 주세요'); return; }
     setEvSaving(true);
     const fromSpan = evEdit.fromSpanId;
-    saveDiaryEvent(norm, me, evEdit.id)
-      .then(() => {
+    settleWithin(saveDiaryEvent(norm, me, evEdit.id), () => say('일정을 저장하지 못했어요. 다시 넣어 주세요'))
+      .then((how) => {
         if (fromSpan && deco.spans.some((k) => k.id === fromSpan)) patchMonth({ kind: 'span', id: fromSpan, span: null });
-        closeEvent(evEdit.id ? '일정을 고쳤어요' : fromSpan ? '장식 띠를 일정으로 바꿨어요' : '일정을 넣었어요');
+        closeEvent(how === 'queued' ? QUEUED_TEXT : evEdit.id ? '일정을 고쳤어요' : fromSpan ? '장식 띠를 일정으로 바꿨어요' : '일정을 넣었어요');
       })
       .catch((e) => { if (e instanceof PracticeBlocked) closeEvent('연습 모드라 저장하지 않았어요'); else { setEvSaving(false); say('저장하지 못했어요. 잠시 뒤에 다시 해 주세요'); } });
   };
   const deleteEvent = () => {
     if (!evEdit?.id || evSaving) return;
     setEvSaving(true);
-    removeDiaryEvent(evEdit.id)
-      .then(() => closeEvent('일정을 지웠어요'))
+    settleWithin(removeDiaryEvent(evEdit.id), () => say('일정을 지우지 못했어요. 다시 해 주세요'))
+      .then((how) => closeEvent(how === 'queued' ? QUEUED_TEXT : '일정을 지웠어요'))
       .catch((e) => { if (e instanceof PracticeBlocked) closeEvent('연습 모드라 지우지 않았어요'); else { setEvSaving(false); say('지우지 못했어요. 잠시 뒤에 다시 해 주세요'); } });
   };
 
@@ -1003,7 +1100,8 @@ export function DiaryApp({ me, initialDate, initialOwner, initialView, openAgend
     <>
       <DiaryDayScreen
         me={me} pageOwner={owner} page={page} dateLabel={navLabelOf(date)} dateFull={fullLabelOf(date)}
-        emptyText={isMine || theirsState === 'ready' ? undefined : theirsState === 'failed' ? '일기를 불러오지 못했어요. 잠시 뒤 다시 불러올게요.' : '불러오는 중이에요…'}
+        loading={isMine && !ready}
+        emptyText={isMine ? (ready ? undefined : saveState === 'offline' ? '일기를 불러오지 못했어요. 잠시 뒤 다시 불러올게요.' : '불러오는 중이에요…') : theirsState === 'ready' ? undefined : theirsState === 'failed' ? '일기를 불러오지 못했어요. 잠시 뒤 다시 불러올게요.' : '불러오는 중이에요…'}
         paperLabel={paperLabelOf(date)} paperYear={date.slice(0, 4) !== TODAY.slice(0, 4) ? date.slice(0, 4) : undefined}
         chips={chips}
         materials={isMine && ready && date === TODAY && !mine.question ? [{ id: 'q', kind: 'prompt', label: promptOfDay }] : []}

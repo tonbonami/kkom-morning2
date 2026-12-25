@@ -37,7 +37,9 @@ export function DiaryMonthSpanSheet({
       setLabel(value.label);
       setDecorId(value.decorId || tapeIds[0] || 'tape-honey');
     }
-  }, [open, value, tapeIds]);
+    // 창을 열 때만 — value 가 그릴 때마다 새 물건이라, 쓰던 이름이 도로 지워졌다(12/25)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

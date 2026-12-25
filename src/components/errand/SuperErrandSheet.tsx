@@ -9,7 +9,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import {
   ERRAND_SHEET_EVENT, ERRAND_TITLE_MAX, SUPER_KKUL_IMG, subscribeErrands, errandBoard, createErrand, updateErrand,
-  cancelErrand, kstYmd, kstTomorrowYmd, markPendingDone, undoPendingDone, openErrandSheet,
+  cancelErrand, kstYmd, kstTomorrowYmd, markPendingDone, undoPendingDone, isUnsent, openErrandSheet,
   type Errand, type ErrandSheetMode, type Deadline,
 } from '@/lib/errands';
 import { kstParts } from '@/lib/kst';
@@ -248,7 +248,7 @@ function ListView({ me, list, onClose }: { me: string; list: Errand[]; onClose: 
       </div>
       {pendingOne && (
         <div className="mt-3 flex items-center justify-between rounded-2xl bg-[#2E1D26] py-2 pl-4 pr-2 text-[13.5px] text-white">
-          <span className="font-medium">완료했어요</span>
+          <span className="font-medium">{isUnsent(pendingOne) ? '완료를 보내는 중이에요' : '완료했어요'}</span>
           <button type="button" onClick={() => undoPendingDone(pendingOne)} className="h-9 rounded-xl bg-[#EE7C6C] px-3.5 text-[13px] font-bold">되돌리기</button>
         </div>
       )}

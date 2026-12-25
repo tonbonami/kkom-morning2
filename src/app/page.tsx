@@ -56,7 +56,7 @@ import DoodleThumb from '@/components/DoodleThumb';
 import { pushWidgetSnapshot, clearWidgetSnapshot } from '@/lib/widget';
 import { registerNativePush } from '@/lib/nativePush';
 import { subscribeCalendar } from '@/lib/calendar';
-import { todayYmd } from '@/lib/calendarLayout';
+import { useToday } from '@/lib/useToday';
 import { getPushState, enablePush, disablePush, type PushState } from '@/lib/push';
 import AirSkyVisual from '@/components/AirSkyVisual';
 import AirWeatherCard from '@/components/AirWeatherCard';
@@ -72,8 +72,8 @@ import { noteSnowSaid, saysSnowing } from '@/lib/snowNow';
 import type { WeatherData, OutfitGuide } from '@/types';
 import { HoneybraryHomeCard } from '@/components/honeybrary/HoneybraryHomeCard';
 import { DiaryHomeCard } from '@/components/diary/DiaryHomeCard';
-import { subscribeDaily as subscribeKkomtrisDaily, subscribeRelay as subscribeKkomtrisRelay, type DailyDoc, type RelayState } from '@/lib/kkomtris/store';
-import { kstYmd as kkomtrisKstYmd, other as kkomtrisOther } from '@/lib/kkomtris/engine';
+import { resendDaily as resendKkomtrisDaily, subscribeDaily as subscribeKkomtrisDaily, subscribeRelay as subscribeKkomtrisRelay, whoOf as kkomtrisWhoOf, type DailyDoc, type RelayState } from '@/lib/kkomtris/store';
+import { other as kkomtrisOther } from '@/lib/kkomtris/engine';
 import { calendarHref } from '@/lib/calendarLink';
 import { subscribeDiaryMonthMeta, diaryPageId, type DiaryMeta } from '@/lib/diary';
 import { subscribeHoneyBooks, backfillHoneyVisibility, type HoneyBook } from '@/lib/honeybrary';
@@ -216,6 +216,7 @@ function EditRow({ module, size, enabled, onCycleSize, onToggle }: {
 export default function KkomMorningHome() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
+  const today = useToday();
   const sleep = useSleepSound();   // 잠 소리 카드(소리는 아이폰 앱이 냄) — ⚠️ 훅이라 아래 `if (!mounted) return` 보다 위에
   // ── 홈 모듈 배치 (settings/home 실시간 구독) ──
   const [layout, setLayout] = useState<HomeLayout>({});
@@ -224,8 +225,10 @@ export default function KkomMorningHome() {
   const enabledSet = useMemo(() => {
     const saved = layout.enabledModules;
     if (!saved) return new Set(MODULES.map((m) => m.id)); // 이전 배치 = 전부 켬(사이담 함정: undefined vs [])
-    return new Set([...saved, ...ADDED_LATER.filter((id) => !saved.includes(id))]);
-  }, [layout.enabledModules]);
+    // 배치를 저장한 뒤에 생긴 카드만 저절로 켠다 — 저장된 순서에 이미 있는데 꺼져 있으면 직접 끈 것이다(12/25 점검: 꺼지지 않던 카드 다섯).
+    const known = layout.moduleOrder ?? [];
+    return new Set([...saved, ...ADDED_LATER.filter((id) => !saved.includes(id) && !known.includes(id))]);
+  }, [layout.enabledModules, layout.moduleOrder]);
   const ordered = useMemo(() => applyModuleOrder(layout.moduleOrder), [layout.moduleOrder]);
   // 시연 모드(공모전 영상) — 꿀닥터(피부 일지) 카드는 빼고, 가운데 큰 하트·「지금 함께야」 말풍선도 끈다(미세먼지 카드를 가림).
   const [demoView, setDemoView] = useState(false);
@@ -291,9 +294,13 @@ export default function KkomMorningHome() {
   useEffect(() => {
     if (userName !== '우댕' && userName !== '꼼이') return;
     const offRelay = subscribeKkomtrisRelay(setKkomtrisRelay);
-    const offDaily = subscribeKkomtrisDaily(kkomtrisKstYmd(), setKkomtrisDaily);
-    return () => { offRelay(); offDaily(); };
+    void resendKkomtrisDaily(kkomtrisWhoOf(userName)).catch(() => {});   // 지난번에 못 보낸 하루 한 판
+    return offRelay;
   }, [userName]);
+  useEffect(() => {
+    if (userName !== '우댕' && userName !== '꼼이') return;
+    return subscribeKkomtrisDaily(today.replace(/-/g, ''), setKkomtrisDaily);
+  }, [userName, today]);
   const [dDay, setDDay] = useState(0);
   const [dateText, setDateText] = useState('');
   const [partnerPresence, setPartnerPresence] = useState<Presence>({ lastSeenAt: null, active: false });
@@ -403,22 +410,14 @@ export default function KkomMorningHome() {
     const honeyMe = (me === '우댕' || me === '꼼이') ? me : null;
     if (honeyMe) void backfillHoneyVisibility();
     const unsubHoney = honeyMe ? subscribeHoneyBooks(honeyMe, 10, (b) => setHoneyBooks(b)) : () => {};
-    const unsubDiary = honeyMe ? subscribeDiaryMonthMeta(todayYmd().slice(0, 7), setDiaryMetas) : () => {};
 
     // 칭찬 — 오늘 partner가 준 칭찬(스티커+졸랐어)을 실시간 구독. 안읽음 숫자 배지용.
     // (지역변수 me 사용 — userName은 setUserName 직후라 클로저에서 초기값 고정되는 이슈 회피)
     // 안읽음 = 지금 카운트 − 내가 /praise를 마지막으로 연 시점의 카운트(localStorage, 날짜별).
     const praisePartner = (me === '우댕' ? '꼼이' : '우댕') as '우댕' | '꼼이';
-    setPraiseSeen(Number(localStorage.getItem(`praiseSeen:${kstDayKey(new Date())}`) || 0));
     const unsubPraise = subscribeTodayStats((s) => {
       setPraiseCount(((s.praiseStickers as any)[praisePartner] || 0) + ((s.praiseRequests as any)[praisePartner] || 0));
     });
-
-    const start = isDemo() ? new Date(Date.now() - 419 * 86400000) : new Date('2023-09-28');
-    const today = new Date();
-    start.setHours(0, 0, 0, 0); today.setHours(0, 0, 0, 0);
-    setDDay(Math.floor((today.getTime() - start.getTime()) / 86400000) + 1);
-    setDateText(new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'Asia/Seoul' }));
 
     // 저장된 위치 선택 복구
     const savedLoc = localStorage.getItem('kkom-loc');
@@ -444,10 +443,25 @@ export default function KkomMorningHome() {
     return () => {
       if (hintTimer) clearTimeout(hintTimer);
       unsubLetter(); unsubLetterRead(); unsubMoods(); unsubMemories(); unsubShares();
-      unsubWishes(); unsubAgains(); unsubRecipes(); unsubPoems(); unsubHoney(); unsubDiary(); unsubPraise();
+      unsubWishes(); unsubAgains(); unsubRecipes(); unsubPoems(); unsubHoney(); unsubPraise();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
+
+  // 날짜에 딸린 것 — 자정을 넘기거나 다음 날 그대로 다시 열면 today 가 바뀌어 여기가 다시 돈다.
+  useEffect(() => {
+    const start = isDemo() ? new Date(Date.now() - 419 * 86400000) : new Date('2023-09-28');
+    const day = new Date();
+    start.setHours(0, 0, 0, 0); day.setHours(0, 0, 0, 0);
+    setDDay(Math.floor((day.getTime() - start.getTime()) / 86400000) + 1);
+    setDateText(new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'Asia/Seoul' }));
+    setPraiseSeen(Number(localStorage.getItem(`praiseSeen:${kstDayKey(new Date())}`) || 0));
+  }, [today]);
+  const diaryMonth = today.slice(0, 7);
+  useEffect(() => {
+    if (userName !== '우댕' && userName !== '꼼이') return;
+    return subscribeDiaryMonthMeta(diaryMonth, setDiaryMetas);
+  }, [userName, diaryMonth]);
 
   // 접속 — 내 presence (active/inactive 명시) + 상대 구독
   useEffect(() => {
@@ -489,14 +503,13 @@ export default function KkomMorningHome() {
   // 위젯용 다음 일정 (가장 가까운 미래 일정)
   useEffect(() => {
     const unsub = subscribeCalendar((events) => {
-      const today = todayYmd();
       const up = events
         .filter((e) => e.endDate >= today)
         .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
       setNextEvent(up ? { title: up.title, date: up.startDate, owner: up.owner } : null);
     });
     return () => unsub();
-  }, []);
+  }, [today]);
 
   // 홈 히어로 썸네일 — 현재 페이지 획 구독 (페이지 바뀌면 재구독)
   useEffect(() => {
@@ -1153,7 +1166,7 @@ export default function KkomMorningHome() {
     ),
     // 다이어리 — 오늘 내 장의 첫 줄·그림, 상대가 오늘 썼는지만(횟수·연속 기록은 안 센다).
     diary: (() => {
-      const t = todayYmd(), dt = new Date(t + 'T00:00:00');
+      const t = today, dt = new Date(t + 'T00:00:00');
       const who = userName === '꼼이' ? '꼼이' : '우댕';
       const mineToday = diaryMetas[diaryPageId(t, who)];
       return (

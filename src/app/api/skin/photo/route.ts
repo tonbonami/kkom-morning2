@@ -59,9 +59,14 @@ export async function POST(req: NextRequest) {
     metadata: { cacheControl: 'private, max-age=0' },
   });
   const photo: SkinPhoto = { id, path, t: now, slot };
-  // 기록 저장(PUT)과 겹쳐도 서로 안 덮어쓰게 사진 목록은 추가(arrayUnion)로만 바꾼다
-  if (snap.exists) await ref.update({ photos: FieldValue.arrayUnion(photo), updatedAt: now });
-  else await ref.set({ ...emptyLog(date, now), photos: [photo] });
+  // 기록 저장(PUT)과 겹쳐도 서로 안 덮어쓰게 사진 목록은 추가(arrayUnion)로만 바꾼다.
+  // 그날 기록이 있는지는 쓰는 순간에 다시 본다 — 사진이 올라가는 몇 초 사이 저장한 첫 기록을 빈 기록으로 덮던 것(12/25 점검).
+  const at = new Date().toISOString();
+  await db.runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    if (cur.exists) tx.update(ref, { photos: FieldValue.arrayUnion(photo), updatedAt: at });
+    else tx.set(ref, { ...emptyLog(date, at), photos: [photo] });
+  });
   return NextResponse.json({ photo: { id, t: now, slot, url: await signed(path) } });
 }
 

@@ -29,15 +29,20 @@ export function NoteComposerSheet({
   const [preview, setPreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // 바깥을 잘못 눌러 닫아도 쓰던 글·사진은 남고, 남기고 난 뒤에만 비운다(12/25 점검)
+  const sent = useRef(false);
   useEffect(() => {
     if (open) {
-      setText('');
-      setPage('');
-      setPhoto(null);
-      if (preview) URL.revokeObjectURL(preview);
-      setPreview(null);
+      if (!busy) sent.current = false;   // 못 남겨 창이 그대로면 아직 안 남긴 글
+      return;
     }
-  }, [open]);
+    if (!sent.current) return;
+    sent.current = false;
+    setText('');
+    setPage('');
+    setPhoto(null);
+    setPreview(null);
+  }, [open, busy]);
 
   useEffect(() => {
     return () => {
@@ -50,6 +55,7 @@ export function NoteComposerSheet({
   const handleSubmit = () => {
     if (!canSubmit) return;
     const p = parseInt(page, 10);
+    sent.current = true;
     onSubmit({
       text: text.trim(),
       page: Number.isFinite(p) && p > 0 ? p : undefined,

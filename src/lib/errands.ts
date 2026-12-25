@@ -303,24 +303,57 @@ export const UNDO_MS = 8000;
 const pending = new Map<string, { by: string; timer: ReturnType<typeof setTimeout>; at: number }>();
 const pendingSubs = new Set<() => void>();
 function emitPending() { pendingSubs.forEach((f) => f()); }
-export function pendingIds(): string[] { return [...pending.keys()]; }
+export function pendingIds(): string[] { return [...pending.keys(), ...Object.keys(unsent).filter((id) => !pending.has(id))]; }
+
+// 완료를 눌렀는데 아직 서버에 못 간 것 — 폰에 적어 두고 연결되면 다시 보낸다(12/25 점검: 끊긴 채 누르면 조용히 안 한 일로 돌아갔다).
+//   completeErrand 는 몇 번 불러도 한 번만 끝낸다.
+const UNSENT_KEY = 'kk-errand-done:v1';
+type Unsent = Record<string, { by: string; at: number }>;
+let unsent: Unsent = readUnsent();
+const sending = new Set<string>();
+function readUnsent(): Unsent {
+  if (typeof window === 'undefined' || isDemo()) return {};
+  try {
+    const all = JSON.parse(localStorage.getItem(UNSENT_KEY) ?? '{}') as Unsent;
+    return Object.fromEntries(Object.entries(all).filter(([, v]) => Date.now() - v.at < 7 * 86400e3));
+  } catch { return {}; }
+}
+function setUnsent(next: Unsent) {
+  unsent = next;
+  if (!isDemo()) { try { localStorage.setItem(UNSENT_KEY, JSON.stringify(next)); } catch { /* 못 적으면 이번 실행 안에서만 다시 보낸다 */ } }
+  emitPending();
+}
+function dropUnsent(id: string) {
+  const { [id]: _gone, ...rest } = unsent;
+  void _gone;
+  setUnsent(rest);
+}
+async function sendDone(id: string, by: string) {
+  if (sending.has(id)) return;
+  sending.add(id);
+  try { await completeErrand(id, by); dropUnsent(id); }
+  catch (e) { console.warn('미션 완료를 못 보냄 — 연결되면 다시 보냄:', e); }
+  finally { sending.delete(id); }
+}
+export function resendDone(): void { for (const [id, v] of Object.entries(unsent)) void sendDone(id, v.by); }
+export function isUnsent(id: string): boolean { return !pending.has(id) && !!unsent[id]; }
 export function subscribePending(f: () => void): () => void { pendingSubs.add(f); return () => { pendingSubs.delete(f); }; }
 function commit(id: string) {
   const p = pending.get(id);
   if (!p) return;
   clearTimeout(p.timer);
   pending.delete(id);
-  emitPending();
-  void completeErrand(id, p.by).catch(() => {});
+  setUnsent({ ...unsent, [id]: { by: p.by, at: Date.now() } });
+  void sendDone(id, p.by);
 }
 export function markPendingDone(id: string, by: string): void {
-  if (pending.has(id)) return;
+  if (pending.has(id) || unsent[id]) return;
   pending.set(id, { by, at: Date.now(), timer: setTimeout(() => commit(id), UNDO_MS) });
   emitPending();
 }
 export function undoPendingDone(id: string): void {
   const p = pending.get(id);
-  if (!p) return;
+  if (!p) { if (unsent[id] && !sending.has(id)) dropUnsent(id); return; }
   clearTimeout(p.timer);
   pending.delete(id);
   emitPending();
@@ -328,5 +361,6 @@ export function undoPendingDone(id: string): void {
 export function flushPendingDone(): void { [...pending.keys()].forEach(commit); }
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', flushPendingDone);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPendingDone(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPendingDone(); else resendDone(); });
+  window.addEventListener('online', resendDone);
 }

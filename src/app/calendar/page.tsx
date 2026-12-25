@@ -4,6 +4,7 @@
 // 색: 꼼이(로즈) / 우댕(블루) / 함께(보라). 알림: 1일·1주일 전 아침 8시(cron).
 // Gemini UX: 월뷰에선 개별 일정 탭 X → 날짜 칸 탭하면 그날 일정 바텀시트.
 
+import { QUEUED_TEXT, settleWithin } from '@/lib/slowWrite';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -415,26 +416,30 @@ function EventForm({ me, initial, presetDate, onClose, onSaved }: {
 
   const save = async () => {
     if (!title.trim()) { feedback('일정 이름을 적어줘', 'error'); return; }
+    // 날짜를 비운 채 저장하면 어디에도 안 보이는 일정이 됐다(12/25)
+    if (!/^\d{4}-\d\d-\d\d$/.test(startDate)) { feedback('시작 날짜를 골라줘', 'error'); return; }
     // endDate가 startDate보다 빠르면 보정
     const fixedEnd = endDate < startDate ? startDate : endDate;
     setSaving(true);
+    const lateFail = () => feedback('일정 저장이 안 됐어. 다시 넣어 줘', 'error');
     try {
+      let how: 'saved' | 'queued';
       if (initial) {
-        await updateCalendarEvent(initial.id, {
+        how = await settleWithin(updateCalendarEvent(initial.id, {
           title: title.trim(), owner, startDate, endDate: fixedEnd, allDay,
           // 비운 칸은 null = 지우기(undefined 면 예전 값이 남는다)
           startTime: !allDay && startTime ? startTime : null,
           memo: memo.trim() || null, location: location.trim() || null,
           remindDaysBefore: reminds,
-        });
-        feedback('✏️ 일정 고쳤어');
+        }), lateFail);
+        feedback(how === 'queued' ? QUEUED_TEXT : '✏️ 일정 고쳤어');
       } else {
-        await addCalendarEvent({
+        how = await settleWithin(addCalendarEvent({
           title, owner, startDate, endDate: fixedEnd, allDay,
           startTime: !allDay ? startTime : undefined,
           memo, location, remindDaysBefore: reminds, createdBy: me,
-        });
-        feedback('📌 일정 붙였어');
+        }), lateFail);
+        feedback(how === 'queued' ? QUEUED_TEXT : '📌 일정 붙였어');
       }
       onSaved();
     } catch (e) {
@@ -448,7 +453,10 @@ function EventForm({ me, initial, presetDate, onClose, onSaved }: {
   const del = async () => {
     if (!initial) return;
     if (!confirm('이 일정을 지울까?')) return;
-    try { await deleteCalendarEvent(initial.id); feedback('🗑️ 일정 지웠어'); onSaved(); }
+    try {
+      const how = await settleWithin(deleteCalendarEvent(initial.id), () => feedback('일정을 못 지웠어', 'error'));
+      feedback(how === 'queued' ? QUEUED_TEXT : '🗑️ 일정 지웠어'); onSaved();
+    }
     catch { feedback('삭제 실패', 'error'); }
   };
 

@@ -17,7 +17,7 @@ import {
   fetchOgPreview,
   type WishItemView,
 } from '@/lib/wishlist';
-import { addAgain } from '@/lib/again';
+import { moveWishToAgain } from '@/lib/wishMove';
 import {
   incrementHeartsAt,
   subscribeCommentsAt,
@@ -75,25 +75,16 @@ export default function WishlistPage() {
     }
     migratedOnce.current = true;
     (async () => {
+      let moved = 0;
       for (const it of done) {
         try {
-          await addAgain({
-            category: it.category,
-            title: it.title,
-            url: it.url,
-            preview: it.preview,
-            location: it.location,
-            memo: it.memo,
-            by: it.by,
-            sentBy: it.doneBy || me,
-            wishlistCreatedAt: it.createdAt,
-          });
-          await deleteWish(it.id);
+          if (await moveWishToAgain(it.id, it.doneBy || me)) moved++;
         } catch (e) {
           console.error('마이그레이션 실패:', it.id, e);
         }
       }
-      setToast(`📌 다녀온 곳 ${done.length}개를 또 갈래로 옮겼어요`);
+      if (!moved) return;
+      setToast(`📌 다녀온 곳 ${moved}개를 또 갈래로 옮겼어요`);
       setTimeout(() => setToast(null), 3000);
     })();
   }, [items, me]);
@@ -110,18 +101,7 @@ export default function WishlistPage() {
     const item = items.find((i) => i.id === id);
     if (!item) return;
     try {
-      await addAgain({
-        category: item.category,
-        title: item.title,
-        url: item.url,
-        preview: item.preview,
-        location: item.location,
-        memo: item.memo,
-        by: item.by,
-        sentBy: me,
-        wishlistCreatedAt: item.createdAt,
-      });
-      await deleteWish(id);
+      if (!(await moveWishToAgain(id, me))) return;   // 이미 옮겨졌다(두 번 누름·상대가 먼저)
       setToast('📌 또 갈래로 보냈어요');
       setTimeout(() => setToast(null), 2500);
     } catch (e) {
@@ -180,9 +160,11 @@ export default function WishlistPage() {
           const id = await addWish({ ...rest, by: me });
           // 새 위시에 첨부한 사진들 순차 업로드 (실패해도 본 doc은 살아있음)
           if (photos && photos.length > 0) {
+            let failed = 0;
             for (const file of photos) {
-              try { await addWishPhoto(id, file, me); } catch (e) { console.error('위시 사진 업로드 실패:', e); }
+              try { await addWishPhoto(id, file, me); } catch (e) { failed++; console.error('위시 사진 업로드 실패:', e); }
             }
+            if (failed) { setToast(`사진 ${failed}장을 못 올렸어요. 카드에서 다시 올려 주세요`); setTimeout(() => setToast(null), 4000); }
           }
         }}
         onToggleDone={handleToggleDone}

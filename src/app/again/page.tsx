@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import AgainListV1, { type AgainItem } from '@/components/AgainListV1';
 import MediaPreviewModal from '@/components/MediaPreviewModal';
 import { subscribeAgain, deleteAgain, addAgain, type AgainItemView } from '@/lib/again';
-import { addWish, fetchOgPreview } from '@/lib/wishlist';
+import { fetchOgPreview } from '@/lib/wishlist';
+import { moveAgainToWish } from '@/lib/wishMove';
 import { nameFromCode } from '@/lib/letters';
 
 export default function AgainPage() {
@@ -53,19 +54,9 @@ export default function AgainPage() {
           setPreviewTitle(item.preview?.title || item.title);
         }}
         onSendBack={async (item) => {
-          // 또갈래 → 위시리스트 복귀: 위시리스트에 다시 추가 + 또갈래에서 삭제
-          // skipDailyStats=true — 신규 추가 아닌 복귀라 매일매일 꼼모닝 카운트에 잡히면 안 됨
+          // 또갈래 → 위시리스트 복귀 — 사진·하트·댓글까지 그대로. 새로 추가한 게 아니라 오늘 센 수에는 안 든다
           try {
-            await addWish({
-              category: item.category,
-              title: item.title,
-              url: item.url,
-              location: item.location,
-              memo: item.memo,
-              by: item.by,
-              skipDailyStats: true,
-            });
-            await deleteAgain(item.id);
+            await moveAgainToWish(item.id);
           } catch (e) {
             console.error('위시리스트로 되돌리기 실패:', e);
             alert('되돌리기에 실패했어요. 다시 시도해주세요.');

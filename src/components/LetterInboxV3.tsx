@@ -34,6 +34,7 @@ export type Letter = {
   to: '우댕' | '꼼이';
   body: string;
   createdAt: Date;
+  writtenAt?: Date | null; // 예약편지를 쓴 날(편지지 날짜). createdAt 은 도착한 때
   openAt?: Date | null;
   sealed?: boolean; // 예약편지 봉인(도착 전) — 본문 없음, 열 수 없음
   voice?: { src: string; mime?: string; duration?: number } | null;
@@ -196,8 +197,12 @@ export default function LetterInboxV3({
   // id만 저장하고 letters에서 항상 최신을 derive.
   const [selectedLetterId, setSelectedLetterId] = useState<string | null>(null);
   // /letters?open={id}로 진입하면 자동으로 해당 편지 모달 열기 (홈에서 편지 카드 클릭 진입용)
+  //   ⚠️ 들어올 때 한 번만 — 예전엔 편지 목록이 바뀔 때마다(하트·댓글) 다시 열려, 다른 편지를 고치던 화면이 이 편지로 바뀌었다(12/25).
+  const openedInitialRef = useRef<string | null>(null);
   useEffect(() => {
-    if (initialOpenLetterId && letters.some((l) => l.id === initialOpenLetterId)) {
+    if (!initialOpenLetterId || openedInitialRef.current === initialOpenLetterId) return;
+    if (letters.some((l) => l.id === initialOpenLetterId)) {
+      openedInitialRef.current = initialOpenLetterId;
       setSelectedLetterId(initialOpenLetterId);
     }
   }, [initialOpenLetterId, letters]);
@@ -449,6 +454,7 @@ export default function LetterInboxV3({
       <AnimatePresence>
         {selectedLetter && (
           <LetterModal
+            key={selectedLetter.id}   // 편지가 바뀌면 고치던 글·댓글 칸도 새로 — 남의 편지에 내 글이 저장되지 않게
             me={me}
             letter={selectedLetter}
             onClose={() => setSelectedLetter(null)}
@@ -499,7 +505,7 @@ function LetterModal({
   const shownBody = bodyOverride ?? letter.body;
   const startEdit = () => { setDraft(shownBody); setEditing(true); };
   const saveEdit = async () => {
-    if (savingEdit || !onEdit) return;
+    if (savingEdit || !onEdit || !isMine) return;
     const t = draft.trim();
     setSavingEdit(true);
     try { await onEdit(letter.id, t); setBodyOverride(t); setEditing(false); }
@@ -625,7 +631,7 @@ function LetterModal({
         <LetterPaper
           toName={letter.to}
           fromName={letter.from}
-          dateText={stampOf(letter.createdAt)}
+          dateText={stampOf(letter.writtenAt ?? letter.createdAt)}
           parts={splitMini(shownBody, letter.from)}
           paper={paperById(letter.paper)}
           enclosures={hasEnclosures ? (
