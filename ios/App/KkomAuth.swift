@@ -46,15 +46,20 @@ enum KkomAuth {
     static func idToken() async -> String? {
         let d = defaults
         let now = Date().timeIntervalSince1970
-        if let cached = d.string(forKey: idTokenKey), d.double(forKey: expiryKey) - 300 > now {
-            return cached
-        }
+        let cached = d.string(forKey: idTokenKey), expiry = d.double(forKey: expiryKey)
+        if let cached = cached, expiry - 300 > now { return cached }
+        let stillGood = expiry - 10 > now ? cached : nil   // 새로 못 받아도 아직 살아 있는 열쇠면 그걸 쓴다
         guard let refresh = d.string(forKey: refreshKey),
               let apiKey = d.string(forKey: apiKeyKey),
-              let url = URL(string: "https://securetoken.googleapis.com/v1/token?key=\(apiKey)") else { return nil }
+              let url = URL(string: "https://securetoken.googleapis.com/v1/token?key=\(apiKey)") else { return stillGood }
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
+        #if os(watchOS)
+        req.timeoutInterval = 12
+        #else
+        req.timeoutInterval = 6    // 잠금화면 답장은 30초 안에 끝나야 한다 — 열쇠에서 다 쓰지 않게
+        #endif
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         var form = URLComponents()
         form.queryItems = [
@@ -65,7 +70,7 @@ enum KkomAuth {
         guard let (data, response) = try? await URLSession.shared.data(for: req),
               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let token = json["id_token"] as? String else { return nil }
+              let token = json["id_token"] as? String else { return stillGood }
 
         let expires: Double
         if let s = json["expires_in"] as? String { expires = Double(s) ?? 3600 }
@@ -82,6 +87,20 @@ enum KkomAuth {
         var req = request
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         return req
+    }
+
+    /// 실시간DB 한 자리에 쓰기 — 서버가 받았을 때만 true. 알림 주소(토큰)처럼 한 번 못 쓰면 알림이 계속 안 오는 것에 쓴다.
+    static func putRTDB(_ raw: String, _ body: [String: Any], stillWanted: @escaping () async -> Bool = { true }) async -> Bool {
+        for wait in [0, 3, 12] as [UInt64] {
+            if wait > 0 { try? await Task.sleep(nanoseconds: wait * 1_000_000_000) }
+            guard await stillWanted(), let url = await authenticatedRTDBURL(raw) else { continue }
+            var req = URLRequest(url: url); req.httpMethod = "PUT"; req.timeoutInterval = 12
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            if let (_, resp) = try? await URLSession.shared.data(for: req),
+               let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) { return true }
+        }
+        return false
     }
 
     static func authenticatedRTDBURL(_ raw: String) async -> URL? {

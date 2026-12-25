@@ -20,7 +20,11 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
     private let WEB_BASE = "https://kkommorning-v2.vercel.app"
 
     func register(user: String) {
-        if !user.isEmpty { self.user = user }
+        if !user.isEmpty {
+            let changed = self.user != user
+            self.user = user   // 먼저 바꾸고 올린다 — 거꾸로면 앞사람 자리에 이 폰 주소가 적힌다
+            if changed { DispatchQueue.main.async { self.tokenSaved = false; self.uploadToken() } }
+        }
         LiveActivityManager.shared.startObservers()
         LiveActivityManager.shared.refreshTokenOwner()
         // ⚠️ delegate를 여기(웹뷰/Capacitor 로드 후 JS가 호출)서 잡아야 안 덮임 → 포그라운드 배너 뜸.
@@ -47,7 +51,13 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
 
     // 답장 액션 탭 → 앱 안 열고 상대에게 바로 발사(me→partner). 2인이라 상대는 항상 원발신자.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
-                               withCompletionHandler completionHandler: @escaping () -> Void) {
+                               withCompletionHandler rawCompletion: @escaping () -> Void) {
+        // 다 보낼 때까지 iOS 가 앱을 재우지 않게(약 30초). 끝났다는 말은 메인에서 한 번만.
+        var bg = UIBackgroundTaskIdentifier.invalid
+        let endBg = { if bg != .invalid { UIApplication.shared.endBackgroundTask(bg); bg = .invalid } }
+        bg = UIApplication.shared.beginBackgroundTask(withName: "reply", expirationHandler: endBg)
+        let completionHandler = { DispatchQueue.main.async { rawCompletion(); endBg() } }
+
         // 본문 탭은 답장이 아니다. url이 없거나 허용되지 않으면 기존처럼 앱만 열린다.
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
             DeepLink.open(response.notification.request.content.userInfo["url"] as? String)
@@ -68,121 +78,124 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         if let textResp = response as? UNTextInputNotificationResponse {
             let text = textResp.userText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { completionHandler(); return }
-            sendChatReply(from: meName, to: toName, text: String(text.prefix(2000)), done: completionHandler)
+            let reply = PendingReply(id: UUID().uuidString.lowercased(), from: meName, to: toName,
+                                     text: String(text.prefix(2000)), at: Date().timeIntervalSince1970)
+            storeReply(reply)   // 보내기 전에 먼저 적어 둔다 — 중간에 꺼져도 앱을 열면 다시 간다
+            deliver(reply, notifyFailure: true, done: completionHandler)
             return
         }
 
-        var path: String? = nil
-        var bodyDict: [String: Any] = ["from": meName, "to": toName]
+        let kind: (path: String, bump: String?, label: String)
         switch response.actionIdentifier {
-        case "REPLY_LOVE":  path = "/api/bump"; bodyDict["kind"] = "love"
-        case "REPLY_HUG":   path = "/api/bump"; bodyDict["kind"] = "hug"
-        case "REPLY_HEART": path = "/api/heart"
+        case "REPLY_LOVE":  kind = ("/api/bump", "love", "사랑해")
+        case "REPLY_HUG":   kind = ("/api/bump", "hug", "안아줘")
+        case "REPLY_HEART": kind = ("/api/heart", nil, "하트")
         default: completionHandler(); return
         }
-        guard let p = path else { completionHandler(); return }
-        postJSON("\(WEB_BASE)\(p)", bodyDict, done: completionHandler)
+        var body: [String: Any] = ["from": meName, "to": toName]
+        if let bump = kind.bump { body["kind"] = bump }
+        Task {
+            // 못 갔으면 못 갔다고 알린다 — 전엔 눌러도 조용히 사라져서 보낸 줄 알았다.
+            if await self.post(kind.path, body, timeout: 12, tries: 2) == false {
+                self.showFailure(title: "「\(kind.label)」를 못 보냈어요", body: "인터넷이 되면 꼼모닝에서 다시 눌러 주세요", id: "quick-failed")
+            }
+            completionHandler()
+        }
     }
 
-    private func postJSON(_ urlStr: String, _ body: [String: Any], done: @escaping () -> Void) {
-        guard let url = URL(string: urlStr) else { done(); return }
-        var req = URLRequest(url: url); req.httpMethod = "POST"
+    /// 우리 서버로 보내기 — 2xx 면 true. 두 번째 시도는 「연결 자체가 안 됐을 때」만(답을 늦게 들은 것이면 이미 갔을 수 있어 두 번 가지 않게).
+    private func post(_ path: String, _ body: [String: Any], timeout: TimeInterval, tries: Int = 1) async -> Bool {
+        guard let url = URL(string: "\(WEB_BASE)\(path)") else { return false }
+        var req = URLRequest(url: url); req.httpMethod = "POST"; req.timeoutInterval = timeout
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        URLSession.shared.dataTask(with: req) { _, _, _ in done() }.resume()
+        req = await KkomAuth.authorized(req)
+        for n in 1...max(1, tries) {
+            do {
+                let (_, resp) = try await URLSession.shared.data(for: req)
+                return (resp as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+            } catch {
+                let never: [URLError.Code] = [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed]
+                guard n < tries, let e = error as? URLError, never.contains(e.code) else { return false }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+        }
+        return false
     }
 
-    // 2xx만 성공으로 본다. 잠금화면 액션의 백그라운드 시간을 넘기지 않도록
-    // 최초 요청 + 짧은 재시도 2번, 요청당 2.5초로 제한한다.
-    private func requestWithRetry(_ request: URLRequest, retriesLeft: Int = 2,
-                                  done: @escaping (Bool) -> Void) {
-        URLSession.shared.dataTask(with: request) { [weak self] _, response, error in
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if error == nil && (200...299).contains(code) {
-                done(true)
-                return
-            }
-            guard retriesLeft > 0, let self = self else {
-                done(false)
-                return
-            }
-            let delay = retriesLeft == 2 ? 0.35 : 0.7
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) {
-                self.requestWithRetry(request, retriesLeft: retriesLeft - 1, done: done)
-            }
-        }.resume()
-    }
-
-    private func showReplyFailure(text: String, messageId: String) {
+    private func showFailure(title: String, body: String, id: String) {
         let content = UNMutableNotificationContent()
-        content.title = "답장을 못 보냈어요"
-        let preview = String(text.prefix(40))
-        content.body = preview.isEmpty
-            ? "꼼모닝을 열어 다시 보내 주세요"
-            : "\(preview)\n꼼모닝을 열어 다시 보내 주세요"
-        content.sound = .default
-        let request = UNNotificationRequest(identifier: "reply-failed-\(messageId)",
-                                            content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+        content.title = title; content.body = body; content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
-    // 텍스트 답장 = 채팅 메시지: Firestore 'messages'에 저장(REST, 웹 채팅과 동일 스키마) 후 /api/message 푸시.
-    private func sendChatReply(from: String, to: String, text: String, done: @escaping () -> Void) {
-        let allowedNames = Set(["우댕", "꼼이"])
-        guard allowedNames.contains(from), allowedNames.contains(to), from != to else { done(); return }
+    // ── 잠금화면 글자 답장 ── 톡 하나로 저장(웹 꼼톡과 같은 모양) + 상대 알림.
+    // 보내기 전에 앱그룹에 적어 두고, 서버가 받으면 지운다. 못 간 것은 앱을 열 때 다시 간다(flushPendingReplies).
+    private struct PendingReply: Codable { var id: String; var from: String; var to: String; var text: String; var at: Double }
+    private let REPLIES = "pendingReplies"
+    private let storeLock = NSLock()
+    private var sending: Set<String> = []
+    private func pendingReplies() -> [PendingReply] {
+        guard let d = UserDefaults(suiteName: APP_GROUP)?.data(forKey: REPLIES) else { return [] }
+        return (try? JSONDecoder().decode([PendingReply].self, from: d)) ?? []
+    }
+    private func editReplies(_ change: (inout [PendingReply]) -> Void) {
+        storeLock.lock(); defer { storeLock.unlock() }
+        var list = pendingReplies(); change(&list)
+        UserDefaults(suiteName: APP_GROUP)?.set(try? JSONEncoder().encode(list), forKey: REPLIES)
+    }
+    private func storeReply(_ r: PendingReply) { editReplies { $0.append(r) } }
 
-        let projectId = "kkom-morning"
-        let apiKey = "AIzaSyBaIIIwJ5x19svwkmUvVtuQSio0VPcRkQg"   // 공개값(웹 번들에도 노출)
-        // 왜: 같은 잠금화면 답장의 재시도는 같은 문서를 덮어써서 한 번만 남게 한다.
-        let messageId = UUID().uuidString.lowercased()
-        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let fields: [String: Any] = ["fields": [
-            "from": ["stringValue": from],
-            "text": ["stringValue": text],
-            "createdAt": ["timestampValue": iso.string(from: Date())],
-        ]]
+    /// 못 보낸 답장을 다시 — 앱을 열 때·로그인 열쇠가 생겼을 때(메인에서).
+    func flushPendingReplies() {
+        let me = user == "udaeng" ? "우댕" : (user == "kkomi" ? "꼼이" : "")
+        let week = Date().timeIntervalSince1970 - 7 * 86400
+        editReplies { $0.removeAll { $0.at < week || (!me.isEmpty && $0.from != me) } }
+        guard !me.isEmpty else { return }
+        for r in pendingReplies() { deliver(r, notifyFailure: false, done: {}) }
+    }
 
-        // 1) Firestore messages 저장 → 기록에 남고 상대 앱에 실시간 표시
-        guard let saveURL = URL(string: "https://firestore.googleapis.com/v1/projects/\(projectId)/databases/(default)/documents/messages/\(messageId)?key=\(apiKey)"),
-              let saveBody = try? JSONSerialization.data(withJSONObject: fields) else {
-            showReplyFailure(text: text, messageId: messageId)
-            done()
-            return
-        }
-        var saveRequest = URLRequest(url: saveURL)
-        saveRequest.httpMethod = "PATCH"
-        saveRequest.timeoutInterval = 2.5
-        saveRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        saveRequest.httpBody = saveBody
-
+    private func deliver(_ r: PendingReply, notifyFailure: Bool, done: @escaping () -> Void) {
+        storeLock.lock(); let fresh = sending.insert(r.id).inserted; storeLock.unlock()
+        guard fresh else { done(); return }   // 지금 가는 중
         Task {
-            let authed = await KkomAuth.authorized(saveRequest)
-            requestWithRetry(authed) { [weak self] saved in
-                guard let self = self else { done(); return }
-                guard saved else {
-                    self.showReplyFailure(text: text, messageId: messageId)
-                    done()
-                    return
+            let saved = await self.saveMessage(r)
+            if saved {
+                self.editReplies { $0.removeAll { $0.id == r.id } }
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["reply-failed-\(r.id)"])
+                // 톡 id 를 같이 — 같은 톡 알림이 두 번 가도 서버가 잠금화면에서 한 칸으로 겹친다. 그래서 한 번만, 넉넉히 기다린다.
+                if await self.post("/api/message", ["from": r.from, "to": r.to, "text": r.text, "id": r.id], timeout: 9, tries: 2) == false {
+                    NSLog("잠금화면 답장은 저장됐지만 푸시 실패: \(r.id)")
                 }
-
-                // 2) 저장 성공 뒤 상대에게 푸시한다. 실패해도 저장을 다시 하지 않는다.
-                guard let pushURL = URL(string: "\(self.WEB_BASE)/api/message"),
-                      let pushBody = try? JSONSerialization.data(withJSONObject: ["from": from, "to": to, "text": text]) else {
-                    NSLog("잠금화면 답장 푸시 요청 생성 실패: \(messageId)")
-                    done()
-                    return
-                }
-                var pushRequest = URLRequest(url: pushURL)
-                pushRequest.httpMethod = "POST"
-                pushRequest.timeoutInterval = 2.5
-                pushRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                pushRequest.httpBody = pushBody
-                self.requestWithRetry(pushRequest) { pushed in
-                    if !pushed { NSLog("잠금화면 답장은 저장됐지만 푸시 실패: \(messageId)") }
-                    done()
-                }
+            } else if notifyFailure {
+                self.showFailure(title: "답장이 아직 안 갔어요 · 꼼모닝을 열면 다시 보내요", body: r.text, id: "reply-failed-\(r.id)")
             }
+            _ = self.storeLock.withLock { self.sending.remove(r.id) }
+            done()
         }
+    }
+
+    /// messages/{id} 로 저장. 「없을 때만」 만들고, 이미 있으면(답을 못 들었을 뿐 저장은 됐던 것) 성공으로 본다 —
+    /// 덮어쓰면 그사이 상대가 단 공감이 지워진다.
+    private func saveMessage(_ r: PendingReply) async -> Bool {
+        let apiKey = "AIzaSyBaIIIwJ5x19svwkmUvVtuQSio0VPcRkQg"   // 공개값(웹 번들에도 노출)
+        guard let url = URL(string: "https://firestore.googleapis.com/v1/projects/kkom-morning/databases/(default)/documents/messages/\(r.id)?currentDocument.exists=false&key=\(apiKey)") else { return false }
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        // 늦게 다시 보내는 것이면 지금 시각으로 — 옛 시각으로 넣으면 지난 대화 사이에 끼어 상대가 못 본다.
+        let now = Date(), at = now.timeIntervalSince1970 - r.at > 60 ? now : Date(timeIntervalSince1970: r.at)
+        var req = URLRequest(url: url); req.httpMethod = "PATCH"; req.timeoutInterval = 4
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["fields": [
+            "from": ["stringValue": r.from], "text": ["stringValue": r.text], "createdAt": ["timestampValue": iso.string(from: at)],
+        ]])
+        req = await KkomAuth.authorized(req)
+        for wait in [0, 350, 700] as [UInt64] {
+            if wait > 0 { try? await Task.sleep(nanoseconds: wait * 1_000_000) }
+            guard let (_, resp) = try? await URLSession.shared.data(for: req) else { continue }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if (200..<300).contains(code) || code == 409 { return true }
+        }
+        return false
     }
 
     // 앱을 켜고 있을 때(포그라운드)도 상단 배너 + 소리로 알림 표시.
@@ -191,16 +204,21 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .list, .sound])
     }
 
+    // 알림 주소(토큰) — 서버에 닿을 때까지 기억한다. 한 번 못 올리면 이 폰엔 알림이 계속 안 온다.
+    private var tokenHex: String?
+    private var tokenSaved = false
     func saveToken(_ deviceToken: Data) {
-        let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
-        guard let u = user, !u.isEmpty else { return }
+        tokenHex = deviceToken.map { String(format: "%02x", $0) }.joined()
+        tokenSaved = false
+        uploadToken()
+    }
+    /// 아직 안 올라갔으면 올린다(메인에서) — 토큰을 받았을 때·사람이 바뀌었을 때·로그인 열쇠가 생겼을 때.
+    func uploadToken() {
+        guard !tokenSaved, let hex = tokenHex, let u = user, !u.isEmpty else { return }
         let body: [String: Any] = ["token": hex, "platform": "ios", "t": Int(Date().timeIntervalSince1970 * 1000)]
         Task {
-            guard let url = await KkomAuth.authenticatedRTDBURL("\(RTDB_URL)/pushTokens/\(u).json") else { return }
-            var req = URLRequest(url: url); req.httpMethod = "PUT"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-            URLSession.shared.dataTask(with: req).resume()
+            let ok = await KkomAuth.putRTDB("\(RTDB_URL)/pushTokens/\(u).json", body) { await MainActor.run { self.tokenHex == hex && self.user == u } }
+            await MainActor.run { if ok && self.tokenHex == hex && self.user == u { self.tokenSaved = true } }
         }
     }
 }

@@ -63,8 +63,10 @@ class ShareViewController: UIViewController {
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["url": url, "from": from])
         req.timeoutInterval = 12
 
-        URLSession.shared.dataTask(with: req) { [weak self] _, resp, _ in
-            let ok = (resp as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+            let code = (resp as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+            let body = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            let ok = code && (body?["ok"] as? Bool) == true
             DispatchQueue.main.async { self?.finish(ok: ok) }
         }.resume()
     }

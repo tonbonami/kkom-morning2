@@ -35,10 +35,12 @@ enum Fire {
             req = await KkomAuth.authorized(req)
             let (data, resp) = try await URLSession.shared.data(for: req)
             let serverNow = serverDateMs(resp) ?? Date().timeIntervalSince1970 * 1000
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200,
+            // 「기록 없음」은 404 뿐이다. 401·403(열쇠 없음)·500 을 「한 번도 안 들어옴」으로 읽으면 안 된다.
+            guard let code = (resp as? HTTPURLResponse)?.statusCode, code == 200 || code == 404 else { return nil }
+            guard code == 200,
                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let fields = obj["fields"] as? [String: Any] else {
-                // 404 등 → 아직 기록 없음(하지만 서버시각은 확보)
+                // 404 → 아직 기록 없음(하지만 서버시각은 확보)
                 return PresenceResult(lastSeenMs: nil, active: false, serverNowMs: serverNow)
             }
             let active = ((fields["active"] as? [String: Any])?["booleanValue"] as? Bool) ?? false
@@ -72,6 +74,7 @@ enum Fire {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "to": to])
+        req = await KkomAuth.authorized(req)
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return isOK(resp)
     }
@@ -84,6 +87,7 @@ enum Fire {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "to": to, "kind": kind])
+        req = await KkomAuth.authorized(req)
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return isOK(resp)
     }
@@ -109,8 +113,11 @@ enum Fire {
     @discardableResult
     static func writeWatchPresence(name: String, atMs: Double) async -> Bool {
         guard let url = URL(string: "\(base)/presenceWatch/\(enc(name))?key=\(apiKey)") else { return false }
+        // authed = 워치가 로그인 열쇠를 들고 있나(폰 presence 와 같은 뜻, docs/lock-runbook.md)
+        let authed = await KkomAuth.idToken() != nil
         let body: [String: Any] = ["fields": [
             "name":       ["stringValue": name],
+            "authed":     ["booleanValue": authed],
             "active":     ["booleanValue": true],
             "lastSeenAt": ["timestampValue": formatTS(Date(timeIntervalSince1970: atMs / 1000))],
         ]]
@@ -135,6 +142,7 @@ enum Fire {
     private static func patch(_ url: URL, _ body: [String: Any]) async -> Bool {
         var req = URLRequest(url: url)
         req.httpMethod = "PATCH"
+        req.timeoutInterval = 20
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         req = await KkomAuth.authorized(req)
@@ -142,33 +150,20 @@ enum Fire {
         return isOK(resp)
     }
 
-    // 내가 받는 하트의 nonce+emoji 조회 (변화 감지는 호출처에서).
-    static func fetchHeartNonce(for me: String) async -> (from: String, nonce: String, emoji: String)? {
-        guard let url = URL(string: "\(base)/liveHearts/\(enc(me))?key=\(apiKey)") else { return nil }
-        var req = URLRequest(url: url)
-        req = await KkomAuth.authorized(req)
-        guard let (data, _) = try? await URLSession.shared.data(for: req),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+    // 받은 하트·범프 — 상대가 덮어쓰는 문서 하나를 훑는다. 「문서가 없음」과 「못 읽음」을 나눈다
+    //   (못 읽은 것을 없음으로 치면, 다음에 읽혔을 때 지난 하트가 방금 온 것처럼 다시 날아온다).
+    enum Nonce { case failed, none, found(nonce: String, what: String) }
+    static func fetchHeartNonce(for me: String) async -> Nonce { await fetchNonce("liveHearts/\(enc(me))", field: "emoji", fallback: "❤️") }
+    // 범프는 messages에 안 남아 이게 없으면 워치에 안 뜬다. kind로 '보고싶어' 라벨을 그린다.
+    static func fetchBumpNonce(for me: String) async -> Nonce { await fetchNonce("liveBumps/\(enc(me))", field: "kind", fallback: "") }
+    private static func fetchNonce(_ path: String, field: String, fallback: String) async -> Nonce {
+        guard let url = URL(string: "\(base)/\(path)?key=\(apiKey)"),
+              let (data, resp) = try? await URLSession.shared.data(for: await KkomAuth.authorized(URLRequest(url: url))) else { return .failed }
+        if (resp as? HTTPURLResponse)?.statusCode == 404 { return .none }
+        guard isOK(resp), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let fields = obj["fields"] as? [String: Any],
-              let nonce = (fields["nonce"] as? [String: Any])?["stringValue"] as? String else { return nil }
-        let from = (fields["from"] as? [String: Any])?["stringValue"] as? String ?? ""
-        let emoji = (fields["emoji"] as? [String: Any])?["stringValue"] as? String ?? "❤️"
-        return (from, nonce, emoji)
-    }
-
-    // 받은 범프 — liveBumps/{me} 폴링(/api/bump가 기록). kind로 워치에서 '보고싶어' 라벨을 그린다.
-    // 하트(liveHearts)와 같은 nonce 방식. 범프는 messages에 안 남아 이게 없으면 워치에 안 뜬다.
-    static func fetchBumpNonce(for me: String) async -> (from: String, nonce: String, kind: String)? {
-        guard let url = URL(string: "\(base)/liveBumps/\(enc(me))?key=\(apiKey)") else { return nil }
-        var req = URLRequest(url: url)
-        req = await KkomAuth.authorized(req)
-        guard let (data, _) = try? await URLSession.shared.data(for: req),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let fields = obj["fields"] as? [String: Any],
-              let nonce = (fields["nonce"] as? [String: Any])?["stringValue"] as? String else { return nil }
-        let from = (fields["from"] as? [String: Any])?["stringValue"] as? String ?? ""
-        let kind = (fields["kind"] as? [String: Any])?["stringValue"] as? String ?? ""
-        return (from, nonce, kind)
+              let nonce = (fields["nonce"] as? [String: Any])?["stringValue"] as? String else { return .failed }
+        return .found(nonce: nonce, what: (fields[field] as? [String: Any])?["stringValue"] as? String ?? fallback)
     }
 
     // ── 채팅 (꼼톡) ── messages 컬렉션 직접. 폰 채팅과 같은 스키마({from,text,createdAt}).
@@ -213,31 +208,30 @@ enum Fire {
     // 답장 보내기 — messages doc 생성(폰 addDoc과 동일) + /api/message로 상대 푸시.
     // ⚠️ createdAt은 워치 로컬시각이 아니라 **서버 보정시각(atMs)**을 쓴다 — open rules라 request.time
     //    강제가 없어서, 시계 오차가 크면 폰이 보낸 것과 순서가 뒤집힌다. WatchStore가 serverNow()를 넘긴다.
-    // 성공 판정 = messages doc 기록(2xx). 기록만 되면 상대 앱에 뜨고 대화에 남는다.
-    // 푸시(/api/message)는 best-effort — 실패해도 '보냄'으로 친다(기록이 본질).
+    // 성공 판정 = messages doc 기록(2xx). 기록만 되면 상대 앱에 뜨고 대화에 남는다. 알림(/api/message)은 기록된 뒤에만 —
+    //   전엔 저장이 안 돼도 알림부터 나가, 상대 폰에 알림만 오고 톡은 없었다(4초마다 되풀이).
+    // id = 보내기 하나의 이름표. 「없을 때만」 만들고 이미 있으면(답을 못 들었을 뿐 저장은 됨) 성공 → 같은 톡이 두 번 안 남는다.
     @discardableResult
-    static func sendChat(from: String, to: String, text: String, atMs: Double) async -> Bool {
-        var recorded = false
-        if let url = URL(string: "\(base)/messages?key=\(apiKey)") {
-            let ts = formatTS(Date(timeIntervalSince1970: (atMs > 0 ? atMs : Date().timeIntervalSince1970 * 1000) / 1000))
-            let body: [String: Any] = ["fields": [
-                "from":      ["stringValue": from],
-                "text":      ["stringValue": text],
-                "createdAt": ["timestampValue": ts],
-            ]]
-            var req = URLRequest(url: url); req.httpMethod = "POST"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-            req = await KkomAuth.authorized(req)
-            if let (_, resp) = try? await URLSession.shared.data(for: req) { recorded = isOK(resp) }
-        }
+    static func sendChat(id: String, from: String, to: String, text: String, atMs: Double) async -> Bool {
+        guard let url = URL(string: "\(base)/messages/\(id)?currentDocument.exists=false&key=\(apiKey)") else { return false }
+        let ts = formatTS(Date(timeIntervalSince1970: (atMs > 0 ? atMs : Date().timeIntervalSince1970 * 1000) / 1000))
+        var req = URLRequest(url: url); req.httpMethod = "PATCH"; req.timeoutInterval = 20
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["fields": [
+            "from":      ["stringValue": from],
+            "text":      ["stringValue": text],
+            "createdAt": ["timestampValue": ts],
+        ]])
+        req = await KkomAuth.authorized(req)
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              isOK(resp) || (resp as? HTTPURLResponse)?.statusCode == 409 else { return false }
         if let url = URL(string: "\(webBase)/api/message") {
-            var req = URLRequest(url: url); req.httpMethod = "POST"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "to": to, "text": text])
-            _ = try? await URLSession.shared.data(for: req)
+            var push = URLRequest(url: url); push.httpMethod = "POST"; push.timeoutInterval = 15
+            push.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            push.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "to": to, "text": text, "id": id])
+            _ = try? await URLSession.shared.data(for: await KkomAuth.authorized(push))
         }
-        return recorded
+        return true
     }
 
     // ── 시각 헬퍼 ──

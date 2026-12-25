@@ -420,12 +420,14 @@ struct SendFailedToast: View {
         }
         .opacity(show ? 1 : 0)
         .allowsHitTesting(false)
-        .onChange(of: trigger) { _, _ in
-            withAnimation(.easeIn(duration: 0.15)) { show = true }
-            Task {
-                try? await Task.sleep(nanoseconds: 1_800_000_000)
-                withAnimation(.easeOut(duration: 0.4)) { show = false }
-            }
+        .onAppear { flash() }                     // 첫 실패 때 이 칸이 처음 생긴다 — onChange 만으론 첫 번은 안 보였다
+        .onChange(of: trigger) { _, _ in flash() }
+    }
+    private func flash() {
+        withAnimation(.easeIn(duration: 0.15)) { show = true }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            withAnimation(.easeOut(duration: 0.4)) { show = false }
         }
     }
 }

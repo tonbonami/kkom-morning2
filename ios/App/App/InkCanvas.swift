@@ -36,6 +36,7 @@ final class CanvasController: ObservableObject {
     var onDoodleStroke: ((DoodleStroke) -> Void)?
     var onStrokeSaved: ((Bool) -> Void)?          // 내 획이 서버에 저장됐나(낙서장 상태 표시)
     func retrySave() { sync?.retryFailedCommits() }
+    @Published var notice: String? = nil          // 페이지 넘기기 등이 안 됐을 때 한 줄
 
     // 확대 배율에 맞춰 이동 범위 제한 (빈 여백으로 못 나가게)
     func clampPan(_ o: CGSize) -> CGSize {
@@ -77,8 +78,7 @@ final class CanvasController: ObservableObject {
         let id = currentPage
         let remaining = pages.filter { $0 != id }
         let newIdx = min(max(0, pageIndex - 1), remaining.count - 1)
-        sync.setCurrentPage(remaining[newIdx])  // 먼저 다른 페이지로 이동
-        sync.deletePage(id)
+        sync.deletePage(id, next: remaining[newIdx])  // 다른 페이지로 넘어간 뒤에 지운다
     }
     func toggleLike(_ on: Bool) { sync?.toggleLike(on) }
     func addComment(_ text: String) { sync?.addComment(text) }
@@ -190,6 +190,7 @@ struct InkCanvasRepresentable: UIViewRepresentable {
         controller.sync = sync
         sync.onCommitted = { [weak v] list in v?.applyCommitted(list) }
         sync.onRemoteLive = { [weak v] s in v?.applyRemoteLive(s) }
+        sync.onActionFailed = { [weak controller] text in controller?.notice = text }
         sync.onCommitResult = { [weak controller] ok in controller?.onStrokeSaved?(ok) }
         sync.onCurrentPage = { [weak controller] p in controller?.currentPage = p }
         sync.onPages = { [weak controller] ps in controller?.pages = ps }

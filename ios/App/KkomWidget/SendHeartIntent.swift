@@ -54,7 +54,7 @@ enum KkomHeart {
         async let a = fling(from: from, to: to)
         async let b = notifyHeart(from: from, to: to)
         let (okA, okB) = await (a, b)
-        if okA || okB { WidgetSent.mark("heart") }   // ✅ 하나라도 2xx면 '보냈어 ✓'
+        WidgetSent.mark(okA || okB ? "heart" : "fail:heart")   // ✅ 하나라도 2xx면 '보냈어 ✓', 아니면 「안 갔어」
     }
 
     // Firestore liveHearts/{to} 덮어쓰기(nonce 매번 새로) — 웹 throwHeart/워치 fling과 동일 스키마.
@@ -88,6 +88,8 @@ enum KkomHeart {
         var req = URLRequest(url: url); req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "to": to])
+        req.timeoutInterval = 12
+        req = await KkomAuth.authorized(req)
         if let (_, resp) = try? await URLSession.shared.data(for: req),
            let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) { return true }
         return false
@@ -127,9 +129,11 @@ enum KkomBump {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "to": to, "kind": kind])
         // ✅ 2xx 성공일 때만 '보냈어 ✓' 기록 — 결과를 버리면(_ = try?) 실패해도 ✓가 떠 거짓말이 된다.
+        req.timeoutInterval = 12
+        req = await KkomAuth.authorized(req)
+        var ok = false
         if let (_, resp) = try? await URLSession.shared.data(for: req),
-           let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
-            WidgetSent.mark(kind)
-        }
+           let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) { ok = true }
+        WidgetSent.mark(ok ? kind : "fail:\(kind)")   // 못 갔으면 「안 갔어」 — 아무 표시도 없으면 갔는지 알 수 없다
     }
 }

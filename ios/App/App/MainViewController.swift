@@ -104,12 +104,27 @@ final class PhoneWatchAuth: NSObject, WCSessionDelegate {
         super.init()
         if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
     }
+    // 연결이 켜지기 전에 보내면 조용히 실패한다(전엔 그래서 워치가 열쇠를 못 받은 채였다) → 들고 있다가 켜지면 보낸다.
+    private var pending: [String: String]?
     func sync(_ payload: [String: String]) {
-        guard WCSession.isSupported() else { return }
-        try? WCSession.default.updateApplicationContext(payload)
+        DispatchQueue.main.async { self.pending = payload; self.flush() }
+    }
+    private func flush() {
+        guard WCSession.isSupported(), var payload = pending else { return }
+        let s = WCSession.default
+        guard s.activationState == .activated else { s.activate(); return }
+        guard s.isPaired, s.isWatchAppInstalled else { return }   // 워치 앱이 깔리면 sessionWatchStateDidChange 로 다시
+        payload["sentAt"] = String(Int(Date().timeIntervalSince1970))   // 내용이 같으면 iOS 가 안 보낸다 — 워치 앱을 다시 깔아도 받게
+        do { try s.updateApplicationContext(payload); pending = nil }
+        catch { NSLog("워치 열쇠 전달 실패: \(error.localizedDescription)") }
     }
     func clear() { sync(["clear": "1"]) }
-    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        DispatchQueue.main.async { if self.pending == nil { self.pending = KkomAuth.payload() }; self.flush() }
+    }
+    func sessionWatchStateDidChange(_ session: WCSession) {
+        DispatchQueue.main.async { if self.pending == nil { self.pending = KkomAuth.payload() }; self.flush() }
+    }
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { session.activate() }
 }
@@ -128,6 +143,12 @@ public class AuthBridgePlugin: CAPPlugin, CAPBridgedPlugin {
               let apiKey = call.getString("apiKey") else { call.reject("인증 값이 없어요"); return }
         KkomAuth.save(refreshToken: refresh, uid: uid, apiKey: apiKey)
         PhoneWatchAuth.shared.sync(["refreshToken": refresh, "uid": uid, "apiKey": apiKey])
+        // 열쇠가 막 생겼으면, 열쇠 없이 보내 거절됐던 것들(알림 주소·못 보낸 답장)을 다시
+        DispatchQueue.main.async {
+            PushManager.shared.uploadToken()
+            PushManager.shared.flushPendingReplies()
+            LiveActivityManager.shared.uploadTokens()
+        }
         call.resolve()
     }
     @objc func clear(_ call: CAPPluginCall) {
@@ -349,7 +370,10 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
         }
         // 왜: 11/29부터 잠금화면 칸은 새 일이 올 때만 서버가 켠다. 앱을 열어 봤으면 즉시 닫는다.
-        LiveActivityManager.shared.endOnAppOpen()
+        // 앱을 정말 보고 있을 때만 — 뒤에서 웹이 갱신했다고 잠금화면 칸을 닫으면 못 본 채 사라진다.
+        DispatchQueue.main.async {
+            if UIApplication.shared.applicationState == .active { LiveActivityManager.shared.endOnAppOpen() }
+        }
         call.resolve()
     }
 

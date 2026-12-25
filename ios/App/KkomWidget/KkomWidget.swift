@@ -168,10 +168,10 @@ struct HeartSendButton: View {
         Button(intent: SendHeartIntent()) {
             label(for: style)
                 .overlay {
-                    if sentKind == "heart" {
+                    if sentKind == "heart" || sentKind == "fail:heart" {
                         ZStack {
-                            Circle().fill(cEmerald)
-                            Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+                            Circle().fill(sentKind == "heart" ? cEmerald : Color.gray)
+                            Image(systemName: sentKind == "heart" ? "checkmark" : "exclamationmark").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
                         }
                     }
                 }
@@ -263,12 +263,13 @@ struct BumpButton: View {
             .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(cMint.opacity(0.55), lineWidth: 1))
             .overlay {
-                if sentKind == kind {
+                if sentKind == kind || sentKind == "fail:\(kind)" {
+                    let ok = sentKind == kind
                     ZStack {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous).fill(cEmerald)
+                        RoundedRectangle(cornerRadius: 13, style: .continuous).fill(ok ? cEmerald : Color.gray)
                         VStack(spacing: 1) {
-                            Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                            Text("보냈어").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                            Image(systemName: ok ? "checkmark" : "exclamationmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                            Text(ok ? "보냈어" : "안 갔어").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
                         }
                     }
                 }

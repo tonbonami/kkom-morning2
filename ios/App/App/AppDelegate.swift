@@ -15,6 +15,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // 알림으로 콜드 스타트할 때 본문 탭을 놓치지 않게 런치 전에 먼저 잡는다.
         // Capacitor 로드 후 register()가 다시 잡으므로 포그라운드 배너 정책도 기존과 같다.
         UNUserNotificationCenter.current().delegate = PushManager.shared
+        // 푸시가 잠금화면 칸을 띄우면 iOS 가 앱을 뒤에서만 깨운다(화면 없음) — 여기서 듣고 있어야 칸의 갱신 주소를 서버에 넘긴다.
+        LiveActivityManager.shared.startObservers()
         return true
     }
 
@@ -59,6 +61,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             DeepLink.openAlbum()
             return
         }
+        // 위젯의 다음 일정을 누르면 kkommorning://calendar → 달력(전엔 앱만 열렸다).
+        if url.scheme == "kkommorning", url.host == "calendar" {
+            DeepLink.open("/calendar")
+            return
+        }
         _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: url, options: options)
     }
 }
@@ -101,6 +108,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         AppLock.shared.authenticateIfNeeded()
+        PushManager.shared.flushPendingReplies()   // 잠금화면에서 못 보낸 답장
+        CanvasOutbox.shared.resume()               // 낙서장에서 못 보낸 획
     }
 }
 
@@ -153,7 +162,10 @@ final class AppLock {
 
     private func hideCover() {
         cover?.isHidden = true
-        if isUnlocked { drainUnlockWaiters() }
+        if isUnlocked {
+            drainUnlockWaiters()
+            LiveActivityManager.shared.endOnAppOpen()   // 열어 봤으면 끝나는 칸(낙서·날씨)은 여기서 닫는다
+        }
     }
 
     // 잠금이 풀린 뒤에 할 일(딥링크로 낙서장 열기 등) — 잠금 화면보다 먼저 내용이 보이면 안 된다.
@@ -177,6 +189,7 @@ final class AppLock {
         #endif
         // 유예: 잠깐 나갔다 온 거면 통과
         if isUnlocked, let bg = backgroundedAt, Date().timeIntervalSince(bg) < graceSeconds {
+            backgroundedAt = nil   // 안 지우면 30초 뒤 알림 센터만 내렸다 올려도 또 잠긴다
             hideCover(); return
         }
         if isUnlocked, backgroundedAt == nil { hideCover(); return }

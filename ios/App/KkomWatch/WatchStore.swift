@@ -92,11 +92,14 @@ final class WatchStore: ObservableObject {
                 let ok: Bool
                 switch p.kind {
                 case .bump:  ok = await Fire.sendBump(from: me, to: to, kind: p.payload)
-                case .chat:  ok = await Fire.sendChat(from: me, to: to, text: p.payload, atMs: p.atMs)
+                case .chat:
+                    // 늦게 가는 톡은 지금 시각으로 — 옛 시각이면 지난 대화 사이에 끼어 상대가 못 본다.
+                    let late = self.serverNow() - p.createdAt > 60_000
+                    ok = await Fire.sendChat(id: p.id, from: me, to: to, text: p.payload, atMs: late ? self.serverNow() : p.atMs)
                 case .fling:
                     ok = await Fire.fling(from: me, to: to, emoji: p.payload)
                     if ok { await Fire.notifyHeart(from: me, to: to) }
-                case .mood:  ok = await Fire.setMood(name: me, emoji: p.payload, day: self.todayKst())
+                case .mood:  ok = await Fire.setMood(name: me, emoji: p.payload, day: self.kstDay(p.createdAt))   // 고른 날의 기분으로(자정 넘겨 가도)
                 }
                 if ok { done.insert(p.id) } else { break }
             }
@@ -151,30 +154,32 @@ final class WatchStore: ObservableObject {
         // 내 접속을 워치 presence에 기록(폰 presence와 별개) — 상대에게 '워치로 보는 중' 신호.
         //   손목 내리면 폴링 중단 → lastSeenAt 갱신 멈춤 → 웹이 90초 후 '워치도 꺼짐'으로 봄.
         await Fire.writeWatchPresence(name: me, atMs: serverNow())
-        if let h = await Fire.fetchHeartNonce(for: me) {
+        switch await Fire.fetchHeartNonce(for: me) {
+        case .found(let nonce, let emoji):
             if !baselineSet {
-                lastHeartNonce = h.nonce; baselineSet = true
-            } else if h.nonce != lastHeartNonce {
-                lastHeartNonce = h.nonce
-                lastReceivedEmoji = h.emoji
+                lastHeartNonce = nonce; baselineSet = true
+            } else if nonce != lastHeartNonce {
+                lastHeartNonce = nonce
+                lastReceivedEmoji = emoji
                 heartFlash += 1
                 playHeartHaptic()
             }
-        } else {
-            baselineSet = true   // 아직 하트 doc 없음 → baseline 확정
+        case .none: baselineSet = true   // 아직 하트 doc 없음 → baseline 확정
+        case .failed: break              // 못 읽음 — 다음에 읽히면 그때 baseline
         }
         // 받은 범프 — liveBumps 폴링. 새 nonce면 '보고싶어' 등 라벨을 앱에 크게 띄운다(하트와 동일 방식).
-        if let b = await Fire.fetchBumpNonce(for: me) {
+        switch await Fire.fetchBumpNonce(for: me) {
+        case .found(let nonce, let kind):
             if !bumpBaselineSet {
-                lastBumpNonce = b.nonce; bumpBaselineSet = true
-            } else if b.nonce != lastBumpNonce {
-                lastBumpNonce = b.nonce
-                recvBumpKind = b.kind
+                lastBumpNonce = nonce; bumpBaselineSet = true
+            } else if nonce != lastBumpNonce {
+                lastBumpNonce = nonce
+                recvBumpKind = kind
                 recvBumpFlash += 1
                 playHeartHaptic()
             }
-        } else {
-            bumpBaselineSet = true   // 아직 범프 doc 없음 → baseline 확정
+        case .none: bumpBaselineSet = true   // 아직 범프 doc 없음 → baseline 확정
+        case .failed: break
         }
         // 미세먼지 — data.go.kr가 간헐적으로 빈 응답을 줌 → 실데이터만 반영(빈값으로 덮지 않음).
         // 데이터 있으면 10분마다, 아직 없으면 1분마다 재시도.
@@ -207,12 +212,13 @@ final class WatchStore: ObservableObject {
         recentMessages.append(WatchMsg(text: t, mine: true, atMs: atMs))
         if recentMessages.count > 8 { recentMessages.removeFirst(recentMessages.count - 8) }
         inFlight += 1
+        let item = PendingSend(kind: .chat, payload: t, atMs: atMs, createdAt: atMs)   // 이름표(id)를 처음부터 — 다시 보내도 같은 톡
         Task {
-            let ok = await Fire.sendChat(from: me, to: to, text: t, atMs: atMs)
+            let ok = await Fire.sendChat(id: item.id, from: me, to: to, text: t, atMs: atMs)
             self.inFlight = max(0, self.inFlight - 1)
             if ok { self.connected = true }
             else { self.connected = false
-                   self.enqueue(PendingSend(kind: .chat, payload: t, atMs: atMs, createdAt: atMs), failLabel: "메시지") }
+                   self.enqueue(item, failLabel: "메시지") }
         }
     }
 
@@ -270,8 +276,9 @@ final class WatchStore: ObservableObject {
     }
 
     // KST 오늘 날짜 (웹 todayKst와 동일 규칙, 시계보정 적용)
-    func todayKst() -> String {
-        let d = Date(timeIntervalSince1970: (serverNow() + 9 * 3600 * 1000) / 1000)
+    func todayKst() -> String { kstDay(serverNow()) }
+    func kstDay(_ ms: Double) -> String {
+        let d = Date(timeIntervalSince1970: (ms + 9 * 3600 * 1000) / 1000)
         let f = DateFormatter()
         f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "yyyy-MM-dd"

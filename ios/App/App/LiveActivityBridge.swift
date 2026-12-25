@@ -23,10 +23,15 @@ final class LiveActivityManager {
     private var activityUpdatesTask: Task<Void, Never>?
     private var pushToStartTask: Task<Void, Never>?
     private var currentStartedAt = Date()
-    private var lastStartToken: String?
+    // 서버에 닿을 때까지 기억하는 칸 주소 둘(전부 메인에서 만진다)
+    private var startToken: String?
+    private var startSaved = false
+    private var updateToken: (hex: String, startedAt: Date)?
+    private var updateSaved = false
     private var endingOnOpen = false
 
     func startObservers() {
+        guard Thread.isMainThread else { DispatchQueue.main.async { self.startObservers() }; return }
         guard #available(iOS 16.2, *) else { return }
         guard activityUpdatesTask == nil else { return }
         activityUpdatesTask = Task { [weak self] in
@@ -46,14 +51,15 @@ final class LiveActivityManager {
         if #available(iOS 17.2, *) {
             pushToStartTask = Task { [weak self] in
                 for await data in Activity<KkomActivityAttributes>.pushToStartTokenUpdates {
-                    self?.saveStartToken(data.map { String(format: "%02x", $0) }.joined())
+                    let hex = data.map { String(format: "%02x", $0) }.joined()
+                    await MainActor.run { self?.startToken = hex; self?.startSaved = false; self?.uploadTokens() }
                 }
             }
         }
     }
 
     func refreshTokenOwner() {
-        if let token = lastStartToken { saveStartToken(token) }
+        DispatchQueue.main.async { self.startSaved = false; self.uploadTokens() }
         reportCaps()   // 웹이 로그인 뒤 매 실행마다 register 를 부른다 → 사용자 키가 정해진 뒤 한 번씩
     }
 
@@ -165,6 +171,7 @@ final class LiveActivityManager {
     }
 
     func end() {
+        guard Thread.isMainThread else { DispatchQueue.main.async { self.end() }; return }
         guard #available(iOS 16.2, *) else { return }
         let content = current?.content
         Task {
@@ -177,6 +184,7 @@ final class LiveActivityManager {
     }
 
     func endOnAppOpen() {
+        guard Thread.isMainThread else { DispatchQueue.main.async { self.endOnAppOpen() }; return }
         #if DEBUG
         // 시뮬레이터 견본(-laDemo)은 웹이 뜨자마자 칸을 닫지 않게 — 출시 빌드엔 없음
         if ProcessInfo.processInfo.arguments.contains("-laDemo") { return }
@@ -233,7 +241,7 @@ final class LiveActivityManager {
         var req = URLRequest(url: url); req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "kind": "caps", "caps": ["mission", "train"]])
-        URLSession.shared.dataTask(with: req).resume()
+        Self.send(req)
     }
 
     @available(iOS 16.2, *)
@@ -242,7 +250,10 @@ final class LiveActivityManager {
         tokenTask = Task {
             for await data in act.pushTokenUpdates {
                 let hex = data.map { String(format: "%02x", $0) }.joined()
-                saveToken(hex, startedAt: currentStartedAt)
+                await MainActor.run {
+                    self.updateToken = (hex, self.currentStartedAt); self.updateSaved = false
+                    self.uploadTokens()
+                }
             }
         }
     }
@@ -267,6 +278,7 @@ final class LiveActivityManager {
     }
 
     private func removeUpdateToken() {
+        DispatchQueue.main.async { self.updateToken = nil }   // 올리던 중이었으면 그만
         let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
         guard !userKey.isEmpty else { return }
         Task {
@@ -285,38 +297,34 @@ final class LiveActivityManager {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // keepToken: 미션 칸이 남아 있으니 서버가 update 토큰을 지우면 안 된다(지우면 체크해도 칸이 안 바뀜).
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "kind": "seen", "keep": keepToken])
-        URLSession.shared.dataTask(with: req).resume()
+        Self.send(req)
+    }
+    private static func send(_ req: URLRequest) {
+        Task { _ = try? await URLSession.shared.data(for: await KkomAuth.authorized(req)) }
     }
 
-    private func saveToken(_ hex: String, startedAt: Date) {
+    /// 아직 서버에 안 닿은 칸 주소를 올린다(메인에서) — 새 주소를 받았을 때·사람이 정해졌을 때·로그인 열쇠가 생겼을 때.
+    func uploadTokens() {
         // userKey: PushManager가 앱그룹에 저장한 pushUser(udaeng|kkomi)
         let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
         guard !userKey.isEmpty else { return }
-        let body: [String: Any] = [
-            "token": hex,
-            "t": Int(Date().timeIntervalSince1970 * 1000),
-            "startedAt": Int(startedAt.timeIntervalSince1970 * 1000),
-        ]
-        Task {
-            guard let url = await KkomAuth.authenticatedRTDBURL("\(RTDB_URL)/liveActivityTokens/\(userKey).json") else { return }
-            var req = URLRequest(url: url); req.httpMethod = "PUT"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-            URLSession.shared.dataTask(with: req).resume()
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        if let hex = startToken, !startSaved {
+            Task {
+                let ok = await KkomAuth.putRTDB("\(RTDB_URL)/liveActivityStartTokens/\(userKey).json", ["token": hex, "t": now]) {
+                    await MainActor.run { self.startToken == hex }
+                }
+                await MainActor.run { if ok && self.startToken == hex { self.startSaved = true } }
+            }
         }
-    }
-
-    private func saveStartToken(_ hex: String) {
-        lastStartToken = hex
-        let userKey = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "pushUser") ?? ""
-        guard !userKey.isEmpty else { return }
-        let body: [String: Any] = ["token": hex, "t": Int(Date().timeIntervalSince1970 * 1000)]
-        Task {
-            guard let url = await KkomAuth.authenticatedRTDBURL("\(RTDB_URL)/liveActivityStartTokens/\(userKey).json") else { return }
-            var req = URLRequest(url: url); req.httpMethod = "PUT"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-            URLSession.shared.dataTask(with: req).resume()
+        if let u = updateToken, !updateSaved {
+            let body: [String: Any] = ["token": u.hex, "t": now, "startedAt": Int(u.startedAt.timeIntervalSince1970 * 1000)]
+            Task {
+                let ok = await KkomAuth.putRTDB("\(RTDB_URL)/liveActivityTokens/\(userKey).json", body) {
+                    await MainActor.run { self.updateToken?.hex == u.hex }
+                }
+                await MainActor.run { if ok && self.updateToken?.hex == u.hex { self.updateSaved = true } }
+            }
         }
     }
     #if DEBUG
@@ -413,6 +421,7 @@ final class LiveActivityManager {
     func endOnAppOpen() {}
     func startObservers() {}
     func refreshTokenOwner() {}
+    func uploadTokens() {}
     #endif
 }
 

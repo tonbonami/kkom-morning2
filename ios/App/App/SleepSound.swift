@@ -220,6 +220,7 @@ final class SleepSoundManager {
     // MARK: - 끊김 처리
 
     @objc private func onInterruption(_ n: Notification) {
+        guard Thread.isMainThread else { DispatchQueue.main.async { self.onInterruption(n) }; return }   // 다른 줄에서 오면 상태가 엉킨다
         guard let info = n.userInfo, let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         if type == .began {

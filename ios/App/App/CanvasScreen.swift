@@ -17,13 +17,14 @@ final class DoodleLiveReporter: ObservableObject {
     private var inFlight = false
     private var lastSent = Date.distantPast
     private var pending: DispatchWorkItem?
-    private let webBase = "https://kkommorning-v2.vercel.app"
+    private var throttledInRow = 0
+    private static var sendNo = 0      // 마지막으로 보낸 낙서의 번호 — 늦은 재전송이 새 그림을 덮지 않게
 
     init(me: String) { self.me = me }
 
     func add(_ stroke: DoodleStroke, page: String) {
         if page != self.page {
-            if dirty && !self.page.isEmpty { flush(force: true) }   // 앞 페이지 것은 앞 페이지 그림으로
+            if dirty && !self.page.isEmpty { sendLast() }   // 앞 페이지 것은 앞 페이지 그림으로
             strokes = []
             self.page = page
         }
@@ -64,27 +65,61 @@ final class DoodleLiveReporter: ObservableObject {
             schedule(after: 30 - elapsed)
             return
         }
-        guard
-              let doodle = encodeDoodle(strokes),
-              let url = URL(string: "\(webBase)/api/live-activity/event") else { return }
+        guard let doodle = encodeDoodle(strokes) else { return }
         dirty = false
         inFlight = true
         lastSent = Date()
         phase = .sending
-        let from = me == "udaeng" ? "우댕" : "꼼이"
-        let body: [String: Any] = [
-            "from": from, "kind": "doodle", "doodle": doodle, "sessionId": sessionId,
-        ]
+        Self.sendNo += 1
+        let from = fromName, session = sessionId
+        Self.inBackground {
+            let r = await Self.post(from: from, doodle: doodle, sessionId: session)
+            await MainActor.run { [weak self] in self?.finish(ok: r.ok, json: r.json) }
+        }
+    }
+
+    /// 페이지를 넘기거나 낙서장을 닫을 때 — 앞 그림을 보내는 중이어도 마지막 그림을 따로 보낸다(전엔 보내는 중이면 버려졌다).
+    /// 화면이 닫혀도 끝까지 간다. 서버가 20초 쉬는 중이라고 하면 한 번 더 — 그사이 새 그림을 보냈으면 그만둔다.
+    func sendLast() {
+        pending?.cancel(); pending = nil
+        guard dirty, let doodle = encodeDoodle(strokes) else { return }
+        dirty = false
+        lastSent = Date()
+        Self.sendNo += 1
+        let no = Self.sendNo, from = fromName, session = sessionId
+        Self.inBackground {
+            for wait in [0, 5, 21] as [UInt64] {
+                if wait > 0 {
+                    try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+                    let newer = await MainActor.run { Self.sendNo != no }
+                    if newer { return }
+                }
+                let r = await Self.post(from: from, doodle: doodle, sessionId: session)
+                if r.ok && (r.json?["throttled"] as? Bool) != true { return }
+            }
+        }
+    }
+
+    private var fromName: String { me == "udaeng" ? "우댕" : "꼼이" }
+
+    /// 앱을 내려도 iOS 가 주는 시간(약 30초) 동안은 마저 보낸다.
+    private static func inBackground(_ work: @escaping () async -> Void) {
+        var bg = UIBackgroundTaskIdentifier.invalid
+        let end = { if bg != .invalid { UIApplication.shared.endBackgroundTask(bg); bg = .invalid } }
+        bg = UIApplication.shared.beginBackgroundTask(withName: "doodle", expirationHandler: end)
+        Task { await work(); await MainActor.run { end() } }
+    }
+
+    nonisolated private static func post(from: String, doodle: String, sessionId: String) async -> (ok: Bool, json: [String: Any]?) {
+        guard let url = URL(string: "https://kkommorning-v2.vercel.app/api/live-activity/event") else { return (false, nil) }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-            Task { @MainActor in self?.finish(ok: error == nil && code == 200 && (json?["ok"] as? Bool) == true, json: json) }
-        }.resume()
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["from": from, "kind": "doodle", "doodle": doodle, "sessionId": sessionId])
+        guard let (data, response) = try? await URLSession.shared.data(for: await KkomAuth.authorized(request)) else { return (false, nil) }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return ((response as? HTTPURLResponse)?.statusCode == 200 && (json?["ok"] as? Bool) == true, json)
     }
 
     private func finish(ok: Bool, json: [String: Any]?) {
@@ -95,12 +130,16 @@ final class DoodleLiveReporter: ObservableObject {
             return
         }
         if (json?["throttled"] as? Bool) == true {
-            // 서버가 20초 안에 또 온 걸 쉬게 했다 — 잠금화면 칸은 안 바뀜. 조금 뒤 다시 보낸다.
+            // 서버가 20초 안에 또 온 걸 쉬게 했다 — 잠금화면 칸은 안 바뀜(위젯엔 갔다). 조금 뒤 다시 보낸다.
+            // 하루 40번을 넘기면 계속 쉬라고만 한다 → 세 번까지만.
+            throttledInRow += 1
+            if throttledInRow > 3 { phase = .sentWidgetOnly(at: Date()); return }
             dirty = true
             phase = .waiting
             schedule(after: 21)
             return
         }
+        throttledInRow = 0
         phase = (json?["apns"] as? Bool) == true ? .sentLock(at: Date()) : .sentWidgetOnly(at: Date())
         if dirty { schedule(after: 8) }   // 보내는 사이에 더 그렸으면 그것도 이어서
     }
@@ -176,7 +215,7 @@ struct CanvasScreen: View {
                     // 상단: 닫기 + 페이지 넘기기 + presence + 나 배지
                     HStack(alignment: .center, spacing: 8) {
                         Button {
-                            doodleReporter.flush(force: true)
+                            doodleReporter.sendLast()
                             onClose()
                         } label: {
                             Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
@@ -212,7 +251,7 @@ struct CanvasScreen: View {
             loadPassage(controller.passageUrl)
         }
         .onDisappear {
-            doodleReporter.flush(force: true)
+            doodleReporter.sendLast()
             controller.onDoodleStroke = nil
             controller.onStrokeSaved = nil
         }
@@ -230,6 +269,9 @@ struct CanvasScreen: View {
             Button("취소", role: .cancel) {}
             Button("빼기", role: .destructive) { controller.clearPassage() }
         } message: { Text("\(partnerName) 화면에서도 빠져요. 그린 선은 그대로 남아요.") }
+        .alert(controller.notice ?? "", isPresented: Binding(get: { controller.notice != nil }, set: { if !$0 { controller.notice = nil } })) {
+            Button("알겠어", role: .cancel) {}
+        } message: { Text("인터넷을 확인하고 다시 눌러 줘.") }
         .sheet(isPresented: $showComments) { CommentSheet(controller: controller, myName: myName) }
         // 낙서장은 흰 종이·크림 배경의 라이트 디자인이라 다크모드를 강제로 끈다.
         // (안 그러면 다크모드에서 시스템 시트·머티리얼이 어두워져 잉크색 글씨가 안 보임 = 댓글 투명글씨 버그)
