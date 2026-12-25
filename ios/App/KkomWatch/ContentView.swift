@@ -53,6 +53,8 @@ struct ContentView: View {
                     if store.bumpFlash > 0, let k = store.bumpKind {
                         BumpConfirm(trigger: store.bumpFlash, kind: k, sender: store.role)
                     }
+                    // 하트가 정말 간 뒤에만 「하트 보냈어!」 — 예전엔 눌러도 아무 표시가 없었다.
+                    if store.flingFlash > 0 { SentHeart(trigger: store.flingFlash) }
                     // 상대가 보낸 범프 수신 — 보낸 상대의 캐릭터로, 무슨 범프인지 또렷이.
                     if store.recvBumpFlash > 0, let k = store.recvBumpKind {
                         ReceivedBump(trigger: store.recvBumpFlash, kind: k, sender: store.role == nil ? nil : store.partner)
@@ -168,21 +170,25 @@ struct PresenceView: View {
         let rawLabel = info?.label ?? fallbackName
         let shortLabel = String(rawLabel.split(separator: " ").last ?? Substring(rawLabel)).prefix(2)
 
-        HStack(spacing: 4) {
+        // 「상당히 나쁨」처럼 긴 등급은 제 너비를 먼저 갖고 옆 칸이 남은 자리를 쓴다 — 반반으로 나누면 작은 워치에서
+        //   두 줄로 깨졌다. 색 점은 뺐다(글자·바탕·테두리가 이미 그 색).
+        let long = grade.count > 3
+        let bothLong = long && (store.airHome?.grade.count ?? 0) > 3 && (store.airWork?.grade.count ?? 0) > 3
+
+        HStack(spacing: bothLong ? 2 : 4) {
             Text(shortLabel)
                 .font(.system(size: 11, weight: isEmphasized ? .bold : .medium))
                 .foregroundColor(isEmphasized ? .white : .white.opacity(0.7))
-
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
+                .lineLimit(1).fixedSize()
 
             Text(grade)
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(color)
+                .lineLimit(1).minimumScaleFactor(0.7)
         }
+        .padding(.horizontal, bothLong ? 2 : 5)
         .padding(.vertical, 6)
-        .frame(maxWidth: .infinity) // HStack 안에서 반반씩 공간 차지
+        .frame(maxWidth: long && !bothLong ? nil : .infinity)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(color.opacity(0.15))
@@ -192,6 +198,7 @@ struct PresenceView: View {
                 // 꼼이 지역(Emphasized)은 테두리를 조금 더 진하고 두껍게 처리
                 .stroke(color.opacity(isEmphasized ? 0.4 : 0.1), lineWidth: isEmphasized ? 1 : 0.5)
         )
+        .layoutPriority(long ? 1 : 0)
     }
 
     // MARK: - 미세먼지 색상 헬퍼
@@ -353,6 +360,30 @@ struct BumpConfirm: View {
     }
 }
 
+// 하트 보낸 확인 — BumpConfirm 과 같은 움직임.
+struct SentHeart: View {
+    let trigger: Int
+    @State private var show = false
+    var body: some View {
+        VStack(spacing: 6) {
+            Text("❤️").font(.system(size: 64))
+            Text("하트 보냈어!")
+                .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(.ultraThinMaterial).clipShape(Capsule())
+        }
+        .opacity(show ? 0 : 1)
+        .scaleEffect(show ? 1.15 : 0.5)
+        .offset(y: show ? -28 : 18)
+        .allowsHitTesting(false)
+        .onChange(of: trigger) { _, _ in
+            show = false
+            withAnimation(.easeOut(duration: 1.0)) { show = true }
+        }
+        .onAppear { withAnimation(.easeOut(duration: 1.0)) { show = true } }
+    }
+}
+
 // 상대가 보낸 범프 수신 표시 — BumpConfirm과 같은 모션, 문구만 '왔어'(무슨 범프인지 또렷이).
 struct ReceivedBump: View {
     let trigger: Int
@@ -399,7 +430,8 @@ struct ConnBadge: View {
         }
         .foregroundStyle(.white.opacity(0.9))
         .padding(.horizontal, 8).padding(.vertical, 3)
-        .background((connected ? Color.orange : Color.red).opacity(0.55))
+        // 비치지 않는 바탕 — 비치면 밑에 있는 접속 글자와 겹쳐 둘 다 못 읽는다.
+        .background(Color(hexW: connected ? "#9A5B16" : "#A3302F"))
         .clipShape(Capsule())
     }
 }

@@ -138,6 +138,17 @@ enum Fire {
         return await patch(url, body)
     }
 
+    // 오늘 고른 기분 읽기 — 폰에서 골랐거나 워치 앱을 다시 열어도 고른 얼굴이 보이게.
+    //   바깥 nil = 못 읽음(그대로 둔다), 안쪽 nil = 아직 안 고름.
+    static func fetchMood(name: String, day: String) async -> String?? {
+        guard let url = URL(string: "\(base)/moods/\(enc("\(name)_\(day)"))?key=\(apiKey)"),
+              let (data, resp) = try? await URLSession.shared.data(for: await KkomAuth.authorized(URLRequest(url: url))) else { return nil }
+        if (resp as? HTTPURLResponse)?.statusCode == 404 { return .some(nil) }
+        guard isOK(resp), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let fields = obj["fields"] as? [String: Any] else { return nil }
+        return .some((fields["emoji"] as? [String: Any])?["stringValue"] as? String)
+    }
+
     @discardableResult
     private static func patch(_ url: URL, _ body: [String: Any]) async -> Bool {
         var req = URLRequest(url: url)
@@ -168,10 +179,15 @@ enum Fire {
 
     // ── 채팅 (꼼톡) ── messages 컬렉션 직접. 폰 채팅과 같은 스키마({from,text,createdAt}).
     // 워치는 최근 몇 줄만 훑고, 답장은 받아쓰기/프리셋/꼼이미니 토큰. (단어) 토큰은 폰이 그림으로 렌더.
-    static func fetchRecentMessages(me: String, limit: Int = 3) async -> [WatchMsg]? {
+    // nowMs(서버 시각)보다 뒤인 톡은 뺀다 — 타임캡슐은 도착할 때가 저장 시각이라, 안 거르면 도착 전에 워치에만 먼저 보인다.
+    static func fetchRecentMessages(me: String, nowMs: Double, limit: Int = 3) async -> [WatchMsg]? {
         guard let url = URL(string: "\(base):runQuery?key=\(apiKey)") else { return nil }
         let q: [String: Any] = ["structuredQuery": [
             "from": [["collectionId": "messages"]],
+            "where": ["fieldFilter": [
+                "field": ["fieldPath": "createdAt"], "op": "LESS_THAN_OR_EQUAL",
+                "value": ["timestampValue": formatTS(Date(timeIntervalSince1970: nowMs / 1000 + 5))],   // 5초 = 방금 온 톡을 놓치지 않을 여유
+            ]],
             "orderBy": [["field": ["fieldPath": "createdAt"], "direction": "DESCENDING"]],
             "limit": limit,
         ]]
@@ -179,7 +195,7 @@ enum Fire {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: q)
         req = await KkomAuth.authorized(req)
-        guard let (data, _) = try? await URLSession.shared.data(for: req),
+        guard let (data, resp) = try? await URLSession.shared.data(for: req), isOK(resp),
               let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
         var out: [WatchMsg] = []
         for item in arr {
