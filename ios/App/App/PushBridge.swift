@@ -74,9 +74,11 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         default: completionHandler(); return
         }
 
-        // 카톡급 텍스트 답장 — 채팅 메시지로 저장(Firestore) + 상대 푸시
-        if let textResp = response as? UNTextInputNotificationResponse {
-            let text = textResp.userText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 카톡급 텍스트 답장 — 채팅 메시지로 저장(Firestore) + 상대 푸시.
+        // REPLY_YES = 워치에 비친 폰 알림에서 누른 「응!」(WatchPush 의 단추). 폰이 대신 받는 때가 있어 여기서도 톡으로 보낸다.
+        let typed = (response as? UNTextInputNotificationResponse)?.userText
+        if let raw = typed ?? (response.actionIdentifier == "REPLY_YES" ? "응!" : nil) {
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { completionHandler(); return }
             let reply = PendingReply(id: UUID().uuidString.lowercased(), from: meName, to: toName,
                                      text: String(text.prefix(2000)), at: Date().timeIntervalSince1970)

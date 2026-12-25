@@ -58,13 +58,24 @@ struct Provider: TimelineProvider {
     func getSnapshot(in c: Context, completion: @escaping (Entry) -> Void) {
         completion(Entry(date: Date(), snap: loadWatchSnap()))
     }
+    // 앱을 안 열어도 상대 접속을 문자판이 직접 물어 온다 — 전엔 앱을 연 때의 값이라 「열흘 전」에 멈춰 있었다.
+    //   워치가 하루에 새로 그려 주는 횟수가 정해져 있어(약 40~70번) 30분에 한 번만 묻는다.
     func getTimeline(in c: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        let s = loadWatchSnap(); let now = Date()
-        var entries: [Entry] = []
-        for m in stride(from: 0, through: 30, by: 5) {
-            entries.append(Entry(date: now.addingTimeInterval(Double(m) * 60), snap: s))
+        Task {
+            let s = await freshSnap(); let now = Date()
+            var dates = stride(from: 0, through: 60, by: 5).map { now.addingTimeInterval(Double($0) * 60) }
+            dates += stride(from: 75, through: 180, by: 15).map { now.addingTimeInterval(Double($0) * 60) }   // 늦게 불러 줘도 시간은 흐르게
+            var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Asia/Seoul")!
+            if let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) { dates.append(midnight) }   // D+ 는 자정에
+            completion(Timeline(entries: dates.sorted().map { Entry(date: $0, snap: s) }, policy: .after(now.addingTimeInterval(30 * 60))))
         }
-        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(15 * 60))))
+    }
+    private func freshSnap() async -> WatchSnap? {
+        guard var s = loadWatchSnap(), !s.partnerName.isEmpty else { return loadWatchSnap() }
+        guard let p = await Fire.fetchPresence(of: s.partnerName, timeout: 10) else { return s }   // 못 읽으면 아는 값 그대로
+        s.partnerLastSeenMs = p.lastSeenMs ?? 0; s.partnerActive = p.active
+        s.serverMs = p.serverNowMs; s.deviceMs = Date().timeIntervalSince1970 * 1000
+        return s
     }
 }
 

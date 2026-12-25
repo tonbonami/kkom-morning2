@@ -12,6 +12,8 @@
 		A0A0A0A0A0A0A0A0A0A0A001 /* KkomAuth.swift in App Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */; };
 		A0A0A0A0A0A0A0A0A0A0A002 /* KkomAuth.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */; };
 		A0A0A0A0A0A0A0A0A0A0A003 /* KkomAuth.swift in Watch Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */; };
+		A0A0A0A0A0A0A0A0A0A0A004 /* KkomAuth.swift in WatchWidget Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */; };
+		A0A0A0A0A0A0A0A0A0A0A005 /* FireREST.swift in WatchWidget Sources */ = {isa = PBXBuildFile; fileRef = 76A69DDCA0A8BD1C11921EBE /* FireREST.swift */; };
 		191EF2C7110C4B858FEB9604 /* SleepSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F0DBD8F7D90FACFD3F9F1C /* SleepSound.swift */; };
 		19F79F87A7CF70C2D7AAAF91 /* KkomWatchWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B44EFC782AD0E00A83D34740 /* KkomWatchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2D88668530DA944420D8884D /* LiveActivityBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90633BA335ABAE160954A1DD /* LiveActivityBridge.swift */; };
@@ -726,6 +728,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				C15473C9BCFE6E608251475D /* KkomWatchWidget.swift in Sources */,
+				A0A0A0A0A0A0A0A0A0A0A004 /* KkomAuth.swift in WatchWidget Sources */,
+				A0A0A0A0A0A0A0A0A0A0A005 /* FireREST.swift in WatchWidget Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

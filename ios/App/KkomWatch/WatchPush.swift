@@ -24,6 +24,7 @@ final class WatchPush: NSObject, UNUserNotificationCenterDelegate {
     // 앱 시작 시 1회 — 알림 권한 요청 후 원격 등록. 이후 토큰 콜백이 saveToken을 부른다.
     func registerIfPossible() {
         UNUserNotificationCenter.current().delegate = self
+        registerReplyCategory()
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             DispatchQueue.main.async {
@@ -31,6 +32,42 @@ final class WatchPush: NSObject, UNUserNotificationCenterDelegate {
                 WKApplication.shared().registerForRemoteNotifications()
                 #endif
             }
+        }
+    }
+
+    // 알림에 붙는 단추 — 앱을 안 열고 하트·「응!」·받아쓰기로 바로 답한다. 이름은 폰(PushBridge)과 같게 둔다:
+    //   폰 알림이 워치에 비친 경우 어느 쪽이 받아도 같은 뜻으로 보내게.
+    // 하트가 맨 앞인 까닭: 손가락 두 번 톡톡은 첫 단추를 누른다 — 실수로 가도 괜찮은 것을 둔다.
+    private func registerReplyCategory() {
+        let heart = UNNotificationAction(identifier: "REPLY_HEART", title: "하트 ❤️", options: [])
+        let yes   = UNNotificationAction(identifier: "REPLY_YES",   title: "응!", options: [])
+        let text  = UNTextInputNotificationAction(identifier: "REPLY_TEXT", title: "답장", options: [],
+                                                  textInputButtonTitle: "보내기", textInputPlaceholder: "메시지…")
+        let cat = UNNotificationCategory(identifier: "KKOM_MSG", actions: [heart, yes, text], intentIdentifiers: [], options: [])
+        UNUserNotificationCenter.current().setNotificationCategories([cat])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let send: (PendingSend.Kind, String)
+        switch response.actionIdentifier {
+        case "REPLY_HEART": send = (.fling, "❤️")
+        case "REPLY_YES":   send = (.chat, "응!")
+        case "REPLY_TEXT":
+            let t = ((response as? UNTextInputNotificationResponse)?.userText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { completionHandler(); return }
+            send = (.chat, String(t.prefix(2000)))
+        default: completionHandler(); return   // 알림 자체를 누름 → 앱이 열린다
+        }
+        let hold = AwakeHold()
+        Task { @MainActor in
+            if await WatchStore.shared.replyFromNotification(send.0, send.1) == false {
+                // 못 갔으면 못 갔다고 — 조용히 넘어가면 보낸 줄 안다.
+                let c = UNMutableNotificationContent()
+                c.title = "아직 못 갔어"; c.body = "연결되면 다시 보낼게"
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "reply-waiting", content: c, trigger: nil))
+            }
+            hold.done(); completionHandler()
         }
     }
 
@@ -65,6 +102,28 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
         //   ⚠️ 엔타이틀먼트가 없으면 registerForRemoteNotifications가 didFailToRegister로 조용히 실패할 뿐
         //      크래시하지 않음. 크래시는 '엔타이틀먼트는 있는데 App ID에 Push 미등록'일 때만 났었음.
         WatchPush.shared.registerIfPossible()
+    }
+    // 워치가 뒤에서 깨워 줬을 때 — 못 간 하트·톡을 보낸다(WatchStore.wakeLaterIfPending 이 맡긴 것).
+    func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
+        for task in backgroundTasks {
+            switch task {
+            case let refresh as WKApplicationRefreshBackgroundTask:
+                Task { @MainActor in
+                    await WatchStore.shared.flush()
+                    WatchStore.shared.wakeLaterIfPending()   // 아직 남았으면 다시 맡긴다
+                    refresh.setTaskCompletedWithSnapshot(false)
+                }
+            case let snapshot as WKSnapshotRefreshBackgroundTask:
+                snapshot.setTaskCompleted(restoredDefaultState: true, estimatedSnapshotExpiration: .distantFuture, userInfo: nil)
+            case let link as WKWatchConnectivityRefreshBackgroundTask:
+                // 폰이 로그인 열쇠를 보내며 깨운 것 — WatchAuthReceiver 가 받을 틈을 준다.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    link.setTaskCompletedWithSnapshot(false)
+                }
+            default: task.setTaskCompletedWithSnapshot(false)
+            }
+        }
     }
     func didRegisterForRemoteNotifications(withDeviceToken deviceToken: Data) {
         WatchPush.shared.saveToken(deviceToken)

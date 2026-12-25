@@ -186,8 +186,9 @@ export async function sendApnsBackground(
 
 // 워치 독립 푸시 — watchTokens/{userKey}(워치 앱이 직접 저장) + 워치 번들 토픽.
 //   폰이 5m 밖에 있어 블루투스가 끊겨도 워치가 WiFi/셀룰러로 직접 받는다(사용자 요청 C).
-//   워치엔 NSE·답장 카테고리가 없으므로 순수 alert(title+body)만. 폰 sendApns와 병행 호출한다.
-export async function sendApnsWatch(userKey: string, title: string, body: string): Promise<boolean> {
+//   워치엔 NSE 가 없어 글자(title+body)만 간다. category 를 주면 그 자리에서 답하는 단추가 붙는다(WatchPush.swift,
+//   단추를 모르는 옛 워치 앱은 그냥 글자만 보인다). 폰 sendApns와 병행 호출한다.
+export async function sendApnsWatch(userKey: string, title: string, body: string, category?: string): Promise<boolean> {
   if (!APNS_KEY || !KEY_ID || !TEAM_ID) return false;
 
   let token: string | null = null;
@@ -201,9 +202,11 @@ export async function sendApnsWatch(userKey: string, title: string, body: string
 
   // 꼼이 워치도 밤엔 조용히 — 손목 탭(햅틱)도 잠을 깨운다.
   const quiet = quietFor(userKey);
-  const payload = JSON.stringify({ aps: quiet
-    ? { alert: { title, body }, 'interruption-level': 'passive' }
-    : { alert: { title, body }, sound: 'default' } });
+  const payload = JSON.stringify({ aps: {
+    alert: { title, body },
+    ...(quiet ? { 'interruption-level': 'passive' } : { sound: 'default' }),
+    ...(category ? { category } : {}),
+  } });
   const headers = { 'apns-topic': WATCH_TOPIC };
   let res = await post('api.push.apple.com', token, payload, headers);
   if (res.status === 400 && res.body.includes('BadDeviceToken')) {

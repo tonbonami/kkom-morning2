@@ -11,11 +11,18 @@ enum KkomAuth {
     private static let expiryKey = "firebaseIdTokenExpiry"
 
     private static var defaults: UserDefaults {
+        guard let group = UserDefaults(suiteName: appGroup) else { return .standard }
         #if os(watchOS)
-        return .standard
-        #else
-        return UserDefaults(suiteName: appGroup) ?? .standard
+        // 빌드 94까지 워치는 열쇠를 워치 앱 안에만 뒀다 → 문자판도 쓰게 한 번 옮긴다.
+        let old = UserDefaults.standard
+        if old.string(forKey: refreshKey) != nil {
+            for key in [refreshKey, uidKey, apiKeyKey, idTokenKey, expiryKey] {
+                if group.object(forKey: key) == nil, let v = old.object(forKey: key) { group.set(v, forKey: key) }
+                old.removeObject(forKey: key)
+            }
+        }
         #endif
+        return group
     }
 
     static func save(refreshToken: String, uid: String, apiKey: String) {

@@ -27,9 +27,21 @@ func moodEmoji(_ key: String) -> String {
      "angry": "😠", "missing": "🥺", "sick": "🤒", "sorry": "🙏", "thanks": "🙇", "sulky": "😤"][key] ?? key
 }
 
+/// 보내는 동안 손목을 내려도 워치가 앱을 바로 재우지 않게 잠깐 붙잡는다(길어야 25초).
+final class AwakeHold {
+    private let gate = DispatchSemaphore(value: 0)
+    init() {
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "kkom-send") { [gate] expired in
+            if expired { gate.signal() } else { _ = gate.wait(timeout: .now() + 25) }
+        }
+    }
+    func done() { gate.signal() }
+}
+
 // 워치 앱 상태 — 상대 접속 폴링, 하트 송수신, 시계오차 보정, 컴플리케이션용 스냅샷 저장.
 @MainActor
 final class WatchStore: ObservableObject {
+    static let shared = WatchStore()         // 화면 없이 깨어났을 때(알림 답·뒤에서 다시 보내기)도 같은 보관함을 쓴다
     @Published var role: String? = UserDefaults(suiteName: APP_GROUP)?.string(forKey: "watchRole")
     @Published var online = false
     @Published var lastSeenMs: Double? = nil
@@ -87,37 +99,55 @@ final class WatchStore: ObservableObject {
         #if os(watchOS)
         WKInterfaceDevice.current().play(.failure)
         #endif
+        wakeLaterIfPending()
     }
-    // 연결되면 대기분을 순서대로 재전송. 하나라도 실패하면(아직 오프라인) 중단하고 다음 tick에 다시.
-    func flushQueue() {
+    // 못 간 것이 있으면 워치에 「조금 뒤 깨워 줘」라고 맡긴다 — 전엔 앱을 다시 열 때까지(며칠) 안 갔다.
+    //   실제로 깨우는 때는 워치가 정한다(문자판에 꼼모닝이 있으면 더 자주).
+    func wakeLaterIfPending() {
+        #if os(watchOS)
+        guard !queue.isEmpty else { return }
+        WKApplication.shared().scheduleBackgroundRefresh(withPreferredDate: Date().addingTimeInterval(15 * 60), userInfo: nil) { error in
+            if let error { NSLog("워치 다시 보내기 예약 실패: \(error.localizedDescription)") }
+        }
+        #endif
+    }
+    // 하나 보내기 — 다시 보내기와 알림 답이 같이 쓴다.
+    private func deliver(_ p: PendingSend, from me: String) async -> Bool {
+        let to = partner
+        switch p.kind {
+        case .bump:  return await Fire.sendBump(from: me, to: to, kind: p.payload)
+        case .chat:
+            // 늦게 가는 톡은 지금 시각으로 — 옛 시각이면 지난 대화 사이에 끼어 상대가 못 본다.
+            let late = serverNow() - p.createdAt > 60_000
+            return await Fire.sendChat(id: p.id, from: me, to: to, text: p.payload, atMs: late ? serverNow() : p.atMs)
+        case .fling:
+            let ok = await Fire.fling(from: me, to: to, emoji: p.payload)
+            if ok { await Fire.notifyHeart(from: me, to: to) }
+            return ok
+        case .mood:  return await Fire.setMood(name: me, emoji: p.payload, day: kstDay(p.createdAt))   // 고른 날의 기분으로(자정 넘겨 가도)
+        }
+    }
+    // 연결되면 대기분을 순서대로 재전송. 하나라도 실패하면(아직 오프라인) 중단하고 다음에 다시.
+    func flushQueue() { Task { await flush() } }
+    func flush() async {
         guard !flushing, !queue.isEmpty, let me = role else { return }
         flushing = true
-        let items = queue
-        Task { [weak self] in
-            guard let self else { return }
-            let to = self.partner
-            var done: Set<String> = []
-            for p in items {
-                let ok: Bool
-                switch p.kind {
-                case .bump:  ok = await Fire.sendBump(from: me, to: to, kind: p.payload)
-                case .chat:
-                    // 늦게 가는 톡은 지금 시각으로 — 옛 시각이면 지난 대화 사이에 끼어 상대가 못 본다.
-                    let late = self.serverNow() - p.createdAt > 60_000
-                    ok = await Fire.sendChat(id: p.id, from: me, to: to, text: p.payload, atMs: late ? self.serverNow() : p.atMs)
-                case .fling:
-                    ok = await Fire.fling(from: me, to: to, emoji: p.payload)
-                    if ok { await Fire.notifyHeart(from: me, to: to) }
-                case .mood:  ok = await Fire.setMood(name: me, emoji: p.payload, day: self.kstDay(p.createdAt))   // 고른 날의 기분으로(자정 넘겨 가도)
-                }
-                if ok { done.insert(p.id) } else { break }
-            }
-            if !done.isEmpty {
-                self.queue.removeAll { done.contains($0.id) }
-                self.saveQueue()
-            }
-            self.flushing = false
+        let hold = AwakeHold()
+        for p in queue {
+            guard await deliver(p, from: me) else { break }
+            queue.removeAll { $0.id == p.id }; saveQueue()   // 간 것은 바로 지운다 — 중간에 잠들어도 두 번 안 간다
         }
+        flushing = false
+        hold.done()
+    }
+    /// 알림에서 바로 누른 답 — 앱을 안 열고 보낸다. 못 가면 보관함에 넣어 두고 연결되면 간다.
+    func replyFromNotification(_ kind: PendingSend.Kind, _ payload: String) async -> Bool {
+        guard let me = role else { return false }
+        let now = serverNow()
+        let item = PendingSend(kind: kind, payload: payload, atMs: now, createdAt: now)
+        if await deliver(item, from: me) { lastMsgFetch = 0; return true }
+        queue.append(item); saveQueue(); wakeLaterIfPending()
+        return false
     }
 
     func setRole(_ r: String) {
@@ -133,7 +163,7 @@ final class WatchStore: ObservableObject {
     func serverNow() -> Double { Date().timeIntervalSince1970 * 1000 + serverOffsetMs }
 
     func start() { if loop == nil { restart() } }
-    func stop() { loop?.cancel(); loop = nil }
+    func stop() { loop?.cancel(); loop = nil; wakeLaterIfPending() }
 
     private func restart() {
         loop?.cancel()
@@ -232,7 +262,9 @@ final class WatchStore: ObservableObject {
         if recentMessages.count > 8 { recentMessages.removeFirst(recentMessages.count - 8) }
         inFlight += 1
         let item = PendingSend(kind: .chat, payload: t, atMs: atMs, createdAt: atMs)   // 이름표(id)를 처음부터 — 다시 보내도 같은 톡
+        let hold = AwakeHold()
         Task {
+            defer { hold.done() }
             let ok = await Fire.sendChat(id: item.id, from: me, to: to, text: t, atMs: atMs)
             self.inFlight = max(0, self.inFlight - 1)
             if ok { self.connected = true }
@@ -247,7 +279,9 @@ final class WatchStore: ObservableObject {
         sending = true
         playTapHaptic()
         let to = partner
+        let hold = AwakeHold()
         Task {
+            defer { hold.done() }
             let ok = await Fire.fling(from: me, to: to, emoji: emoji)
             if ok { await Fire.notifyHeart(from: me, to: to) }   // 상대 잠금 기기에도 알림(서버 쿨다운 20초)
             self.sending = false
@@ -264,7 +298,9 @@ final class WatchStore: ObservableObject {
         playTapHaptic()
         let to = partner
         inFlight += 1
+        let hold = AwakeHold()
         Task {
+            defer { hold.done() }
             let ok = await Fire.sendBump(from: me, to: to, kind: kind)
             self.inFlight = max(0, self.inFlight - 1)
             if ok {
@@ -286,7 +322,9 @@ final class WatchStore: ObservableObject {
         let day = todayKst()
         moodDay = day
         inFlight += 1
+        let hold = AwakeHold()
         Task {
+            defer { hold.done() }
             let ok = await Fire.setMood(name: me, emoji: emoji, day: day)
             self.inFlight = max(0, self.inFlight - 1)
             if ok { self.connected = true }

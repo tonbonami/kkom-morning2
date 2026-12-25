@@ -28,10 +28,10 @@ enum Fire {
     struct PresenceResult { var lastSeenMs: Double?; var active: Bool; var serverNowMs: Double }
 
     // 상대 접속 상태 읽기. 응답 Date 헤더로 서버 현재시각도 함께 얻어 시계오차 보정.
-    static func fetchPresence(of name: String) async -> PresenceResult? {
+    static func fetchPresence(of name: String, timeout: TimeInterval = 60) async -> PresenceResult? {
         guard let url = URL(string: "\(base)/presence/\(enc(name))?key=\(apiKey)") else { return nil }
         do {
-            var req = URLRequest(url: url)
+            var req = URLRequest(url: url); req.timeoutInterval = timeout
             req = await KkomAuth.authorized(req)
             let (data, resp) = try await URLSession.shared.data(for: req)
             let serverNow = serverDateMs(resp) ?? Date().timeIntervalSince1970 * 1000
