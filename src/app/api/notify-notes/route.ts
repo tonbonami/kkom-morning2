@@ -10,19 +10,13 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { sendApns } from '@/lib/apns';
 import { kstDaysBetween } from '@/lib/noteReminder';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
 export const maxDuration = 60;
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
 const CLAIM_MS = 15 * 60_000;
 const OWNERS = [['udaeng', '우댕'], ['kkomi', '꼼이']] as const;
 
-function authorized(req: NextRequest): boolean {
-  const h = req.headers.get('authorization') || '';
-  if (CRON_SECRET && h === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  return !!(key && CRON_SECRET && key === CRON_SECRET);
-}
 
 let vapidReady = false;
 function ensureVapid() {
@@ -40,11 +34,11 @@ const message = (locked: boolean, label: string, left: number) => locked
   ? { title: '꼼모닝', body: '적어 둔 노트 알림이 있어요' }
   : { title: dTitle(label, left), body: '적어 둔 노트가 있어요' };
 
-export async function GET(req: NextRequest) { return run(req); }
-export async function POST(req: NextRequest) { return run(req); }
+export const GET = withCron('notify-notes', run);
+export const POST = withCron('notify-notes', run);
 
 async function run(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (!cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const db = adminDb();
   if (!db) return NextResponse.json({ ok: false, error: 'no-admin' }, { status: 500 });
 

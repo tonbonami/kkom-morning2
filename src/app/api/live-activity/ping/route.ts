@@ -5,9 +5,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { deliverLiveActivity, keyForName } from '@/lib/apns';
 import { adminRtdb } from '@/lib/firebaseAdmin';
 import { loadMergedLiveActivityState } from '@/lib/liveActivity';
+import { withMember } from '@/lib/apiGuard.server';
+import { checkCronsFromApp } from '@/lib/opsStore.server';
 const COOLDOWN_MS = 25_000; // 상대에게 25초당 1번만 (스팸·쓰로틀 방지)
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   let body: { from?: string };
   try {
     body = await req.json();
@@ -18,6 +20,7 @@ export async function POST(req: NextRequest) {
   if (from !== '우댕' && from !== '꼼이') {
     return NextResponse.json({ error: 'from required' }, { status: 400 });
   }
+  checkCronsFromApp();   // 정기 작업이 통째로 멈췄으면 여기서라도 알아챈다
   const partnerName = from === '우댕' ? '꼼이' : '우댕';
   const partnerKey = keyForName(partnerName); // activity 주인 = 상대
 
@@ -49,3 +52,5 @@ export async function POST(req: NextRequest) {
   }).catch(() => false);
   return NextResponse.json({ ok: true, apns: ok });
 }
+
+export const POST = withMember('live-activity/ping', run);

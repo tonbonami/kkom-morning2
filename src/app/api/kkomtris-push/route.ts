@@ -5,11 +5,12 @@ import { db } from '@/lib/firebase';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { doc, runTransaction } from 'firebase/firestore';
 import { pushTo } from '@/lib/errandPush.server';
+import { withMember } from '@/lib/apiGuard.server';
 
 const NAME = { u: '우댕', k: '꼼이' } as const;
 const SUBJ = { u: '우댕이', k: '꼼이가' } as const;
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   await ensureServerFirebaseAuth();
   let body: { event?: string; rev?: number; ymd?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
@@ -71,3 +72,5 @@ export async function POST(req: NextRequest) {
   }
   return NextResponse.json({ ok: true, res });
 }
+
+export const POST = withMember('kkomtris-push', run);

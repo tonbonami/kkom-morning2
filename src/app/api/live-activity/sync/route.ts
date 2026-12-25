@@ -2,9 +2,10 @@
 // state 키 = iOS ContentState(Codable) 프로퍼티명과 일치(partnerName/partnerActive/…/airGrade/airLoc/partnerMood).
 import { NextRequest, NextResponse } from 'next/server';
 import { adminRtdb } from '@/lib/firebaseAdmin';
+import { withMember } from '@/lib/apiGuard.server';
 const KEYS = ['udaeng', 'kkomi'];
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   let body: { userKey?: string; state?: Record<string, unknown> };
   try {
     body = await req.json();
@@ -22,3 +23,5 @@ export async function POST(req: NextRequest) {
   }
   return NextResponse.json({ ok: true });
 }
+
+export const POST = withMember('live-activity/sync', run);

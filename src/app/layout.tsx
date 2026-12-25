@@ -8,6 +8,7 @@ import './globals.css';
 import { cn } from '@/lib/utils';
 import DemoProvider from '@/components/DemoProvider';
 import AuthGate from '@/components/AuthGate';
+import ErrorReporter from '@/components/ErrorReporter';
 
 export const metadata: Metadata = {
   title: 'Kkom-Morning Companion',
@@ -43,6 +44,7 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&family=PT+Sans:wght@400;700&family=Dongle:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600;700&family=Alex+Brush&family=Do+Hyeon&family=Gaegu:wght@400;700&display=swap" rel="stylesheet" />
       </head>
       <body className={cn("font-body antialiased")}>
+        <ErrorReporter />
         <DemoProvider>
           <AuthGate>
             {children}

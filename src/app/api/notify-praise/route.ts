@@ -2,10 +2,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { clipLine, nameGa, notifyPartner, partnerPair } from '@/lib/notifyPartner.server';
+import { withMember } from '@/lib/apiGuard.server';
 
 type PraiseNotifyBody = { kind?: unknown; from?: unknown; to?: unknown; reason?: unknown; stickerEmoji?: unknown; stickerCount?: unknown };
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   const body = await req.json().catch(() => null) as PraiseNotifyBody | null;
   const pair = partnerPair(body?.from, body?.to);
   if (!body || !pair) return NextResponse.json({ error: 'bad to/from' }, { status: 400 });
@@ -22,3 +23,5 @@ export async function POST(req: NextRequest) {
     url: '/praise', threadId: 'praise', sender: pair.from,
   }));
 }
+
+export const POST = withMember('notify-praise', run);

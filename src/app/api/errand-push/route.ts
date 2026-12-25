@@ -9,11 +9,12 @@ import { doc, getDoc, runTransaction, Timestamp } from 'firebase/firestore';
 import { pushTo } from '@/lib/errandPush.server';
 import { alertUdaengMission, syncMissionLive } from '@/lib/errandLive.server';
 import { deadlineLabel, eulReul, type DeadlineType } from '@/lib/errands';
+import { withMember } from '@/lib/apiGuard.server';
 
 type Ev = 'assigned' | 'done' | 'cancelled';
 const NEED: Record<Ev, string> = { assigned: 'open', done: 'done', cancelled: 'cancelled' };
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   await ensureServerFirebaseAuth();
   let body: { errandId?: string; event?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
@@ -72,3 +73,5 @@ export async function POST(req: NextRequest) {
   }
   return NextResponse.json({ ok: true, ...(res as object), live });
 }
+
+export const POST = withMember('errand-push', run);

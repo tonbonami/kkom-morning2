@@ -20,6 +20,7 @@ import { eveningBrief, weatherCard } from '@/lib/morningBrief';
 import { fetchBriefData } from '@/lib/briefFetch';
 import { deliverWeatherCard } from '@/lib/briefLive';
 import { selfOrigin } from '@/lib/selfOrigin';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
 export const maxDuration = 60;
 
@@ -27,23 +28,15 @@ const WORK = { nx: 60, ny: 127, station: '중구', region: '서울' };   // 서�
 
 async function eveningWorkBrief(origin: string, at = Date.now(), tries = 4) {
   const { w, air } = await fetchBriefData(origin, WORK, at, tries);
-  return { msg: eveningBrief(w, air, at), card: weatherCard('서울 중구', w, air, at, 'evening') };
+  return { msg: eveningBrief(w, air, at), card: weatherCard('서울 중구', w, air, at, 'evening'), noTemp: !w.hourly?.length };
 }
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
 const SUBJECT = process.env.VAPID_SUBJECT || 'mailto:nobody@example.com';
-const CRON_SECRET = process.env.CRON_SECRET || '';
 
 webpush.setVapidDetails(SUBJECT, PUBLIC_KEY, PRIVATE_KEY);
 
-function authorized(req: NextRequest): boolean {
-  const h = req.headers.get('authorization') || '';
-  if (h === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  if (key && CRON_SECRET && key === CRON_SECRET) return true;
-  return false;
-}
 
 // 평일/주말 → 측정소/권역
 function pickLocation(): { station: string; region: string; label: string; isWeekend: boolean } {
@@ -89,14 +82,14 @@ function makePayload(grade: string, locationLabel: string, isWeekend: boolean) {
   };
 }
 
-export async function GET(req: NextRequest) {
+async function run(req: NextRequest) {
   const url0 = new URL(req.url);
   if (url0.searchParams.get('dry') === '1') {
     const atMs = Date.parse(url0.searchParams.get('at') ?? '');   // 시험: 그 시각에 보낸다고 치고
     const { msg, card } = await eveningWorkBrief(url0.origin, Number.isFinite(atMs) ? atMs : Date.now(), 1);
     return NextResponse.json({ dry: true, to: 'kkomi', ...msg, card });
   }
-  if (!authorized(req)) {
+  if (!cronAuthorized(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   await ensureServerFirebaseAuth();
@@ -110,7 +103,7 @@ export async function GET(req: NextRequest) {
 
   // 평일 — 꼼이에게만, 서울 중구 날씨 브리핑. 우댕 11/30 「이대로 하자」: 잠금화면 칸으로(못 띄우면 글 알림). 웹푸시 구독은 꼼이 것만.
   if (!isWeekend) {
-    const { msg, card } = await eveningWorkBrief(origin);
+    const { msg, card, noTemp } = await eveningWorkBrief(origin);
     const lock = await deliverWeatherCard('kkomi', card, msg).catch(() => 'failed');
     const kkomi = lock === 'card' ? null : await sendApns('kkomi', msg.title, msg.body).catch(() => false);
     const snap = await getDocs(collection(db, 'pushSubscriptions'));
@@ -124,7 +117,7 @@ export async function GET(req: NextRequest) {
         if (status === 404 || status === 410) await deleteDoc(d.ref).catch(() => {});
       }
     }));
-    return NextResponse.json({ weekday: true, to: 'kkomi', ...msg, lock: { kkomi: lock }, apns: { kkomi }, web });
+    return NextResponse.json({ weekday: true, to: 'kkomi', ...msg, noTemp, lock: { kkomi: lock }, apns: { kkomi }, web });
   }
 
   // /api/air 에 station/region 넘겨서 호출
@@ -195,3 +188,10 @@ export async function GET(req: NextRequest) {
     results,
   });
 }
+
+export const GET = withCron('notify-air-commute', run, (j) => {
+  if (!j.weekday) return j.reason === 'no valid grade' ? '공기 값을 못 받아서 안 보냈어요.' : null;
+  if (j.noTemp) return '기온을 못 받아서 빈칸으로 나갔어요.';
+  const lock = (j.lock as { kkomi?: string } | undefined)?.kkomi, apns = (j.apns as { kkomi?: boolean | null } | undefined)?.kkomi;
+  return lock !== 'card' && apns !== true ? '꼼이 폰에 안 갔어요.' : null;
+});

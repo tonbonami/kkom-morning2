@@ -9,15 +9,9 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, getDocs, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { sendApns } from '@/lib/apns';
 import { calendarHref } from '@/lib/calendarLink';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
 
-function authorized(req: NextRequest): boolean {
-  const h = req.headers.get('authorization') || '';
-  if (h === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  return !!(key && CRON_SECRET && key === CRON_SECRET);
-}
 
 function kstToday(): string {
   const kst = new Date(Date.now() + 9 * 3600 * 1000);
@@ -33,8 +27,8 @@ const WHO: Record<string, string> = { kkomi: '꼼이', udaeng: '우댕', togethe
 
 type Ev = { title?: string; owner?: string; startDate?: string; startTime?: string | null; location?: string | null };
 
-export async function GET(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+async function run(req: NextRequest) {
+  if (!cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   await ensureServerFirebaseAuth();
   const sp = new URL(req.url).searchParams;
   const dry = sp.get('dry') === '1';   // 확인용: 쓰지도 보내지도 않고 무엇을 할지만
@@ -79,3 +73,5 @@ export async function GET(req: NextRequest) {
   }
   return NextResponse.json({ ok: true, today, results });
 }
+
+export const GET = withCron('calendar-chat-cards', run);

@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
+import { withMember } from '@/lib/apiGuard.server';
 
 export const maxDuration = 30; // Vercel serverless 타임아웃 — Vision 호출이 길어질 수 있어 여유
 
@@ -19,7 +20,7 @@ const PROMPT = `이 사진에 적힌 글(시, 손글씨, 메모 등)을 그대�
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return NextResponse.json({ error: 'ANTHROPIC_API_KEY missing' }, { status: 500 });
@@ -67,3 +68,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'OCR failed', detail: String(e?.message || e) }, { status: 500 });
   }
 }
+
+export const POST = withMember('ocr-poem', run);

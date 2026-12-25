@@ -10,15 +10,9 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, getDocs } from 'firebase/firestore';
 import { promotePendingLetters } from '@/lib/promoteLetters';
 import { notifyPartner } from '@/lib/notifyPartner.server';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
 
-function authorized(req: NextRequest): boolean {
-  const h = req.headers.get('authorization') || '';
-  if (CRON_SECRET && h === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  return !!(key && CRON_SECRET && key === CRON_SECRET);
-}
 
 // KST 오늘 'YYYY-MM-DD'
 function kstToday(): string {
@@ -33,11 +27,11 @@ function addDays(ymd: string, n: number): string {
 }
 const OWNER_LABEL: Record<string, string> = { kkomi: '꼼이', udaeng: '우댕', together: '함께' };
 
-export async function POST(req: NextRequest) { return run(req); }
-export async function GET(req: NextRequest) { return run(req); }
+export const POST = withCron('notify-calendar-reminders', run);
+export const GET = withCron('notify-calendar-reminders', run);
 
 async function run(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (!cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   await ensureServerFirebaseAuth();
 
   // 예약편지 봉인 해제 + 도착 알림도 이 크론에 얹음 (하루 4윈도우 커버 — Hobby 무료 유지).

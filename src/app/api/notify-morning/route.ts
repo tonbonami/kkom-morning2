@@ -14,23 +14,17 @@ import { morningBrief, weatherCard } from '@/lib/morningBrief';
 import { fetchBriefData } from '@/lib/briefFetch';
 import { deliverWeatherCard } from '@/lib/briefLive';
 import { selfOrigin } from '@/lib/selfOrigin';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
 export const maxDuration = 60;   // 빈 값이면 12초 쉬고 다시 받아서(briefFetch) 넉넉히
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
 const HOME = { nx: 64, ny: 128, station: '금곡동', region: '경기북부' };   // 호평동(남양주) — 홈 화면 위치와 같은 값
 
-function authorized(req: NextRequest): boolean {
-  const h = req.headers.get('authorization') || '';
-  if (CRON_SECRET && h === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  return !!(key && CRON_SECRET && key === CRON_SECRET);
-}
 
-export async function GET(req: NextRequest) {
+async function run(req: NextRequest) {
   const url = new URL(req.url);
   const dry = url.searchParams.get('dry') === '1';
-  if (!dry && !authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (!dry && !cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const origin = selfOrigin(req.url);   // 배포별 주소는 보호돼 있어 자기 API 를 못 부른다(lib/selfOrigin.ts)
 
   // 시험: ?dry=1&at=2026-12-01T07:10:00%2B09:00 — 그 시각에 보낸다고 치고 글을 만든다(보내기엔 안 씀)
@@ -70,5 +64,12 @@ export async function GET(req: NextRequest) {
     }
   }));
 
-  return NextResponse.json({ ...msg, attempts, lock, apns, web: { sent: web.filter((r) => r.ok).length, total: web.length } });
+  return NextResponse.json({ ...msg, attempts, noTemp: w.today?.high == null && !w.hourly?.length, lock, apns, web: { sent: web.filter((r) => r.ok).length, total: web.length } });
 }
+
+export const GET = withCron('notify-morning', run, (j) => {
+  if (j.noTemp) return '기온을 못 받아서 빈칸으로 나갔어요.';
+  const lock = (j.lock ?? {}) as Record<string, string>, apns = (j.apns ?? {}) as Record<string, boolean>;
+  const missed = (['udaeng', 'kkomi'] as const).filter((k) => lock[k] !== 'card' && apns[k] !== true);
+  return missed.length ? `${missed.map((k) => (k === 'kkomi' ? '꼼이' : '우댕')).join('·')} 폰에 안 갔어요.` : null;
+});

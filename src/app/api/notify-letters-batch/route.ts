@@ -10,21 +10,15 @@ import { isPartnerName, notifyPartner, type PartnerName } from '@/lib/notifyPart
 import {
   collection, query, where, getDocs, updateDoc, deleteField, type DocumentReference,
 } from 'firebase/firestore';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
 const GIVE_UP_MS = 48 * 3600_000;
 
-function authorized(req: NextRequest): boolean {
-  const h = req.headers.get('authorization') || '';
-  if (CRON_SECRET && h === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  return !!(key && CRON_SECRET && key === CRON_SECRET);
-}
 
 type Pending = { from: PartnerName; hasVoice: boolean; ref: DocumentReference; old: boolean };
 
-export async function GET(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+async function run(req: NextRequest) {
+  if (!cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   await ensureServerFirebaseAuth();
 
   // 예약편지 봉인 해제 + 도착 알림 백스톱(주 경로는 */5 크론)
@@ -55,3 +49,5 @@ export async function GET(req: NextRequest) {
   }));
   return NextResponse.json({ sent: results.filter((r) => r.ok).length, total: snap.size, opened, results, letterPromo });
 }
+
+export const GET = withCron('notify-letters-batch', run);

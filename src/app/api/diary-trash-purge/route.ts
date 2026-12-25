@@ -3,20 +3,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import type { DocumentSnapshot, Firestore } from 'firebase-admin/firestore';
 import { adminBucket, adminDb } from '@/lib/firebaseAdmin';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
 const DAY = 24 * 60 * 60 * 1000;
 const KEEP_DAYS = 30; // lib/diary.ts DIARY_TRASH_DAYS와 같다
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const OWNER = /^(udaeng|kkomi)$/;
 
-function authorized(req: NextRequest): boolean {
-  if (!CRON_SECRET) return false;
-  return req.headers.get('authorization') === `Bearer ${CRON_SECRET}` || req.nextUrl.searchParams.get('key') === CRON_SECRET;
-}
 
 type Item = { path?: unknown; strokePath?: unknown };
 const pathsIn = (items: unknown, prefix: string): string[] =>
@@ -52,8 +48,8 @@ async function cleanClearedPage(db: Firestore, job: DocumentSnapshot): Promise<b
   }).catch((e) => { console.warn('[diary-trash] 빈 장·한마디 삭제 실패(다음에 다시):', job.ref.path, e); return false; });
 }
 
-export async function GET(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+async function run(req: NextRequest) {
+  if (!cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const db = adminDb(), bucket = adminBucket();
   if (!db || !bucket) return NextResponse.json({ error: 'admin_not_configured' }, { status: 503 });
   const cutoff = Date.now() - KEEP_DAYS * DAY;
@@ -105,3 +101,5 @@ export async function GET(req: NextRequest) {
   console.log(`[diary-trash] 휴지통 ${trash.size}장 · 선점 ${claimed} · 끝냄 ${done} · 파일 ${files}개 지움 · 쓰는 중이라 남김 ${kept} · 다음에 다시 ${failed}`);
   return NextResponse.json({ total: trash.size, claimed, done, files, kept, failed });
 }
+
+export const GET = withCron('diary-trash-purge', run);

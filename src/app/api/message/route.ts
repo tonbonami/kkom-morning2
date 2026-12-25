@@ -6,6 +6,7 @@ import { sendApns, sendApnsWatch, keyForName } from '@/lib/apns';
 import { db } from '@/lib/firebase';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { doc, getDoc, deleteDoc } from 'firebase/firestore';
+import { withMember } from '@/lib/apiGuard.server';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -13,7 +14,7 @@ const SUBJECT = process.env.VAPID_SUBJECT || 'mailto:nobody@example.com';
 
 webpush.setVapidDetails(SUBJECT, PUBLIC_KEY, PRIVATE_KEY);
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   await ensureServerFirebaseAuth();
   let body: { from?: string; to?: string; text?: string; id?: string };
   try {
@@ -67,3 +68,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, apns: apnsOk, pushError: status });
   }
 }
+
+export const POST = withMember('message', run);

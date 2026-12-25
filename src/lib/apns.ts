@@ -105,6 +105,11 @@ export interface ApnsOpts {
 }
 
 // userKey('udaeng'|'kkomi')에게 알림 발송. 프로덕션 실패 시 샌드박스 폴백(dev/prod 토큰 환경 불확실성 대응).
+/** 이어서 못 닿으면 우댕에게 알린다(opsStore.server.ts) — 서로 부르는 사이라 쓸 때 불러온다 */
+async function noteResult(userKey: string, ok: boolean, detail: string): Promise<void> {
+  try { await (await import('./opsStore.server')).noteApns(userKey, ok, detail); } catch { /* 기록이 틀려도 알림은 갔다 */ }
+}
+
 export async function sendApns(userKey: string, title: string, body: string, opts?: ApnsOpts): Promise<boolean> {
   if (!APNS_KEY || !KEY_ID || !TEAM_ID) return false; // env 없으면 조용히 no-op
 
@@ -115,7 +120,7 @@ export async function sendApns(userKey: string, title: string, body: string, opt
   } catch {
     return false;
   }
-  if (!token) { console.warn(`[apns] ${userKey} — 저장된 토큰 없음`); return false; }
+  if (!token) { console.warn(`[apns] ${userKey} — 저장된 토큰 없음`); await noteResult(userKey, false, '폰 주소가 없어요'); return false; }
 
   // 꼼이는 밤(KST 23~07)엔 카톡 조용히 받기처럼 — 소리·진동 없이(sound 키 생략), 화면도 안 켜고(passive) 알림 목록에만.
   const aps: Record<string, unknown> = { alert: { title, body } };
@@ -144,6 +149,7 @@ export async function sendApns(userKey: string, title: string, body: string, opt
   if (res.status === 410 || (res.status === 400 && res.body.includes('BadDeviceToken'))) {
     try { await adminRtdb()?.ref(`pushTokens/${userKey}`).remove(); } catch {}
   }
+  await noteResult(userKey, res.status === 200, line);
   return res.status === 200;
 }
 

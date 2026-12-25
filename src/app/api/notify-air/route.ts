@@ -12,11 +12,11 @@ import { collection, getDocs } from 'firebase/firestore';
 import { sendApns, keyForName } from '@/lib/apns';
 import { promotePendingLetters } from '@/lib/promoteLetters';
 import { selfOrigin } from '@/lib/selfOrigin';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
 const SUBJECT = process.env.VAPID_SUBJECT || 'mailto:nobody@example.com';
-const CRON_SECRET = process.env.CRON_SECRET || '';
 
 webpush.setVapidDetails(SUBJECT, PUBLIC_KEY, PRIVATE_KEY);
 
@@ -55,18 +55,9 @@ async function airFor(origin: string, station: string, region: string): Promise<
   }
 }
 
-function authorized(req: NextRequest): boolean {
-  // Vercel Cron이 자동으로 'Authorization: Bearer <CRON_SECRET>' 헤더를 붙임
-  const h = req.headers.get('authorization') || '';
-  if (h === `Bearer ${CRON_SECRET}`) return true;
-  // 수동 테스트용: ?key=...
-  const key = new URL(req.url).searchParams.get('key');
-  if (key && CRON_SECRET && key === CRON_SECRET) return true;
-  return false;
-}
 
-export async function GET(req: NextRequest) {
-  if (!authorized(req)) {
+async function run(req: NextRequest) {
+  if (!cronAuthorized(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   await ensureServerFirebaseAuth();
@@ -140,3 +131,5 @@ export async function GET(req: NextRequest) {
     web: { sent: web.filter((r) => r.ok).length, total: web.length, results: web },
   });
 }
+
+export const GET = withCron('notify-air', run);

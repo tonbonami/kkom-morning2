@@ -9,6 +9,7 @@ import { db } from '@/lib/firebase';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { adminRtdb } from '@/lib/firebaseAdmin';
 import { sendApns, keyForName } from '@/lib/apns';
+import { withMember } from '@/lib/apiGuard.server';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -20,7 +21,7 @@ const PEOPLE = ['우댕', '꼼이'];
 
 function clip(t: string, max = 60): string { const s = t.trim().replace(/\s+/g, ' '); return s.length > max ? s.slice(0, max) + '…' : s; }
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   await ensureServerFirebaseAuth();
   let body: { kind?: string; from?: string; to?: string; date?: string; owner?: string; text?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
@@ -74,3 +75,5 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ ok: true, apns: apnsOk, web });
 }
+
+export const POST = withMember('notify-diary', run);

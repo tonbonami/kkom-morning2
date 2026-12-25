@@ -21,11 +21,11 @@ import { isVeryBadAir } from '@/lib/airGrade';
 import { adminRtdb } from '@/lib/firebaseAdmin';
 import { loadMergedLiveActivityState, shouldEndAirBetterActivity } from '@/lib/liveActivity';
 import { selfOrigin } from '@/lib/selfOrigin';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
 const SUBJECT = process.env.VAPID_SUBJECT || 'mailto:nobody@example.com';
-const CRON_SECRET = process.env.CRON_SECRET || '';
 
 const PLACES = [
   { station: '중구',   region: '서울',     label: '서울 중구' },
@@ -34,24 +34,18 @@ const PLACES = [
 
 const MAX_PER_DAY = 2;
 
-function authorized(req: NextRequest): boolean {
-  const h = req.headers.get('authorization') || '';
-  if (h === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  return !!(key && CRON_SECRET && key === CRON_SECRET);
-}
 
 function kstNow() {
   const k = new Date(Date.now() + 9 * 3600 * 1000);
   return { day: k.toISOString().slice(0, 10), hour: k.getUTCHours() };
 }
 
-export async function GET(req: NextRequest) {
+async function run(req: NextRequest) {
   await ensureServerFirebaseAuth();
   const url = new URL(req.url);
   const origin = selfOrigin(req.url);   // 배포별 주소는 보호돼 있어 자기 API 를 못 부른다(lib/selfOrigin.ts)
   const dry = url.searchParams.get('dry') === '1' && process.env.NODE_ENV !== 'production';
-  if (!dry && !authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (!dry && !cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
 
   const { day, hour } = kstNow();
   const ref = doc(db, 'airWatch', 'state');
@@ -200,3 +194,5 @@ export async function GET(req: NextRequest) {
     quiet, sent: willSend, sentBetter: willSendBetter, now, apns, web,
   });
 }
+
+export const GET = withCron('notify-air-spike', run);

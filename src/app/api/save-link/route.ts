@@ -6,6 +6,7 @@ import { db } from '@/lib/firebase';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { normalizePreview, hostOf, type LinkPreview } from '@/lib/linkPreview';
+import { withMember } from '@/lib/apiGuard.server';
 
 function youTubeId(url: string): string | null {
   try {
@@ -21,7 +22,7 @@ function youTubeId(url: string): string | null {
   } catch { return null; }
 }
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   await ensureServerFirebaseAuth();
   let body: { url?: string; from?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
@@ -64,3 +65,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'save_failed' }, { status: 500 });
   }
 }
+
+export const POST = withMember('save-link', run, { open: true });

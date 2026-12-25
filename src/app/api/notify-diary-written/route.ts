@@ -11,13 +11,8 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { adminRtdb } from '@/lib/firebaseAdmin';
 import { sendApns, keyForName } from '@/lib/apns';
 import { decideDiaryWritten, diaryWrittenLine, DIARY_WRITTEN_WINDOW_MS, type WrittenKind, type WrittenSeen } from '@/lib/diaryWritten';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
-function authorized(req: NextRequest): boolean {
-  if ((req.headers.get('authorization') || '') === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  return !!(key && CRON_SECRET && key === CRON_SECRET);
-}
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -47,8 +42,8 @@ async function send(to: string, from: string, line: string, url: string): Promis
   return { apns, web };
 }
 
-export async function GET(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+async function run(req: NextRequest) {
+  if (!cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const dry = new URL(req.url).searchParams.get('dry') === '1';
   const rtdb = adminRtdb();
   if (!rtdb && !dry) return NextResponse.json({ error: 'no rtdb' }, { status: 500 });   // 찍을 곳이 없으면 5분마다 또 갈 수 있어 보내지 않는다
@@ -90,3 +85,5 @@ export async function GET(req: NextRequest) {
   }
   return NextResponse.json({ ok: true, dry, rtdb: !!rtdb, checked: snap.size, sent: out, ...(dry ? { pages: seenPages } : {}) });
 }
+
+export const GET = withCron('notify-diary-written', run);

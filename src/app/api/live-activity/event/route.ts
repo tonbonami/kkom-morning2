@@ -6,6 +6,7 @@ import { applyLiveActivitySeen, loadMergedLiveActivityState } from '@/lib/liveAc
 import { writeWidgetDoodle } from '@/lib/widgetPhotoServer';
 import { ensureMissionLive } from '@/lib/errandLive.server';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
+import { withMember } from '@/lib/apiGuard.server';
 
 type EventBody = {
   from?: string;
@@ -27,7 +28,7 @@ function kstDay(now: number) {
   return new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   let body: EventBody;
   try { body = await req.json(); }
   catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
@@ -150,3 +151,5 @@ export async function POST(req: NextRequest) {
   const apns = await deliverLiveActivity(ownerKey, state, { staleInSec: 150, allowStart: false }).catch(() => false);
   return NextResponse.json({ ok: true, apns });
 }
+
+export const POST = withMember('live-activity/event', run);

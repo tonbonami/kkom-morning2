@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withMember } from '@/lib/apiGuard.server';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export async function POST(request: NextRequest) {
+async function run(request: NextRequest) {
   try {
     const API_URL = process.env.NEXT_PUBLIC_APPS_SCRIPT_URL;
 
@@ -68,3 +69,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withMember('quiz/check', run);

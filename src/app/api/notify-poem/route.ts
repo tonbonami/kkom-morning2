@@ -2,8 +2,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { clipLine, nameGa, notifyPartner, partnerPair } from '@/lib/notifyPartner.server';
+import { withMember } from '@/lib/apiGuard.server';
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   const body = await req.json().catch(() => null) as { from?: unknown; to?: unknown; title?: unknown } | null;
   const pair = partnerPair(body?.from, body?.to);
   if (!pair) return NextResponse.json({ error: 'bad to/from' }, { status: 400 });
@@ -14,3 +15,5 @@ export async function POST(req: NextRequest) {
     url: '/poems', threadId: 'poems', sender: pair.from,
   }));
 }
+
+export const POST = withMember('notify-poem', run);

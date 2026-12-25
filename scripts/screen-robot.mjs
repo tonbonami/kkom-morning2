@@ -105,13 +105,13 @@ const EXPECTED = [
   (w, r, i) => i === '다른 화면으로: /settings' && r === '/settings/chat-fx' && w === '꼼이',
 ];
 const results = []; let fails = 0;
-const note = (who, where, items) => { const uniq = [...new Set(items.map((x) => x.join(': ')))].filter((i) => !EXPECTED.some((f) => f(who, where, i))); if (uniq.length) { fails += uniq.length; results.push({ who, where, items: uniq }); } };
+const note = (who, where, items) => { const uniq = [...new Set(items.map((x) => x.join(': ')))].filter((i) => !EXPECTED.some((f) => f(who, where, i))); if (uniq.length) { fails += uniq.length; results.push({ who, where, items: uniq }); } return uniq.length; };
 const step = async (label, fn) => { const t = Date.now(); try { await fn(); console.log('  ✓', label, `${((Date.now() - t) / 1000).toFixed(1)}초`); } catch (e) { fails++; results.push({ who: '둘', where: label, items: [e.message] }); console.log('  ✗', label, '—', e.message); } };
 
 async function visit(p, r) {
   const q = MODE === 'demo' ? `?demo=1&as=${encodeURIComponent(p.name)}` : '';
   await p.go(r + q, Number(process.env.ROBOT_WAIT || 3200));
-  const v = await p.js(`return { text: document.body.innerText.trim().length, imgs: document.images.length, over: document.documentElement.scrollWidth - innerWidth, path: location.pathname, bad: [...document.images].filter(i => i.complete && !i.naturalWidth && i.src && i.src.startsWith(location.origin) && getComputedStyle(i).display !== 'none').map(i => i.getAttribute('src')).slice(0, 4), crash: /Application error|client-side exception/.test(document.body.innerText) }`).catch((e) => ({ err: e.message }));
+  const v = await p.js(`return { text: document.body.innerText.trim().length, imgs: document.images.length, over: document.documentElement.scrollWidth - innerWidth, path: location.pathname, bad: [...document.images].filter(i => i.complete && !i.naturalWidth && i.src && i.src.startsWith(location.origin) && getComputedStyle(i).display !== 'none').map(i => i.getAttribute('src')).slice(0, 4), crash: /Application error|client-side exception|화면을 여는 중에 문제가 생겼어요/.test(document.body.innerText) }`).catch((e) => ({ err: e.message }));
   const items = [...p.log];
   if (v.err) items.push(['화면 읽기 실패', v.err]);
   if (v.crash) items.push(['화면 멈춤', '오류 화면']);
@@ -119,9 +119,9 @@ async function visit(p, r) {
   if (v.over > 1) items.push(['옆으로 넘침', `${v.over}px`]);
   if (v.path && v.path !== r) items.push(['다른 화면으로', v.path]);
   for (const x of v.bad ?? []) items.push(['깨진 그림', String(x).slice(0, 120)]);
-  note(p.name, r, items);
+  const found = note(p.name, r, items);
   await p.shot(`${MODE}-${p.name}-${r === '/' ? 'home' : r.slice(1).replace(/\//g, '_')}.jpg`).catch(() => {});
-  process.stdout.write(items.length ? '✗' : '·');
+  process.stdout.write(found ? '✗' : '·');   // 원래 그런 것(EXPECTED)만 있으면 점
 }
 
 // 시작 전 자가 확인 — 이 브라우저가 정말 밖으로 못 나가는지. 나가지면 아무 화면도 열지 않고 끝낸다.

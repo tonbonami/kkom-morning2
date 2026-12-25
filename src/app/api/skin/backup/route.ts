@@ -8,26 +8,22 @@ import { adminBucket, adminDb, adminProjectId } from '@/lib/firebaseAdmin';
 import { mailConfigured, sendMail } from '@/lib/mail';
 import { dayLine, md, snapshotSkin, sumUsage, usageCost, weekdayKo, type ChatUsageDay } from '@/lib/skinBackup';
 import { SKIN_BACKUP_DIR, SKIN_BACKUP_META, type SkinLog } from '@/lib/skinTypes';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
 const USD_KRW = Number(process.env.USD_KRW) || 1400;
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
-function authorized(req: NextRequest): boolean {
-  if (!CRON_SECRET) return false;
-  return req.headers.get('authorization') === `Bearer ${CRON_SECRET}` || req.nextUrl.searchParams.get('key') === CRON_SECRET;
-}
 
 const won = (usd: number) => `₩${Math.round(usd * USD_KRW).toLocaleString('ko-KR')}`;
 const dollar = (usd: number) => `$${usd.toFixed(usd < 1 ? 3 : 2)}`;
 const num = (n: number) => n.toLocaleString('ko-KR');
 const kb = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))}KB` : `${(bytes / 1024 / 1024).toFixed(1)}MB`);
 
-export async function GET(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+async function run(req: NextRequest) {
+  if (!cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const db = adminDb(), bucket = adminBucket();
   if (!db || !bucket) return NextResponse.json({ error: 'admin_not_configured' }, { status: 503 });
 
@@ -110,3 +106,5 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({ ok: !saveError || mailed, project, file, saveError, bytes: json.length, logs: logs.length, changed: changed.length, mailed, mailConfigured: mailConfigured() });
 }
+
+export const GET = withCron('skin/backup', run);

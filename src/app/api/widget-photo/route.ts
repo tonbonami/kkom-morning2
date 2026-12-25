@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateWidgetPhotoBody, type WidgetPhotoRequest } from '@/lib/widgetPhotoRequest';
 import { notifyWidgetPhoto } from '@/lib/widgetPhotoNotify';
+import { withMember } from '@/lib/apiGuard.server';
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   let body: WidgetPhotoRequest;
   try { body = await req.json(); }
   catch { return NextResponse.json({ error: 'invalid json' }, { status: 400 }); }
@@ -12,3 +13,5 @@ export async function POST(req: NextRequest) {
   const pushed = await notifyWidgetPhoto(body.from);
   return NextResponse.json({ ok: true, pushed });
 }
+
+export const POST = withMember('widget-photo', run);

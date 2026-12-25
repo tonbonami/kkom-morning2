@@ -12,13 +12,8 @@ import { collection, getDocs, query, where, doc, runTransaction, Timestamp } fro
 import { pushTo } from '@/lib/errandPush.server';
 import { alertUdaengMission, syncMissionLive } from '@/lib/errandLive.server';
 import { formatKstTime } from '@/lib/kst';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
-function authorized(req: NextRequest): boolean {
-  if ((req.headers.get('authorization') || '') === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  return !!(key && CRON_SECRET && key === CRON_SECRET);
-}
 
 const kstYmd = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
 const kstHour = (ms: number) => new Date(ms + 9 * 3600_000).getUTCHours();
@@ -39,8 +34,8 @@ async function stampOnce(ids: string[], field: 'eveningNudgeDay' | 'overdueNudge
   return got;
 }
 
-export async function GET(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+async function run(req: NextRequest) {
+  if (!cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   await ensureServerFirebaseAuth();
   const now = Date.now();
   const snap = await getDocs(query(collection(db, 'errands'), where('status', '==', 'open')));
@@ -109,3 +104,5 @@ export async function GET(req: NextRequest) {
   if (!sent.length && !evening && !overdue) live = await syncMissionLive({ onlyIfChanged: true }).catch(() => null);
   return NextResponse.json({ ok: true, open: snap.size, sent: sent.length, evening, overdue, live });
 }
+
+export const GET = withCron('notify-errands', run);

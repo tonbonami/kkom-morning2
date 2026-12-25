@@ -8,6 +8,7 @@ import { sendApns, sendApnsWatch, keyForName } from '@/lib/apns';
 import { db } from '@/lib/firebase';
 import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { doc, getDoc, deleteDoc, setDoc } from 'firebase/firestore';
+import { withMember } from '@/lib/apiGuard.server';
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -153,7 +154,7 @@ function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   await ensureServerFirebaseAuth();
   let body: { from?: string; to?: string; kind?: BumpKind; item?: string; note?: string };
   try {
@@ -231,3 +232,5 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ ok: true, sent: { title, body: bodyText } });
 }
+
+export const POST = withMember('bump', run);

@@ -27,16 +27,11 @@ import {
   leftToday, parseCommute, parseLeft, parseMissed, parseOffDays, parseTimer, parseTimetable, preAlertPush, withMissed, runsOf, toMin, toMinSec, PRE_MIN,
   type CommuteSettings, type CommuteTimer, type CommuteTimetable, type LiveResp, type PushMsg,
 } from '@/lib/commuteLine';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
 export const maxDuration = 30;
 export const dynamic = 'force-dynamic';
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
-function authorized(req: NextRequest): boolean {
-  if ((req.headers.get('authorization') || '') === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  return !!(key && CRON_SECRET && key === CRON_SECRET);
-}
 
 // ?fake=1 용 — 지어낸 역·시각(실제 값은 Firestore 에만)
 const FAKE_SETTINGS = { homeStation: '마석', eveningStation: '청량리', morningTrains: ['07:35'] };
@@ -76,11 +71,11 @@ async function stampNews(ids: string[]): Promise<string[]> {
   }).catch(() => []);
 }
 
-export async function GET(req: NextRequest) {
+async function run(req: NextRequest) {
   const url = new URL(req.url);
   const fake = url.searchParams.get('fake') === '1';
   const dry = fake || url.searchParams.get('dry') === '1';
-  if (!fake && !authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (!fake && !cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const atMs = Date.parse(url.searchParams.get('at') ?? '');
   const now = new Date(Number.isFinite(atMs) ? atMs : Date.now());
   const t = kstToday(now);
@@ -238,3 +233,5 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(out);
 }
+
+export const GET = withCron('notify-commute', run);

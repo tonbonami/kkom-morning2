@@ -6,21 +6,16 @@
 //   - 멱등(notifiedAt 도장): 주·백스톱이 겹쳐도 중복 푸시 없음. key= 로 수동 트리거/디버그도 가능.
 import { NextRequest, NextResponse } from 'next/server';
 import { promotePendingLetters } from '@/lib/promoteLetters';
+import { cronAuthorized, withCron } from '@/lib/apiGuard.server';
 
-const CRON_SECRET = process.env.CRON_SECRET || '';
 
-function authorized(req: NextRequest): boolean {
-  const h = req.headers.get('authorization') || '';
-  if (h === `Bearer ${CRON_SECRET}`) return true;
-  const key = new URL(req.url).searchParams.get('key');
-  if (key && CRON_SECRET && key === CRON_SECRET) return true;
-  return false;
-}
 
-export async function GET(req: NextRequest) {
-  if (!authorized(req)) {
+async function run(req: NextRequest) {
+  if (!cronAuthorized(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   const res = await promotePendingLetters();
   return NextResponse.json(res);
 }
+
+export const GET = withCron('notify-pending-letters', run);

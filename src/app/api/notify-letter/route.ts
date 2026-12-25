@@ -10,6 +10,7 @@ import { ensureServerFirebaseAuth } from '@/lib/serverFirebaseAuth';
 import { doc, updateDoc } from 'firebase/firestore';
 import { buildEmoticonNotificationTitle, subjectName } from '@/lib/emoticons';
 import { notifyPartner, partnerPair } from '@/lib/notifyPartner.server';
+import { withMember } from '@/lib/apiGuard.server';
 
 type LetterNotifyBody = {
   to?: unknown; from?: unknown; hasBody?: boolean; hasVoice?: boolean; hasEmoticons?: boolean;
@@ -18,7 +19,7 @@ type LetterNotifyBody = {
 
 const kstHour = () => new Date(Date.now() + 9 * 3600 * 1000).getUTCHours();
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   const body = await req.json().catch(() => null) as LetterNotifyBody | null;
   const pair = partnerPair(body?.from, body?.to);
   if (!body || !pair) return NextResponse.json({ error: 'bad to/from' }, { status: 400 });
@@ -50,3 +51,5 @@ export async function POST(req: NextRequest) {
     title, body: '꼼모닝에서 열어봐 💚', url: '/letters', threadId: 'letters', sender: pair.from,
   }));
 }
+
+export const POST = withMember('notify-letter', run);

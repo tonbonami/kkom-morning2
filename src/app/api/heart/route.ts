@@ -3,9 +3,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendApns, sendApnsWatch, keyForName } from '@/lib/apns';
 import { adminRtdb } from '@/lib/firebaseAdmin';
+import { withMember } from '@/lib/apiGuard.server';
 const COOLDOWN_MS = 20_000; // 하트 연타해도 20초에 알림 1번만
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   let body: { from?: string; to?: string };
   try {
     body = await req.json();
@@ -39,3 +40,5 @@ export async function POST(req: NextRequest) {
   ]);
   return NextResponse.json({ ok: true, apns: apnsOk });
 }
+
+export const POST = withMember('heart', run);
