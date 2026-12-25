@@ -36,7 +36,7 @@ async function run(req: NextRequest) {
   const [apnsOk] = await Promise.all([
     sendApns(toKey, from, '하트 보냈어 💕',
       { category: 'KKOM_MSG', sender: from, sound: 'heartbeat.caf' }).catch(() => false),
-    sendApnsWatch(toKey, from, '하트 보냈어 💕', 'KKOM_MSG').catch(() => false),
+    sendApnsWatch(toKey, from, '하트 보냈어 💕', { category: 'KKOM_MSG' }).catch(() => false),
   ]);
   return NextResponse.json({ ok: true, apns: apnsOk });
 }

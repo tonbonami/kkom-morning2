@@ -149,6 +149,19 @@ enum Fire {
         return .some((fields["emoji"] as? [String: Any])?["stringValue"] as? String)
     }
 
+    // 꼼이나우에 상대가 두고 간 선물 — gifts/{나}.items 의 마지막 것(웹 lib/gifts.ts 와 같은 모양, 옛 단일 모양도 읽는다).
+    //   바깥 nil = 못 읽음, 안쪽 nil = 두고 간 것이 없음(내가 고맙다고 눌러 치웠음).
+    static func fetchGift(for me: String) async -> String?? {
+        guard let url = URL(string: "\(base)/gifts/\(enc(me))?key=\(apiKey)"),
+              let (data, resp) = try? await URLSession.shared.data(for: await KkomAuth.authorized(URLRequest(url: url))) else { return nil }
+        if (resp as? HTTPURLResponse)?.statusCode == 404 { return .some(nil) }
+        guard isOK(resp), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let fields = obj["fields"] as? [String: Any] ?? [:]
+        let items = ((fields["items"] as? [String: Any])?["arrayValue"] as? [String: Any])?["values"] as? [[String: Any]] ?? []
+        let last = (items.last?["mapValue"] as? [String: Any])?["fields"] as? [String: Any] ?? fields
+        return .some((last["item"] as? [String: Any])?["stringValue"] as? String)
+    }
+
     @discardableResult
     private static func patch(_ url: URL, _ body: [String: Any]) async -> Bool {
         var req = URLRequest(url: url)
@@ -180,7 +193,7 @@ enum Fire {
     // ── 채팅 (꼼톡) ── messages 컬렉션 직접. 폰 채팅과 같은 스키마({from,text,createdAt}).
     // 워치는 최근 몇 줄만 훑고, 답장은 받아쓰기/프리셋/꼼이미니 토큰. (단어) 토큰은 폰이 그림으로 렌더.
     // nowMs(서버 시각)보다 뒤인 톡은 뺀다 — 타임캡슐은 도착할 때가 저장 시각이라, 안 거르면 도착 전에 워치에만 먼저 보인다.
-    static func fetchRecentMessages(me: String, nowMs: Double, limit: Int = 3) async -> [WatchMsg]? {
+    static func fetchRecentMessages(me: String, nowMs: Double, limit: Int = 8) async -> [WatchMsg]? {
         guard let url = URL(string: "\(base):runQuery?key=\(apiKey)") else { return nil }
         let q: [String: Any] = ["structuredQuery": [
             "from": [["collectionId": "messages"]],

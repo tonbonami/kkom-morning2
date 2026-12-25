@@ -21,11 +21,15 @@ struct PendingSend: Codable, Identifiable {
     var createdAt: Double
 }
 
-/// 폰은 기분을 이름('happy')으로, 워치는 이모지로 적는다 — 워치 화면은 이모지로 맞춘다(웹 lib/moods.ts MOOD_OPTIONS 와 같은 표).
-func moodEmoji(_ key: String) -> String {
-    ["happy": "😊", "love": "🥰", "excited": "😄", "calm": "😌", "sleepy": "😴", "sad": "😢",
-     "angry": "😠", "missing": "🥺", "sick": "🤒", "sorry": "🙏", "thanks": "🙇", "sulky": "😤"][key] ?? key
-}
+/// 기분 열두 가지 — 웹 lib/moods.ts MOOD_OPTIONS 와 같은 이름·차례. 저장은 폰처럼 id 로 한다.
+let WATCH_MOODS: [(id: String, label: String, emoji: String)] = [
+    ("happy", "행복", "😊"), ("love", "사랑", "🥰"), ("excited", "신남", "😄"), ("calm", "평온", "😌"),
+    ("sleepy", "졸림", "😴"), ("sad", "슬픔", "😢"), ("angry", "화남", "😠"), ("missing", "보고싶음", "🥺"),
+    ("sick", "아픔", "🤒"), ("sorry", "미안", "🙏"), ("thanks", "고마워", "🙇"), ("sulky", "삐짐", "😤"),
+]
+/// 예전 워치는 이모지로 적었다 → 이름으로 맞춘다. 모르는 값이면 nil.
+func moodId(_ key: String?) -> String? { WATCH_MOODS.first { $0.id == key || $0.emoji == key }?.id }
+func moodLabel(_ id: String?) -> String? { WATCH_MOODS.first { $0.id == id }?.label }
 
 /// 보내는 동안 손목을 내려도 워치가 앱을 바로 재우지 않게 잠깐 붙잡는다(길어야 25초).
 final class AwakeHold {
@@ -48,10 +52,14 @@ final class WatchStore: ObservableObject {
     @Published var sending = false
     @Published var heartFlash = 0            // 상대 하트/스티커 수신 시 ++ → 애니메이션 트리거
     @Published var lastReceivedEmoji = "❤️"  // 방금 날아온 이모지
-    @Published var moodSent: String? = nil   // 오늘 보낸 기분(피드백)
+    @Published var page = 0                  // 보고 있는 쪽 — 톡 알림을 누르면 꼼톡으로 바로 간다
+    @Published var moodSent: String? = nil   // 오늘 고른 내 기분(WATCH_MOODS 의 id)
+    @Published var partnerMood: String? = nil      // 상대가 오늘 고른 기분(안 골랐으면 nil)
+    @Published var partnerLine: String? = nil      // 꼼이나우에 두고 간 선물의 한마디(없으면 nil)
     @Published var airHome: AirInfo? = nil   // 호평동(우댕)
     @Published var airWork: AirInfo? = nil   // 서울 중구(꼼이)
-    @Published var flingFlash = 0            // 하트가 정말 간 뒤 ++ → 「하트 보냈어!」
+    @Published var flingFlash = 0            // 하트가 정말 간 뒤 ++ → 단추에 「갔어」
+    @Published var chatFlash = 0             // 톡이 정말 간 뒤 ++ → 단추에 「갔어」
     @Published var bumpFlash = 0             // 범프 보낸 확인 애니메이션 트리거
     @Published var bumpKind: String? = nil
     @Published var recvBumpFlash = 0         // 상대가 보낸 범프 수신 → 애니메이션 트리거
@@ -75,6 +83,9 @@ final class WatchStore: ObservableObject {
     private var lastAirFetch: Double = 0
     private var lastMsgFetch: Double = 0
     private var lastMoodFetch: Double = 0
+    private var lastPartnerFetch: Double = 0
+    private var leftAt: Double = 0           // 손목을 내린 때 — 오래 뒤에 다시 열면 첫 화면부터
+    private var pageAskedAt: Double = 0      // 알림이 쪽을 정해 준 때
     private var moodDay = ""                 // moodSent 가 어느 날 것인지 — 자정이 지나면 비운다
 
     var partner: String { role == "우댕" ? "꼼이" : "우댕" }
@@ -155,20 +166,29 @@ final class WatchStore: ObservableObject {
         UserDefaults(suiteName: APP_GROUP)?.set(r, forKey: "watchRole")
         lastHeartNonce = nil; baselineSet = false
         lastBumpNonce = nil; bumpBaselineSet = false
-        moodSent = nil; moodDay = ""
+        moodSent = nil; moodDay = ""; partnerMood = nil; partnerLine = nil; recentMessages = []
         WatchPush.shared.syncToken()   // 역할 확정 → 이미 받아둔 APNs 토큰을 올바른 사용자에 기록
         restart()
     }
 
     func serverNow() -> Double { Date().timeIntervalSince1970 * 1000 + serverOffsetMs }
 
-    func start() { if loop == nil { restart() } }
-    func stop() { loop?.cancel(); loop = nil; wakeLaterIfPending() }
+    func start() {
+        let now = Date().timeIntervalSince1970
+        if leftAt > 0, now - leftAt > 300, now - pageAskedAt > 10 { page = 0 }
+        leftAt = 0
+        if loop == nil { restart() }
+    }
+    func stop() {
+        if leftAt == 0 { leftAt = Date().timeIntervalSince1970 }
+        loop?.cancel(); loop = nil; wakeLaterIfPending()
+    }
+    func openChat() { pageAskedAt = Date().timeIntervalSince1970; page = 2 }
 
     private func restart() {
         loop?.cancel()
         guard role != nil else { return }
-        lastMoodFetch = 0
+        lastMoodFetch = 0; lastPartnerFetch = 0
         lastMsgFetch = 0   // resume/역할변경 직후 첫 tick이 채팅을 즉시 갱신(손목 들어올리면 바로 최신)
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -242,11 +262,17 @@ final class WatchStore: ObservableObject {
         }
         // 오늘 내 기분 — 열 때 한 번, 그 뒤 1분마다. 아직 못 보낸 기분이 있으면 서버의 옛 얼굴로 덮지 않는다.
         let today = todayKst()
-        if moodDay != today { moodDay = today; moodSent = nil; lastMoodFetch = 0 }
+        if moodDay != today { moodDay = today; moodSent = nil; partnerMood = nil; lastMoodFetch = 0; lastPartnerFetch = 0 }
         if now - lastMoodFetch > 60, inFlight == 0, !queue.contains(where: { $0.kind == .mood }) {
             lastMoodFetch = now
             let before = moodSent
-            if let got = await Fire.fetchMood(name: me, day: today), moodSent == before { moodSent = got.map(moodEmoji) }
+            if let got = await Fire.fetchMood(name: me, day: today), moodSent == before { moodSent = moodId(got) }
+        }
+        // 상대의 오늘 기분·두고 간 한마디 — 첫 화면의 주인공. 못 읽으면 아는 것을 그대로 둔다.
+        if now - lastPartnerFetch > 30 {
+            lastPartnerFetch = now
+            if let got = await Fire.fetchMood(name: partner, day: today) { partnerMood = moodId(got) }
+            if let gift = await Fire.fetchGift(for: me) { partnerLine = gift.map { GIFT_LINES[$0] ?? "선물 두고 갔어 🎁" } }
         }
     }
 
@@ -267,9 +293,9 @@ final class WatchStore: ObservableObject {
             defer { hold.done() }
             let ok = await Fire.sendChat(id: item.id, from: me, to: to, text: t, atMs: atMs)
             self.inFlight = max(0, self.inFlight - 1)
-            if ok { self.connected = true }
+            if ok { self.connected = true; self.chatFlash += 1; self.playSentHaptic() }
             else { self.connected = false
-                   self.enqueue(item, failLabel: "메시지") }
+                   self.enqueue(item, failLabel: "톡") }
         }
     }
 
@@ -285,7 +311,7 @@ final class WatchStore: ObservableObject {
             let ok = await Fire.fling(from: me, to: to, emoji: emoji)
             if ok { await Fire.notifyHeart(from: me, to: to) }   // 상대 잠금 기기에도 알림(서버 쿨다운 20초)
             self.sending = false
-            if ok { self.connected = true; self.flingFlash += 1 }
+            if ok { self.connected = true; self.flingFlash += 1; self.playSentHaptic() }
             else { self.connected = false
                    self.enqueue(PendingSend(kind: .fling, payload: emoji, atMs: 0, createdAt: self.serverNow()), failLabel: "하트") }
         }
@@ -305,7 +331,7 @@ final class WatchStore: ObservableObject {
             self.inFlight = max(0, self.inFlight - 1)
             if ok {
                 self.connected = true
-                self.bumpKind = kind; self.bumpFlash += 1
+                self.bumpKind = kind; self.bumpFlash += 1; self.playSentHaptic()
             } else {
                 self.connected = false
                 self.enqueue(PendingSend(kind: .bump, payload: kind, atMs: 0, createdAt: self.serverNow()),
@@ -315,21 +341,21 @@ final class WatchStore: ObservableObject {
     }
 
     // 오늘 내 기분 보내기 — 낙관적 표시 후, 실패 시 큐(멱등이라 재전송 안전).
-    func sendMood(_ emoji: String) {
+    func sendMood(_ id: String) {
         guard let me = role else { return }
         playTapHaptic()
-        moodSent = emoji
+        moodSent = id
         let day = todayKst()
         moodDay = day
         inFlight += 1
         let hold = AwakeHold()
         Task {
             defer { hold.done() }
-            let ok = await Fire.setMood(name: me, emoji: emoji, day: day)
+            let ok = await Fire.setMood(name: me, emoji: id, day: day)
             self.inFlight = max(0, self.inFlight - 1)
             if ok { self.connected = true }
             else { self.connected = false
-                   self.enqueue(PendingSend(kind: .mood, payload: emoji, atMs: 0, createdAt: self.serverNow()), failLabel: "기분") }
+                   self.enqueue(PendingSend(kind: .mood, payload: id, atMs: 0, createdAt: self.serverNow()), failLabel: "기분") }
         }
     }
 
@@ -353,6 +379,18 @@ final class WatchStore: ObservableObject {
         let d = h / 24; if d == 1 { return "어제" }; if d < 7 { return "\(d)일 전" }
         return "\(d / 7)주 전"
     }
+
+    /// 톡이 온 때 — 오늘이면 「10:02」, 어제면 「어제 21:04」, 그 전이면 「12월 20일」.
+    func clockText(_ ms: Double) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "ko_KR"); f.timeZone = TimeZone(identifier: "Asia/Seoul")
+        let day = kstDay(ms)
+        f.dateFormat = day == todayKst() ? "H:mm" : day == kstDay(serverNow() - 86_400_000) ? "'어제' H:mm" : "M월 d일"
+        return f.string(from: Date(timeIntervalSince1970: ms / 1000))
+    }
+    /// 상대에게서 마지막으로 온 톡
+    var lastFromPartner: WatchMsg? { recentMessages.last { !$0.mine } }
+    /// 내가 있는 동네 공기 — 우댕은 집, 꼼이는 회사
+    var myAir: AirInfo? { role == "꼼이" ? airWork : airHome }
 
     func ddayText() -> String {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Seoul")
@@ -387,6 +425,11 @@ final class WatchStore: ObservableObject {
     private func playHeartHaptic() {
         #if os(watchOS)
         WKInterfaceDevice.current().play(.notification)
+        #endif
+    }
+    private func playSentHaptic() {
+        #if os(watchOS)
+        WKInterfaceDevice.current().play(.success)
         #endif
     }
     private func playTapHaptic() {

@@ -37,14 +37,18 @@ struct ContentView: View {
                 RolePicker()
             } else {
                 ZStack {
-                    TabView {
-                        PresenceView()    // 접속 + D-day + 하트
-                        ChatPage()        // 꼼톡 — 최근 대화 + 답장(받아쓰기/프리셋/미니)
-                        BumpPalette()     // 범프 (폰 그대로 재현)
-                        MoodPicker()      // 기분
-                        AirView()         // 미세먼지
+                    // 12/25 우댕 「1안」(상대 중심) — 위아래로 넘기는 네 쪽. 첫 화면 → 보내기 → 꼼톡 → 미세먼지.
+                    NavigationStack {
+                        TabView(selection: $store.page) {
+                            HomePage().containerBackground(cBg, for: .tabView).tag(0)
+                            SendPage().containerBackground(cBg, for: .tabView).tag(1)
+                            ChatPage().containerBackground(cBg, for: .tabView).tag(2)
+                            AirPage().containerBackground(cBg, for: .tabView).tag(3)
+                        }
+                        .tabViewStyle(.verticalPage)
+                        .navigationTitle { StatusTitle(store: store) }
+                        .navigationBarTitleDisplayMode(.inline)
                     }
-                    .tabViewStyle(.page)
                     // 상대가 날린 이모지 — 어느 페이지에서도 위로 크게 떴다 사라짐
                     if store.heartFlash > 0 {
                         ReceivedHeart(trigger: store.heartFlash, emoji: store.lastReceivedEmoji)
@@ -53,20 +57,9 @@ struct ContentView: View {
                     if store.bumpFlash > 0, let k = store.bumpKind {
                         BumpConfirm(trigger: store.bumpFlash, kind: k, sender: store.role)
                     }
-                    // 하트가 정말 간 뒤에만 「하트 보냈어!」 — 예전엔 눌러도 아무 표시가 없었다.
-                    if store.flingFlash > 0 { SentHeart(trigger: store.flingFlash) }
                     // 상대가 보낸 범프 수신 — 보낸 상대의 캐릭터로, 무슨 범프인지 또렷이.
                     if store.recvBumpFlash > 0, let k = store.recvBumpKind {
                         ReceivedBump(trigger: store.recvBumpFlash, kind: k, sender: store.role == nil ? nil : store.partner)
-                    }
-                    // 연결 상태 배지(B) — 오프라인/보내는 중/전송 대기일 때만 상단에 작게.
-                    if !store.connected || store.inFlight > 0 || store.pendingCount > 0 {
-                        VStack {
-                            ConnBadge(connected: store.connected, inFlight: store.inFlight, pending: store.pendingCount)
-                                .padding(.top, 2)
-                            Spacer()
-                        }
-                        .allowsHitTesting(false)
                     }
                     // 전송 실패 토스트(A) — '안 갔어, 다시 보낼게'.
                     if store.sendFailedFlash > 0 {
@@ -81,134 +74,140 @@ struct ContentView: View {
     }
 }
 
-// ── 접속 + D-day + 하트 ──
-// ── 첫 화면 — Gemini 디자인 (D-day + 하단 미세먼지 요약, 중구 강조) ──
-struct PresenceView: View {
-    @EnvironmentObject var store: WatchStore
-
-    let bgColor = Color(hexW: "#17110F")
-
+/// 시계 옆 한 줄 — 첫 화면은 상대 접속, 나머지는 쪽 이름. 끊겼거나 보내는 중이면 어느 쪽이든 그것부터.
+//   (전엔 화면 위에 따로 띄운 딱지라 접속 글자를 덮었다)
+struct StatusTitle: View {
+    @ObservedObject var store: WatchStore
+    private var line: (dot: Color?, text: String) {
+        if !store.connected { return (Color(hexW: "#F87171"), store.pendingCount > 0 ? "오프라인 · \(store.pendingCount)개" : "오프라인") }
+        if store.inFlight > 0 || store.sending { return (Color(hexW: "#FBBF24"), "보내는 중") }
+        if store.pendingCount > 0 { return (Color(hexW: "#FBBF24"), "\(store.pendingCount)개 기다림") }
+        switch store.page {
+        case 1: return (nil, "보내기")
+        case 2: return (nil, "꼼톡")
+        case 3: return (nil, "미세먼지")
+        default:
+            guard store.lastSeenMs != nil else { return (Color.gray, store.partner) }
+            return store.online ? (cMint, "지금 함께") : (Color.gray, "\(store.agoText()) 다녀감")
+        }
+    }
     var body: some View {
-        ZStack {
-            bgColor.ignoresSafeArea()
+        HStack(spacing: 5) {
+            if let dot = line.dot { Circle().fill(dot).frame(width: 7, height: 7) }
+            Text(line.text).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.75)
+        }
+    }
+}
 
+/// 기분 얼굴 — 우댕은 꿀됑, 꼼이는 강아지 꼼이.
+func moodFace(_ id: String, of name: String?) -> String { (name == "꼼이" ? "mood_kkomi_" : "mood_kkul_") + id }
+
+// ── 첫 화면 — 상대 중심(듀엣 시안 1안, 2026-12-25) ──
+//   얼굴·기분 → 두고 간 한마디 → 온 톡 → 하트·답. 며칠씩 안 열던 까닭이 「열어도 새 소식이 없다」여서 상대 소식을 앞에 둔다.
+struct HomePage: View {
+    @EnvironmentObject var store: WatchStore
+    var body: some View {
+        GeometryReader { geo in
+            // 워치마다(40~49mm) 쓸 수 있는 높이가 달라서 남는 자리를 재고 얼굴 크기·톡 줄 수를 정한다.
+            let tight = geo.size.height < 182
+            let air = badAir
+            let face: CGFloat = tight ? 50 : 60
+            let room = geo.size.height - face - 44 - 10 - (air == nil ? 0 : 18)     // 톡 칸이 쓸 수 있는 높이
             VStack(spacing: 0) {
-                // 1. 접속 상태 (Top)
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(store.online ? Color(hexW: "#34D399") : Color.gray)
-                        .frame(width: 8, height: 8)
-                        // 온라인일 때 가벼운 맥동(Glow) 효과를 위한 그림자
-                        .shadow(color: store.online ? Color(hexW: "#34D399").opacity(0.6) : .clear, radius: 2)
-
-                    Text("\(store.partner) \(store.online ? "" : "· ")\(store.agoText())")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(store.online ? .white : .white.opacity(0.6))
-                }
-                .padding(.top, 4)
-
-                Spacer(minLength: 8)
-
-                // 2. 메인 D-day & 하트 버튼 (Center)
-                VStack(spacing: 6) {
-                    Text(store.ddayText())
-                        .font(.system(size: 38, weight: .bold, design: .rounded))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Color(hexW: "#FB7BA8"), Color.white],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-
-                    Button(action: {
-                        // 가벼운 햅틱 후 하트 발송
-                        WKInterfaceDevice.current().play(.click)
-                        store.fling("❤️")
-                    }) {
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 18))
-                            .foregroundColor(.white)
-                            .frame(width: 44, height: 44)
-                            .background(
-                                Circle().fill(
-                                    LinearGradient(
-                                        colors: [Color(hexW: "#FB7BA8"), Color(hexW: "#F87171")],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                            )
-                            .shadow(color: Color(hexW: "#FB7BA8").opacity(0.3), radius: 5, y: 3)
+                HStack(spacing: tight ? 6 : 8) {
+                    Image(moodFace(store.partnerMood ?? "happy", of: store.partner))
+                        .resizable().scaledToFit().frame(width: face, height: face)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(moodLabel(store.partnerMood).map { "\(store.partner) · \($0)" } ?? store.partner)
+                            .font(.system(size: tight ? 16 : 18, weight: .bold)).foregroundStyle(Color(hexW: "#FFA9C6"))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                        let line = keepTail(store.partnerLine ?? store.ddayText())
+                        // 한 줄에 들어가면 한 줄로, 안 되면 조금 작게 두 줄.
+                        ViewThatFits(in: .horizontal) {
+                            Text(line).font(.system(size: tight ? 14 : 15, weight: .semibold)).lineLimit(1)
+                            Text(line).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                            Text(line).font(.system(size: 13, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                        }
+                        .foregroundStyle(.white)
                     }
-                    .buttonStyle(PlainButtonStyle()) // watchOS 기본 회색 배경 제거
+                    Spacer(minLength: 0)
                 }
-
-                Spacer(minLength: 12)
-
-                // 3. 미세먼지 요약 (Bottom)
+                .frame(height: face)
+                Spacer(minLength: 4)
+                message(lines: room >= 84 ? 3 : room >= 66 ? 2 : 1, clock: room >= 48)
+                if let air {
+                    Text("\(air.label) \(air.grade) · 마스크")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(watchAirFamily(air.grade) == "나쁨" ? Color(hexW: "#FB923C") : Color(hexW: "#F87171"))
+                        .lineLimit(1).minimumScaleFactor(0.75).padding(.top, 3)
+                }
+                Spacer(minLength: 4)
                 HStack(spacing: 6) {
-                    // 우댕 지역 (Home)
-                    compactAirBadge(info: store.airHome, fallbackName: "호평", isEmphasized: false)
-
-                    // 꼼이 지역 (Work - 미세먼지 관심도 높으므로 살짝 강조)
-                    compactAirBadge(info: store.airWork, fallbackName: "중구", isEmphasized: true)
+                    Button { store.fling("❤️") } label: {
+                        SendLabel(icon: "heart.fill", text: "하트", fill: Color(hexW: "#BE2D5B"), flash: store.flingFlash)
+                    }
+                    .buttonStyle(.plain)
+                    TextFieldLink(prompt: Text("\(store.partner)에게")) {
+                        SendLabel(icon: "mic.fill", text: "답", fill: Color(hexW: "#6B3549"), flash: store.chatFlash)
+                    } onSubmit: { store.sendChat($0) }
+                    .buttonStyle(.plain)
                 }
-                .padding(.bottom, 6)
             }
-            .padding(.horizontal, 8)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
+        .padding(.horizontal, 8).padding(.bottom, 8)
+        .ignoresSafeArea(edges: .bottom)
     }
-
-    // MARK: - 미세먼지 미니 배지 컴포넌트
-    @ViewBuilder
-    private func compactAirBadge(info: AirInfo?, fallbackName: String, isEmphasized: Bool) -> some View {
-        let grade = info?.grade ?? "정보 없음"
-        let color = airColor(for: grade)
-
-        // 라벨이 길면(예: "서울 중구") 앞 2글자("서울" 또는 "중구")만 쓰거나, 폴백 이름 사용
-        let rawLabel = info?.label ?? fallbackName
-        let shortLabel = String(rawLabel.split(separator: " ").last ?? Substring(rawLabel)).prefix(2)
-
-        // 「상당히 나쁨」처럼 긴 등급은 제 너비를 먼저 갖고 옆 칸이 남은 자리를 쓴다 — 반반으로 나누면 작은 워치에서
-        //   두 줄로 깨졌다. 색 점은 뺐다(글자·바탕·테두리가 이미 그 색).
-        let long = grade.count > 3
-        let bothLong = long && (store.airHome?.grade.count ?? 0) > 3 && (store.airWork?.grade.count ?? 0) > 3
-
-        HStack(spacing: bothLong ? 2 : 4) {
-            Text(shortLabel)
-                .font(.system(size: 11, weight: isEmphasized ? .bold : .medium))
-                .foregroundColor(isEmphasized ? .white : .white.opacity(0.7))
-                .lineLimit(1).fixedSize()
-
-            Text(grade)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(color)
-                .lineLimit(1).minimumScaleFactor(0.7)
+    // 끝에 붙은 그림 글자(🍊)는 앞말과 같이 다닌다 — 혼자 다음 줄로 떨어지지 않게 끊기지 않는 빈칸으로 잇는다.
+    private func keepTail(_ s: String) -> String {
+        guard let i = s.lastIndex(of: " "), s[s.index(after: i)...].allSatisfy({ !$0.isLetter && !$0.isNumber }) else { return s }
+        return s.replacingCharacters(in: i...i, with: "\u{00A0}")
+    }
+    // 내가 있는 동네가 「나쁨」 이상일 때만 한 줄 — 좋은 날엔 자리를 안 쓴다.
+    private var badAir: AirInfo? {
+        guard let a = store.myAir, ["나쁨", "매우 나쁨"].contains(watchAirFamily(a.grade)) else { return nil }
+        return AirInfo(label: String(a.label.split(separator: " ").last ?? ""), grade: a.grade, pm10: nil, pm25: nil)
+    }
+    // 온 톡 — 누르면 꼼톡 쪽으로.
+    private func message(lines: Int, clock: Bool) -> some View {
+        Button { withAnimation { store.page = 2 } } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                if let m = store.lastFromPartner {
+                    Text(m.text).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                        .lineLimit(lines).multilineTextAlignment(.leading)
+                    if clock { Text("\(store.clockText(m.atMs))에 온 톡").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)) }
+                } else {
+                    Text("꼼톡 열기").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .background(Color.white.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
-        .padding(.horizontal, bothLong ? 2 : 5)
-        .padding(.vertical, 6)
-        .frame(maxWidth: long && !bothLong ? nil : .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(color.opacity(0.15))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                // 꼼이 지역(Emphasized)은 테두리를 조금 더 진하고 두껍게 처리
-                .stroke(color.opacity(isEmphasized ? 0.4 : 0.1), lineWidth: isEmphasized ? 1 : 0.5)
-        )
-        .layoutPriority(long ? 1 : 0)
+        .buttonStyle(.plain)
     }
+}
 
-    // MARK: - 미세먼지 색상 헬퍼
-    private func airColor(for grade: String) -> Color {
-        switch watchAirFamily(grade) {
-        case "좋음": return Color(hexW: "#34D399")
-        case "보통": return Color(hexW: "#60A5FA")
-        case "나쁨": return Color(hexW: "#FB923C")
-        case "매우 나쁨": return Color(hexW: "#F87171")
-        default: return Color.gray
+/// 보내기 단추 — 정말 간 뒤 2초쯤 「갔어」로 바뀐다(2안에서 가져온 것).
+struct SendLabel: View {
+    let icon: String, text: String, fill: Color, flash: Int
+    @State private var done = false
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: done ? "checkmark" : icon).font(.system(size: 16, weight: .bold))
+            Text(done ? "갔어" : text).font(.system(size: 16, weight: .bold))
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity).frame(height: 44)
+        .background(done ? Color(hexW: "#24443A") : fill).clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(cMint, lineWidth: done ? 2 : 0))
+        .onChange(of: flash) { _, now in
+            withAnimation(.easeOut(duration: 0.15)) { done = true }
+            Task {
+                try? await Task.sleep(nanoseconds: 2_200_000_000)
+                if flash == now { withAnimation(.easeOut(duration: 0.3)) { done = false } }
+            }
         }
     }
 }
@@ -232,105 +231,124 @@ struct ReceivedHeart: View {
     }
 }
 
-// ── 꼼톡 — 최근 대화 훑기 + 답장(받아쓰기/프리셋/미니 토큰). (단어)는 폰에서 꼼이미니 그림으로 렌더 ──
+// ── 꼼톡 — 최근 대화 + 답장. (단어)는 폰에서 꼼이미니 그림으로 렌더 ──
 struct ChatPage: View {
     @EnvironmentObject var store: WatchStore
-    // 직장에서 몰래 툭 보내는 안부 톤 (우댕 확정)
-    private let presets = ["사랑해", "보고싶어", "응!", "ㅇㅋ", "뭐해?", "밥 먹었어?", "잘 있어?", "바빠?", "생각나서 💭", "고마워"]
+    // 직장에서 몰래 툭 보내는 안부 톤 (우댕 확정). 앞의 넷은 온 톡에 바로 하는 대답이라 맨 위에 크게.
+    private let quick = ["응!", "ㅇㅋ", "고마워", "뭐해?"]
+    private let more = ["사랑해", "보고싶어", "밥 먹었어?", "잘 있어?", "바빠?", "생각나서 💭"]
     private let miniTokens: [(token: String, label: String)] = [
         ("(사랑해)", "💗"), ("(안아줘)", "🤗"), ("(뽀뽀)", "😘"), ("(고마워)", "🙇"),
     ]
-    private let cols = [GridItem(.adaptive(minimum: 62), spacing: 6)]
+    private let cols = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
     var body: some View {
+        ScrollViewReader { scroll in
         ScrollView {
             VStack(spacing: 6) {
-                Text("꼼톡 💬").font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.55)).padding(.top, 2)
-
-                // 최근 대화 (최근 2줄만 — 손목은 훑는 물건, 과거는 안 뒤짐)
-                let recent = Array(store.recentMessages.suffix(2))
+                // 최근 석 줄 — 손목은 훑는 물건, 과거는 안 뒤짐. 마지막으로 온 톡은 다 보이게 네 줄까지.
+                let recent = Array(store.recentMessages.suffix(3))
                 if recent.isEmpty {
-                    Text("아직 대화가 없어요")
-                        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
-                        .padding(.vertical, 6)
-                } else {
-                    ForEach(Array(recent.enumerated()), id: \.offset) { _, m in
-                        HStack(spacing: 0) {
-                            if m.mine { Spacer(minLength: 24) }
-                            Text(m.text)
-                                .font(.system(size: 13)).lineLimit(3)
-                                .padding(.horizontal, 9).padding(.vertical, 5)
-                                .background(m.mine ? cRose.opacity(0.85) : Color.white.opacity(0.12))
-                                .foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            if !m.mine { Spacer(minLength: 24) }
-                        }
-                    }
+                    Text("아직 대화가 없어요").font(.system(size: 13)).foregroundStyle(.white.opacity(0.6)).padding(.vertical, 6)
                 }
-
+                ForEach(Array(recent.enumerated()), id: \.offset) { i, m in
+                    VStack(alignment: m.mine ? .trailing : .leading, spacing: 1) {
+                        Text(m.text).font(.system(size: 14)).foregroundStyle(.white)
+                            .lineLimit(i == recent.count - 1 ? 4 : 2)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(m.mine ? Color(hexW: "#BE2D5B") : Color.white.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        Text(store.clockText(m.atMs)).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 6)
+                    }
+                    .frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading)
+                    .padding(m.mine ? .leading : .trailing, 20)
+                    .id(i == recent.count - 1 ? "last" : "m\(i)")
+                }
+                grid(quick, height: 40, size: 15)
                 // 받아쓰기 (watchOS 한국어는 키보드/스크리블 미지원 → 받아쓰기만)
                 TextFieldLink(prompt: Text("답장")) {
                     Label("받아쓰기", systemImage: "mic.fill")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity).padding(.vertical, 7)
-                        .background(cRose.opacity(0.35)).clipShape(Capsule())
-                } onSubmit: { text in
-                    store.sendChat(text)
-                }
-                .buttonStyle(.plain).padding(.top, 2)
-
-                // 프리셋 답장
-                LazyVGrid(columns: cols, spacing: 6) {
-                    ForEach(presets, id: \.self) { p in
-                        Button { store.sendChat(p) } label: {
-                            Text(p).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                                .frame(maxWidth: .infinity).padding(.vertical, 6)
-                                .background(Color.white.opacity(0.1)).clipShape(Capsule())
-                        }.buttonStyle(.plain)
-                    }
-                }
-
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).frame(height: 40)
+                        .background(Color(hexW: "#6B3549")).clipShape(Capsule())
+                } onSubmit: { store.sendChat($0) }
+                .buttonStyle(.plain)
+                grid(more, height: 38, size: 13)
                 // 미니 이모지 — (단어) 토큰 전송 → 폰에서 꼼이미니 그림
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     ForEach(miniTokens, id: \.token) { m in
                         Button { store.sendChat(m.token) } label: {
                             Text(m.label).font(.system(size: 22))
-                                .frame(width: 40, height: 40)
-                                .background(Color.white.opacity(0.08)).clipShape(Circle())
+                                .frame(maxWidth: .infinity).frame(height: 40)
+                                .background(Color.white.opacity(0.08)).clipShape(Capsule())
                         }.buttonStyle(.plain)
                     }
                 }
-                .padding(.top, 2)
             }
-            .padding(.horizontal, 6).padding(.bottom, 8)
+            .padding(.horizontal, 8).padding(.bottom, 8)
         }
-        .background(cBg.ignoresSafeArea())
+        // 열면 마지막 톡과 대답 단추부터 — 앞의 톡은 위로 올려 본다.
+        .onAppear { DispatchQueue.main.async { scroll.scrollTo("last", anchor: .top) } }
+        .onChange(of: store.recentMessages) { _, _ in withAnimation { scroll.scrollTo("last", anchor: .top) } }
+        }
+    }
+    private func grid(_ words: [String], height: CGFloat, size: CGFloat) -> some View {
+        LazyVGrid(columns: cols, spacing: 6) {
+            ForEach(words, id: \.self) { p in
+                Button { store.sendChat(p) } label: {
+                    Text(p).font(.system(size: size, weight: .semibold)).foregroundStyle(.white)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity).frame(height: height)
+                        .background(Color.white.opacity(0.14)).clipShape(Capsule())
+                }.buttonStyle(.plain)
+            }
+        }
     }
 }
 
-// ── 범프 — 폰 QuickReplyBar 그대로: 내 캐릭터(꿀됑·꼼이) 그림 탭하면 /api/bump 푸시 ──
-struct BumpPalette: View {
+// ── 보내기 — 내 캐릭터 범프 다섯 + 내 기분. 작은 워치에서도 여섯 칸이 한 화면에 들어간다(전엔 「화이트닝」이 숨었다) ──
+struct SendPage: View {
     @EnvironmentObject var store: WatchStore
-    private let cols = [GridItem(.adaptive(minimum: 58), spacing: 8)]
+    @State private var picking = false
     var body: some View {
-        ScrollView {
-            Text("범프 💌").font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white.opacity(0.55)).padding(.top, 4).padding(.bottom, 2)
-            LazyVGrid(columns: cols, spacing: 10) {
-                ForEach(BUMP_ITEMS, id: \.kind) { b in
-                    Button { store.sendBump(b.kind) } label: {
-                        VStack(spacing: 3) {
-                            Image(bumpImage(b.kind, sender: store.role)).resizable().scaledToFit().frame(width: 52, height: 52)
-                            Text(b.label).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+        GeometryReader { geo in
+            let w = (geo.size.width - 8) / 3, h = (geo.size.height - 4) / 2
+            VStack(spacing: 4) {
+                ForEach([0, 3], id: \.self) { from in
+                    HStack(spacing: 4) {
+                        ForEach(from..<from + 3, id: \.self) { i in
+                            if i < BUMP_ITEMS.count {
+                                let b = BUMP_ITEMS[i]
+                                Button { store.sendBump(b.kind) } label: { cell(bumpImage(b.kind, sender: store.role), b.label, w, h) }
+                                    .buttonStyle(.plain)
+                            } else {
+                                Button { picking = true } label: {
+                                    cell(moodFace(store.moodSent ?? "calm", of: store.role), "내 기분", w, h)
+                                        .overlay(alignment: .topTrailing) {
+                                            // 오늘 골랐으면 초록 표시 — 안 골랐으면 「＋」
+                                            Image(systemName: store.moodSent == nil ? "plus.circle.fill" : "checkmark.circle.fill")
+                                                .font(.system(size: 15)).symbolRenderingMode(.palette)
+                                                .foregroundStyle(.white, store.moodSent == nil ? cRose : Color(hexW: "#1E9E70")).padding(3)
+                                        }
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .padding(.vertical, 2)
                     }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 4)
         }
-        .background(cBg.ignoresSafeArea())
+        .padding(.horizontal, 6).padding(.bottom, 8)
+        .ignoresSafeArea(edges: .bottom)
+        .sheet(isPresented: $picking) { MoodPicker { picking = false }.environmentObject(store) }
+    }
+    private func cell(_ image: String, _ label: String, _ w: CGFloat, _ h: CGFloat) -> some View {
+        VStack(spacing: 2) {
+            Image(image).resizable().scaledToFit().frame(width: min(w - 6, h - 24), height: min(w - 6, h - 24))
+            Text(label).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(width: w, height: h)
+        .background(Color.white.opacity(0.07)).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -344,30 +362,6 @@ struct BumpConfirm: View {
         VStack(spacing: 6) {
             Image(bumpImage(kind, sender: sender)).resizable().scaledToFit().frame(width: 96, height: 96)
             Text("\(bumpLabel(kind)) 보냈어!")
-                .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                .padding(.horizontal, 12).padding(.vertical, 5)
-                .background(.ultraThinMaterial).clipShape(Capsule())
-        }
-        .opacity(show ? 0 : 1)
-        .scaleEffect(show ? 1.15 : 0.5)
-        .offset(y: show ? -28 : 18)
-        .allowsHitTesting(false)
-        .onChange(of: trigger) { _, _ in
-            show = false
-            withAnimation(.easeOut(duration: 1.0)) { show = true }
-        }
-        .onAppear { withAnimation(.easeOut(duration: 1.0)) { show = true } }
-    }
-}
-
-// 하트 보낸 확인 — BumpConfirm 과 같은 움직임.
-struct SentHeart: View {
-    let trigger: Int
-    @State private var show = false
-    var body: some View {
-        VStack(spacing: 6) {
-            Text("❤️").font(.system(size: 64))
-            Text("하트 보냈어!")
                 .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
                 .padding(.horizontal, 12).padding(.vertical, 5)
                 .background(.ultraThinMaterial).clipShape(Capsule())
@@ -410,32 +404,6 @@ struct ReceivedBump: View {
     }
 }
 
-// 연결 상태 배지 — 오프라인이면 '오프라인', 보내는 중이면 스피너, 밀린 게 있으면 '대기 N'.
-struct ConnBadge: View {
-    let connected: Bool
-    let inFlight: Int
-    let pending: Int
-    var body: some View {
-        HStack(spacing: 4) {
-            if !connected {
-                Image(systemName: "wifi.slash").font(.system(size: 10, weight: .bold))
-                Text(pending > 0 ? "오프라인 · 대기 \(pending)" : "오프라인").font(.system(size: 10, weight: .semibold))
-            } else if inFlight > 0 {
-                ProgressView().scaleEffect(0.5).frame(width: 10, height: 10)
-                Text("보내는 중").font(.system(size: 10, weight: .semibold))
-            } else if pending > 0 {
-                Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .bold))
-                Text("대기 \(pending) 재전송").font(.system(size: 10, weight: .semibold))
-            }
-        }
-        .foregroundStyle(.white.opacity(0.9))
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        // 비치지 않는 바탕 — 비치면 밑에 있는 접속 글자와 겹쳐 둘 다 못 읽는다.
-        .background(Color(hexW: connected ? "#9A5B16" : "#A3302F"))
-        .clipShape(Capsule())
-    }
-}
-
 // 전송 실패 토스트 — 큐에 넣었다는 안내('안 갔어, 다시 보낼게'). 잠깐 떴다 사라짐.
 struct SendFailedToast: View {
     let trigger: Int
@@ -444,11 +412,12 @@ struct SendFailedToast: View {
     var body: some View {
         VStack {
             Spacer()
-            Text("\(label.isEmpty ? "전송" : label) 안 갔어 · 다시 보낼게")
+            Text("\(label) 못 갔어 · 연결되면 갈게")
                 .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Color.red.opacity(0.8)).clipShape(Capsule())
-                .padding(.bottom, 30)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .background(Color(hexW: "#A3302F")).clipShape(Capsule())
+                .padding(.horizontal, 8).padding(.bottom, 56)
         }
         .opacity(show ? 1 : 0)
         .allowsHitTesting(false)
@@ -464,168 +433,79 @@ struct SendFailedToast: View {
     }
 }
 
-// ── 기분 보내기 — 오늘 내 기분 (웹 MOOD_OPTIONS와 동일 이모지) ──
+// ── 내 기분 고르기 — 폰과 같은 얼굴·이름(전엔 이름 없는 이모지라 🙏·🙇 뜻이 헷갈렸다) ──
 struct MoodPicker: View {
     @EnvironmentObject var store: WatchStore
-    private let moods = ["😊", "🥰", "😄", "😌", "😴", "😢", "😠", "🥺", "🤒", "🙏", "🙇", "😤"]
-    private let cols = [GridItem(.adaptive(minimum: 44), spacing: 8)]
+    var close: () -> Void
+    private let cols = [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)]
     var body: some View {
         ScrollView {
-            Text(store.moodSent.map { "오늘 \($0) 보냄" } ?? "오늘 내 기분")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white.opacity(0.55)).padding(.top, 4).padding(.bottom, 2)
-            LazyVGrid(columns: cols, spacing: 8) {
-                ForEach(moods, id: \.self) { e in
-                    Button { store.sendMood(e) } label: {
-                        Text(e).font(.system(size: 26))
-                            .frame(width: 46, height: 46)
-                            .background(store.moodSent == e ? cMint.opacity(0.3) : Color.white.opacity(0.08))
-                            .clipShape(Circle())
+            LazyVGrid(columns: cols, spacing: 6) {
+                ForEach(WATCH_MOODS, id: \.id) { m in
+                    Button { store.sendMood(m.id); close() } label: {
+                        VStack(spacing: 1) {
+                            Image(moodFace(m.id, of: store.role)).resizable().scaledToFit().frame(width: 46, height: 46)
+                            Text(m.label).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 4)
+                        .background(store.moodSent == m.id ? cMint.opacity(0.3) : Color.white.opacity(0.07))
+                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(cMint, lineWidth: store.moodSent == m.id ? 2 : 0))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 4).padding(.bottom, 6)
         }
         .background(cBg.ignoresSafeArea())
     }
 }
 
-// ── 미세먼지 — Gemini 디자인 (미세미세 스타일: 등급 카피 + 표정 + 수치 캡슐) ──
-struct AirView: View {
+// ── 미세먼지 — 두 동네를 한 화면에, 공기가 더 나쁜 쪽을 위로 ──
+struct AirPage: View {
     @EnvironmentObject var store: WatchStore
-
-    // 다크 배경색 지정
-    let bgColor = Color(hexW: "#17110F")
-
+    private static let order = ["최고", "좋음", "양호", "보통", "나쁨", "상당히 나쁨", "매우 나쁨", "최악"]
+    private func rank(_ a: AirInfo?) -> Int { a.flatMap { Self.order.firstIndex(of: $0.grade) } ?? -1 }
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                // 우댕 (호평동) 카드
-                airCard(store.airHome)
-
-                // 꼼이 (서울 중구) 카드
-                airCard(store.airWork)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 12)
-        }
-        .background(bgColor.ignoresSafeArea())
+        let list = rank(store.airWork) > rank(store.airHome) ? [store.airWork, store.airHome] : [store.airHome, store.airWork]
+        VStack(spacing: 6) { card(list[0]); card(list[1]) }
+            .padding(.horizontal, 8).padding(.bottom, 8)
+            .ignoresSafeArea(edges: .bottom)
     }
-
-    // MARK: - Air Card
-    @ViewBuilder
-    func airCard(_ a: AirInfo?) -> some View {
-        if let info = a {
-            // 데이터가 있을 때
-            let attr = gradeAttributes(for: info.grade)
-
-            VStack(alignment: .leading, spacing: 8) {
-                // 상단: 지역 이름 & 날씨 아이콘
-                HStack {
-                    Text(info.label)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white.opacity(0.9))
-
-                    Spacer()
-
-                    Image(systemName: attr.icon)
-                        .font(.system(size: 24, weight: .medium))
-                        .foregroundColor(attr.color)
-                }
-
-                // 중단: 등급 & 친근한 카피
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(info.grade)
-                        .font(.system(size: 28, weight: .black))
-                        .foregroundColor(attr.color)
-
-                    Text(attr.copy)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.8))
-                }
-                .padding(.vertical, 4)
-
-                // 하단: 구체적 수치 (PM10, PM2.5)
-                HStack(spacing: 6) {
-                    pmCapsule(title: "미세", value: info.pm10)
-                    pmCapsule(title: "초미세", value: info.pm25)
-                }
+    private func card(_ a: AirInfo?) -> some View {
+        let look = look(a?.grade ?? "")
+        return VStack(alignment: .leading, spacing: 1) {
+            HStack {
+                Text(a?.label ?? "불러오는 중").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.9))
+                Spacer()
+                Image(systemName: look.icon).font(.system(size: 17, weight: .medium)).foregroundStyle(look.color)
             }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(attr.color.opacity(0.15)) // 은은한 카드 배경
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(attr.color.opacity(0.3), lineWidth: 1) // 은은한 테두리
-            )
-
-        } else {
-            // 로딩 중일 때 (Skeleton UI)
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.white.opacity(0.1))
-                        .frame(width: 50, height: 16)
-                    Spacer()
-                    Circle()
-                        .fill(Color.white.opacity(0.1))
-                        .frame(width: 24, height: 24)
+            let grade = Text(a?.grade ?? "…").font(.system(size: 21, weight: .black)).foregroundStyle(look.color)
+            // 문구까지 다 안 들어가는 작은 워치에선 문구를 뺀다 — 「마스크…」로 잘리는 것보다 낫다.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    grade
+                    if a != nil { Text(look.copy).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.8)) }
                 }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.white.opacity(0.1))
-                        .frame(width: 80, height: 28)
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.white.opacity(0.1))
-                        .frame(width: 110, height: 14)
-                }
-                .padding(.vertical, 4)
-
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color.white.opacity(0.1))
-                    .frame(width: 130, height: 24)
+                grade
             }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color.white.opacity(0.05))
-            )
+            .lineLimit(1)
+            Text("미세 \(a?.pm10.map(String.init) ?? "-") · 초미세 \(a?.pm25.map(String.init) ?? "-")")
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.75)).monospacedDigit()
         }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(look.color.opacity(0.16)).clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(look.color.opacity(0.35), lineWidth: 1))
     }
-
-    // MARK: - 미세먼지 수치 캡슐
-    @ViewBuilder
-    private func pmCapsule(title: String, value: Int?) -> some View {
-        HStack(spacing: 4) {
-            Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.white.opacity(0.6))
-            Text(value != nil ? "\(value!)" : "-")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.white.opacity(0.9))
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Capsule().fill(Color.white.opacity(0.1)))
-    }
-
-    // MARK: - 등급별 속성 매핑 로직
-    private func gradeAttributes(for grade: String) -> (color: Color, icon: String, copy: String) {
+    private func look(_ grade: String) -> (color: Color, icon: String, copy: String) {
         switch watchAirFamily(grade) {
-        case "좋음":
-            return (Color(hexW: "#34D399"), "face.smiling", "숨쉬기 좋아요")
-        case "보통":
-            return (Color(hexW: "#60A5FA"), "sun.max", "공기 괜찮아요")
-        case "나쁨":
-            return (Color(hexW: "#FB923C"), "cloud.fog", "마스크 챙겨요")
-        case "매우 나쁨":
-            return (Color(hexW: "#F87171"), "exclamationmark.triangle", "밖은 위험해요")
-        default: // "정보 없음" 또는 예기치 못한 값
-            return (Color.gray, "aqi.medium", "정보가 없어요")
+        case "좋음":     return (Color(hexW: "#34D399"), "face.smiling", "숨쉬기 좋아요")
+        case "보통":     return (Color(hexW: "#60A5FA"), "sun.max", "괜찮아요")
+        case "나쁨":     return (Color(hexW: "#FB923C"), "cloud.fog", "마스크 챙겨요")
+        case "매우 나쁨": return (Color(hexW: "#F87171"), "exclamationmark.triangle", "밖은 위험해요")
+        default:        return (Color.gray, "aqi.medium", "")
         }
     }
 }

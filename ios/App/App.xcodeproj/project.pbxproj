@@ -14,6 +14,7 @@
 		A0A0A0A0A0A0A0A0A0A0A003 /* KkomAuth.swift in Watch Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */; };
 		A0A0A0A0A0A0A0A0A0A0A004 /* KkomAuth.swift in WatchWidget Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A000 /* KkomAuth.swift */; };
 		A0A0A0A0A0A0A0A0A0A0A005 /* FireREST.swift in WatchWidget Sources */ = {isa = PBXBuildFile; fileRef = 76A69DDCA0A8BD1C11921EBE /* FireREST.swift */; };
+		A0A0A0A0A0A0A0A0A0A0A007 /* WatchGiftLines.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A0A006 /* WatchGiftLines.swift */; };
 		191EF2C7110C4B858FEB9604 /* SleepSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F0DBD8F7D90FACFD3F9F1C /* SleepSound.swift */; };
 		19F79F87A7CF70C2D7AAAF91 /* KkomWatchWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B44EFC782AD0E00A83D34740 /* KkomWatchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2D88668530DA944420D8884D /* LiveActivityBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90633BA335ABAE160954A1DD /* LiveActivityBridge.swift */; };
@@ -168,6 +169,7 @@
 		5B2E72E83E1B27DDF4150575 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6F326DFF5B8423BECDB48B67 /* rain-tent.m4a */ = {isa = PBXFileReference; includeInIndex = 1; path = "rain-tent.m4a"; sourceTree = "<group>"; };
 		76A69DDCA0A8BD1C11921EBE /* FireREST.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FireREST.swift; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A0A006 /* WatchGiftLines.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchGiftLines.swift; sourceTree = "<group>"; };
 		78A52FD81E9F84AAF4222DDE /* KkomWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KkomWatchApp.swift; sourceTree = "<group>"; };
 		79F0DBD8F7D90FACFD3F9F1C /* SleepSound.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SleepSound.swift; sourceTree = "<group>"; };
 		8F0F37C8B7C8934708BAB4C9 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -303,6 +305,7 @@
 			children = (
 				78A52FD81E9F84AAF4222DDE /* KkomWatchApp.swift */,
 				76A69DDCA0A8BD1C11921EBE /* FireREST.swift */,
+				A0A0A0A0A0A0A0A0A0A0A006 /* WatchGiftLines.swift */,
 				FEEDFACE0000000000000102 /* WatchPush.swift */,
 				F2B5441AB547E3A521A83969 /* WatchStore.swift */,
 				474FCE64304F0513B5EA322B /* ContentView.swift */,
@@ -687,6 +690,7 @@
 				A0A0A0A0A0A0A0A0A0A0A003 /* KkomAuth.swift in Watch Sources */,
 				A8057E254D9AFBD603329EE4 /* KkomWatchApp.swift in Sources */,
 				3744C7C36D96315079592B63 /* FireREST.swift in Sources */,
+				A0A0A0A0A0A0A0A0A0A0A007 /* WatchGiftLines.swift in Sources */,
 				FEEDFACE0000000000000101 /* WatchPush.swift in Sources */,
 				64AD27C7EDD4C658C6BAB8FB /* WatchStore.swift in Sources */,
 				53B260FA3AC53ABB40843C01 /* ContentView.swift in Sources */,

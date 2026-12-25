@@ -57,7 +57,11 @@ final class WatchPush: NSObject, UNUserNotificationCenterDelegate {
             let t = ((response as? UNTextInputNotificationResponse)?.userText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { completionHandler(); return }
             send = (.chat, String(t.prefix(2000)))
-        default: completionHandler(); return   // 알림 자체를 누름 → 앱이 열린다
+        default:   // 알림 자체를 누름 → 앱이 열린다. 톡이면 꼼톡 쪽으로 바로.
+            if response.notification.request.content.userInfo["page"] as? String == "chat" {
+                Task { @MainActor in WatchStore.shared.openChat() }
+            }
+            completionHandler(); return
         }
         let hold = AwakeHold()
         Task { @MainActor in

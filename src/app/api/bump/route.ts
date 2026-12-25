@@ -207,7 +207,7 @@ async function run(req: NextRequest) {
       sendApns(keyForName(to), title, bodyText, { category: 'KKOM_MSG', sender: from })
         .catch((e) => { console.warn('[bump] APNs 실패:', e); return false; }),
       // 워치 독립 푸시 — 폰과 떨어져 있어도 손목에서 바로 울린다.
-      sendApnsWatch(keyForName(to), title, bodyText, 'KKOM_MSG')
+      sendApnsWatch(keyForName(to), title, bodyText, { category: 'KKOM_MSG' })
         .catch((e) => { console.warn('[bump] 워치 APNs 실패:', e); return false; }),
       // 웹푸시 — 구독 있을 때만.
       (async () => {

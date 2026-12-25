@@ -48,7 +48,7 @@ async function run(req: NextRequest) {
   const toKey = keyForName(to);
   const [apnsOk] = await Promise.all([
     sendApns(toKey, from, text, { category: 'KKOM_MSG', sender: from, collapseId }).catch(() => false),
-    sendApnsWatch(toKey, from, text, 'KKOM_MSG').catch(() => false),
+    sendApnsWatch(toKey, from, text, { category: 'KKOM_MSG', page: 'chat' }).catch(() => false),
   ]);
 
   const subSnap = await getDoc(doc(db, 'pushSubscriptions', to)).catch(() => null);
