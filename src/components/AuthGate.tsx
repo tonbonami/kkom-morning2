@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ensureClientAuth, observeNativeAuth, storedIdentity } from '@/lib/auth';
+import { ensureClientAuth, getClientAuth, markAuthed, observeNativeAuth, storedIdentity, wasAuthed } from '@/lib/auth';
 import { isDemo } from '@/lib/demo';
 
 // 2단계(잠근 규칙 배포) 뒤에만 '1' — 그 전(1단계)엔 문이 열려 있으니 열쇠를 못 받아도 앱은 그냥 연다(Claude 2026-11-29).
@@ -21,17 +21,25 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (bypass || isDemo()) { setReady(true); return; }
     let live = true;
-    let opened = false, running = false;
+    let opened = false, settled = false, running = false;
+    getClientAuth();   // 저장소가 읽기 전에 로그인 확인을 기다리려면 먼저 만들어져 있어야 한다
     const stop = observeNativeAuth();
     const open = () => { opened = true; setFailed(false); setReady(true); };
+    // 지난번에 로그인된 폰이면 홈부터 연다 — 확인은 아래 run 이 뒤에서 끝낸다.
+    const early = wasAuthed();
+    if (early) open();
     // 열쇠를 못 받았다 — 1단계는 그냥 열고, 잠근 뒤엔 안내를 띄운 채 계속 다시 해 본다.
     const stuck = () => { if (!live || opened) return; if (AUTH_REQUIRED) setFailed(true); else open(); };
     const run = () => {
-      if (!live || opened || running) return;
+      if (!live || settled || running) return;
       running = true;
       ensureClientAuth().then((result) => {
         if (!live) return;
-        if (result === 'ready' || result === 'demo') open();
+        settled = true;
+        // 먼저 열었는데 저장된 열쇠가 사라져 있었다(새로 받음) — 열쇠 없이 시작한 구독은 이미 끊겼으니 한 번 새로 연다.
+        //   표시를 지우고 열어서 다음엔 기다렸다 연다: 열쇠가 저장되지 않는 폰에서도 되풀이해 새로 열리지 않는다.
+        if (result === 'fresh' && early) { markAuthed(null); window.location.reload(); return; }
+        if (result === 'ready' || result === 'fresh' || result === 'demo') open();
         // 1단계: 저장된 로그인은 있는데 코드가 없는 옛 기기 — 그냥 연다. 코드가 거절됐으면(새 코드로 바뀜) 로그인으로.
         else if (result === 'missing' && !AUTH_REQUIRED && storedIdentity()) open();
         else router.replace('/login');

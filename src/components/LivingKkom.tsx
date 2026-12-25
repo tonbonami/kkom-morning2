@@ -12,9 +12,12 @@ import { isTogetherNow, serverNow, type Presence } from '@/lib/presence';
 import { throwHeart } from '@/lib/liveHearts';
 import { giveGifts, giftSummary, subscribeGifts, clearGifts, giftsFor, giftById, giftImg, GIFT_STORAGES, MAX_GIFTS, giftPicksFor, type Gift, type GiftCat } from '@/lib/gifts';
 import { isDemo } from '@/lib/demo';
-import WidgetSendSheet from '@/components/WidgetSendSheet';
+import { lazyPart } from '@/lib/lazyPart';
 import { sendWidgetPhoto, type WidgetPhotoPerson } from '@/lib/widgetPhoto';
 import { usePose, TOAST_CLASS } from '@/lib/usePose';
+
+// 사진 보내기 창은 홈이 뜬 뒤에 받는다(12/25 속도)
+const WidgetSendSheet = lazyPart(() => import('@/components/WidgetSendSheet'));
 
 const V = 4;
 const emo = (name: string) => `/emo/sai-anim/${name}.webp?v=${V}`;

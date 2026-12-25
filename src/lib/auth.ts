@@ -95,11 +95,22 @@ export async function loginWithCode(code: string): Promise<KkomIdentity> {
   const result = await requestCustomToken(code);
   const credential = await signInWithCustomToken(getClientAuth(), result.token);
   saveUser(code, result);
+  markAuthed(result.uid);
   await handToNative(credential.user);
   return { uid: result.uid, name: result.name };
 }
 
-export type AuthGateResult = 'ready' | 'missing' | 'rejected' | 'demo';
+export type AuthGateResult = 'ready' | 'fresh' | 'missing' | 'rejected' | 'demo';   // fresh = 열쇠가 없어서 방금 새로 받음
+
+// 이 폰에서 지난번에 로그인이 됐나 — 됐으면 서버 확인(인터넷 왕복)을 기다리지 않고 홈부터 연다(12/25 속도).
+//   열쇠가 아니라 표시일 뿐이다. 저장소(Firestore·Storage·실시간DB)는 스스로 로그인 확인이 끝나기를 기다렸다가 읽는다.
+const AUTHED = 'kk-authed';
+export function markAuthed(uid: string | null): void {
+  try { if (uid) localStorage.setItem(AUTHED, uid); else localStorage.removeItem(AUTHED); } catch { /* 못 적으면 예전처럼 기다린다 */ }
+}
+export function wasAuthed(): boolean {
+  try { const who = storedIdentity(); return !!who && localStorage.getItem(AUTHED) === who.uid; } catch { return false; }
+}
 
 export async function ensureClientAuth(): Promise<AuthGateResult> {
   if (isDemo()) return 'demo';
@@ -116,10 +127,12 @@ export async function ensureClientAuth(): Promise<AuthGateResult> {
       const n = await seedDemo(db);
       document.documentElement.dataset.emuSeed = String(n);
     }
+    markAuthed(who.uid);
     return 'ready';
   }
   await auth.authStateReady();
   if (auth.currentUser) {
+    markAuthed(auth.currentUser.uid);
     await handToNative(auth.currentUser);
     return 'ready';
   }
@@ -127,12 +140,13 @@ export async function ensureClientAuth(): Promise<AuthGateResult> {
   if (!code) return 'missing';
   try {
     await loginWithCode(code);
-    return 'ready';
+    return 'fresh';
   } catch (error) {
     const status = (error as { status?: number }).status;
     // 새 env 코드로 바뀌어 옛 코드가 거절된 경우만 저장 신원을 지운다. 일시 장애에는 기존 폰 로그인을 보존한다.
     if (status === 400 || status === 401) {
       try { localStorage.removeItem('kkom-user'); } catch {}
+      markAuthed(null);
       await signOut(auth).catch(() => {});
       await clearNativeAuth();
       return 'rejected';
@@ -150,6 +164,7 @@ export function observeNativeAuth(): () => void {
 
 export async function logoutUser(): Promise<void> {
   try { localStorage.removeItem('kkom-user'); } catch {}
+  markAuthed(null);
   if (!isDemo()) await signOut(getClientAuth()).catch(() => {});
   await clearNativeAuth();
 }

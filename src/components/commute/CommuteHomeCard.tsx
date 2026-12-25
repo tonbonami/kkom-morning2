@@ -24,7 +24,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings2, TrainFront, ChevronRight } from 'lucide-react';
 import { CommuteCardHelper, SwapRow, UdaengDriveLine, UndoRow, type CommuteCardProps, type SwapInfo } from './CommuteCards';
-import { CommuteSettingsSheet } from './CommuteSettingsSheet';
+import { lazyPart } from '@/lib/lazyPart';
 import { feedback } from '@/lib/feedback';
 import { QUEUED_TEXT } from '@/lib/slowWrite';
 import { BoardButton, KkomTxBoardCard, KkomTxDetailSheet, type BoardCardProps, type BoardLeg, type SheetAlt } from './KkomTxBoard';
@@ -43,6 +43,9 @@ import { kstParts } from '@/lib/kst';
 import { stripDemoSteps, stripStations, type PosResp, type PosTrain } from '@/lib/commuteStrip';
 import { buildTrainLive, lineFor, pickMine, trainSpot, type MineHit, type TrainLiveFields } from '@/lib/commuteTrainLive';
 import { TrainStripCard } from './TrainStripCard';
+
+// 설정 창은 홈이 뜬 뒤에 받는다(12/25 속도)
+const CommuteSettingsSheet = lazyPart(() => import('./CommuteSettingsSheet'));
 
 const FOLD_KEY = 'kkom-commute-fold';
 const ITX_URL = 'https://www.korail.com/';

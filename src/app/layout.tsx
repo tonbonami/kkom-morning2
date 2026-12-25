@@ -26,10 +26,11 @@ export const viewport: Viewport = {
   maximumScale: 1,
 };
 
-// ⚠️ 배포가 폰에 바로 반영되게 — 정적 프리렌더/ISR 엣지 캐시를 끈다.
-// 2인 앱이라 트래픽이 적어 ISR 재검증이 안 돌면 옛 HTML(=옛 JS 번들=옛 코드)이 계속 남는다.
-// force-dynamic이면 매 요청 최신 렌더 + no-store라 엣지·WKWebView 둘 다 stale 안 남는다.
-export const dynamic = 'force-dynamic';
+// ⚠️ 배포가 폰에 바로 반영되게 — 화면은 배포할 때 미리 그려 두고(서버가 잠들어 있어도 바로 온다), 폰에는 「저장하지 마」(no-store)로 준다.
+//   8/26엔 폰이 옛 HTML 을 붙들어 매번 새로 그리게(force-dynamic) 했는데, 두 사람만 쓰니 켤 때마다 잠든 서버를 깨우느라 0.3~0.8초를 기다렸다(12/25).
+//   no-store 는 next.config.ts headers() 에 있다. 거기를 지우면 옛 화면 문제가 되살아난다.
+
+const FONTS = 'https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=Dongle:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Alex+Brush&family=Do+Hyeon&family=Gaegu:wght@400;700&display=swap';
 
 export default function RootLayout({
   children,
@@ -41,7 +42,10 @@ export default function RootLayout({
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&family=PT+Sans:wght@400;700&family=Dongle:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600;700&family=Alex+Brush&family=Do+Hyeon&family=Gaegu:wght@400;700&display=swap" rel="stylesheet" />
+        {/* 글꼴 목록(900줄 넘음)이 첫 그림을 막지 않게 — 인쇄용으로 받아 두었다가 다 오면 켠다(12/25 속도). 홈이 뜰 즈음엔 이미 와 있다. */}
+        <link id="kk-fonts" rel="stylesheet" media="print" href={FONTS} suppressHydrationWarning />
+        <script dangerouslySetInnerHTML={{ __html: "(function(l){if(!l)return;var on=function(){l.media='all'};l.addEventListener('load',on);if(l.sheet)on()})(document.getElementById('kk-fonts'))" }} />
+        <noscript><link rel="stylesheet" href={FONTS} /></noscript>
       </head>
       <body className={cn("font-body antialiased")}>
         <ErrorReporter />

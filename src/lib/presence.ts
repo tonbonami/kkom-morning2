@@ -43,6 +43,8 @@ export async function touchPresence(name: string, active: boolean): Promise<void
   const ref = doc(db, 'presence', name);
   try {
     // authed = 이 폰이 로그인 열쇠를 들고 있나(docs/lock-runbook.md 의 준비 확인용).
+    // 앱은 로그인 확인을 기다리지 않고 먼저 뜬다(AuthGate) → 확인이 끝난 값을 적는다(4초까지만 기다림).
+    if (!isDemo()) await Promise.race([getClientAuth().authStateReady(), new Promise((r) => setTimeout(r, 4000))]);
     const authed = isDemo() ? false : !!getClientAuth().currentUser;
     await setDoc(ref, { name, lastSeenAt: serverTimestamp(), active, authed, ...(authed ? { authedAt: serverTimestamp() } : {}) }, { merge: true });
     void calibrateClock(ref); // 대기 안 함(쓰기 지연 방지)

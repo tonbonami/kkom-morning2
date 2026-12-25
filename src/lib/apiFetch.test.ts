@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let user: { getIdToken: (fresh?: boolean) => Promise<string> } | null = null;
-vi.mock('./auth', () => ({ getClientAuth: () => ({ currentUser: user }) }));
+vi.mock('./auth', () => ({ getClientAuth: () => ({ currentUser: user, authStateReady: async () => {} }) }));
 vi.mock('./demo', () => ({ isDemo: () => false }));
 vi.mock('./emu', () => ({ usingEmulator: false }));
 

@@ -9,9 +9,10 @@ const WAIT_MS = 2500;
 
 async function keyNow(fresh = false): Promise<string | null> {
   try {
-    const user = getClientAuth().currentUser;
-    if (!user) return null;
-    return await Promise.race([user.getIdToken(fresh), new Promise<null>((r) => setTimeout(() => r(null), WAIT_MS))]);
+    const auth = getClientAuth();
+    // 앱을 막 켠 참이면 로그인 확인이 아직 안 끝났을 수 있다(AuthGate 가 먼저 연다) → 끝나기를 잠깐 기다린다
+    const key = auth.currentUser ? auth.currentUser.getIdToken(fresh) : auth.authStateReady().then(() => auth.currentUser?.getIdToken(fresh) ?? null);
+    return await Promise.race([key, new Promise<null>((r) => setTimeout(() => r(null), WAIT_MS))]);
   } catch { return null; }
 }
 

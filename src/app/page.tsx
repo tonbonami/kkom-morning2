@@ -23,7 +23,6 @@ const LOCATIONS = {
 type LocKey = keyof typeof LOCATIONS;
 import TodayTomorrowWeather from '@/components/TodayTomorrowWeather';
 import SkyArt from '@/components/SkyArt';
-import { getInitialData } from '@/lib/api';
 import { subscribeLatestLetterTo, nameFromCode, partnerOf, vocativeOf, getLastReadLetterId, subscribeLastReadLetterId, type Voice } from '@/lib/letters';
 import { getEmoticonsByIds } from '@/lib/emoticons';
 import { formatKstTime, formatKstMonthDay, kstDayKey } from '@/lib/kst';
@@ -42,10 +41,6 @@ import LivingKkom from '@/components/LivingKkom';
 import NoticeCard from '@/components/NoticeCard';
 import { useNoticesRead } from '@/lib/noticeRead';
 import { NOTICE_IDS } from '@/lib/notices';
-import BirthdayHero from '@/components/BirthdayHero';
-import BirthdayPrep from '@/components/BirthdayPrep';
-import ChristmasHero from '@/components/ChristmasHero';
-import ChristmasPrep from '@/components/ChristmasPrep';
 import { subscribeTodayStats } from '@/lib/dailyStats';
 import { kstToday as skinKstToday, medOfDay } from '@/lib/skinClient';
 import LiveHeartLayer from '@/components/LiveHeartLayer';
@@ -63,13 +58,14 @@ import AirWeatherCard from '@/components/AirWeatherCard';
 import { metroTomorrowLine } from '@/lib/airTomorrow';
 import { subscribeHomeLayout, saveHomeLayout, type HomeLayout } from '@/lib/homeLayout';
 import { Bell, BellOff, MessageCircle } from 'lucide-react';
-import ChatPanel, { preview } from '@/components/ChatPanel';
+import { preview } from '@/lib/chatPreview';
+import { keepTrying, lazyPart, whenIdle } from '@/lib/lazyPart';
 import SuperErrandCard from '@/components/errand/SuperErrandCard';
 import SuperErrandSheetHost from '@/components/errand/SuperErrandSheet';
 import { sendMessage, sendCapsule, isSealedCapsule, lastArrived } from '@/lib/chat';
 import { useChatMessages } from '@/lib/useChatMessages';
 import { noteSnowSaid, saysSnowing } from '@/lib/snowNow';
-import type { WeatherData, OutfitGuide } from '@/types';
+import type { WeatherData } from '@/types';
 import { HoneybraryHomeCard } from '@/components/honeybrary/HoneybraryHomeCard';
 import { DiaryHomeCard } from '@/components/diary/DiaryHomeCard';
 import { resendDaily as resendKkomtrisDaily, subscribeDaily as subscribeKkomtrisDaily, subscribeRelay as subscribeKkomtrisRelay, whoOf as kkomtrisWhoOf, type DailyDoc, type RelayState } from '@/lib/kkomtris/store';
@@ -80,9 +76,17 @@ import { subscribeHoneyBooks, backfillHoneyVisibility, type HoneyBook } from '@/
 import { enterDemo, isDemo, leaveDemo } from '@/lib/demo';
 import CommuteHomeCard from '@/components/commute/CommuteHomeCard';
 import KkomTxCard from '@/components/commute/KkomTxCard';
-import SurveyCard from '@/components/survey/SurveyCard';
 import { airFamily, isBadAir } from '@/lib/airGrade';
 import HeaderFaces from '@/components/home/HeaderFaces';
+
+// 홈이 먼저 뜨고 나서 받는 것들(12/25 속도) — 꼼톡 화면이 홈 전체의 3분의 1이었고, 나머지는 며칠만 쓰는 카드다.
+const loadChat = () => import('@/components/ChatPanel');
+const ChatPanel = lazyPart(loadChat);
+const ChristmasHero = lazyPart(() => import('@/components/ChristmasHero'));
+const ChristmasPrep = lazyPart(() => import('@/components/ChristmasPrep'));
+const BirthdayHero = lazyPart(() => import('@/components/BirthdayHero'));
+const BirthdayPrep = lazyPart(() => import('@/components/BirthdayPrep'));
+const SurveyCard = lazyPart(() => import('@/components/survey/SurveyCard'));
 
 // 등급별 테마 (배경 그라데이션·텍스트·막대 색을 한 색으로 통일)
 // 12/1부터 WHO 8단계 — 색은 네 묶음 그대로(lib/airGrade.ts airFamily)
@@ -270,7 +274,6 @@ export default function KkomMorningHome() {
   });
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [air, setAir] = useState<any>(null);
-  const [outfit, setOutfit] = useState<OutfitGuide | null>(null);
   const [dailyMessage, setDailyMessage] = useState<string>('');
   const [latestVoice, setLatestVoice] = useState<Voice | null>(null);
   const [latestLetterAt, setLatestLetterAt] = useState<Date | null>(null);
@@ -307,6 +310,8 @@ export default function KkomMorningHome() {
   const [partnerWatchPresence, setPartnerWatchPresence] = useState<Presence>({ lastSeenAt: null, active: false });
   const [partnerDrawing, setPartnerDrawing] = useState(false); // 상대가 낙서장에서 실시간 필기 중 (RTDB live)
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatReady, setChatReady] = useState(false);   // 꼼톡 화면은 홈이 그려진 뒤에 미리 받아 둔다(누르면 바로 뜨게)
+  useEffect(() => { let live = true; const stop = whenIdle(() => { void keepTrying(loadChat).then(() => { if (live) setChatReady(true); }); }); return () => { live = false; stop(); }; }, []);
   const [chatUnread, setChatUnread] = useState(false);
   const homeTouch = useRef<{ x: number; y: number } | null>(null);
   const lastReadIdRef = useRef<string | null>(null);
@@ -351,17 +356,6 @@ export default function KkomMorningHome() {
   const [showWeatherHint, setShowWeatherHint] = useState(false);
   const weatherShake = useAnimation();
 
-  // (홈 위 새로고침 단추는 11/19 꼼이어리 단추로 바뀌었다 — 처음 열 때만 부른다.)
-  const loadData = async (forceRefresh = false) => {
-    try {
-      const data = await getInitialData('home', forceRefresh);
-      // 날씨는 GAS(죽음) 대신 /api/weather(기상청)에서 별도로 받음
-      setOutfit(data.outfit);
-    } catch (e) {
-      console.error('데이터 로드 실패:', e);
-    }
-  };
-
   useEffect(() => {
     setMounted(true);
     const userStr = localStorage.getItem('kkom-user');
@@ -372,7 +366,6 @@ export default function KkomMorningHome() {
     // 홈은 /letters 이동 시 언마운트됐다 돌아올 때 remount 되어 여기서 최신 읽음값을 다시 읽는다.
     setLastReadLetterId(getLastReadLetterId(me));
 
-    loadData();
     const unsubLetter = subscribeLatestLetterTo(me, (letter) => {
       setDailyMessage(letter?.body || '');
       setLatestVoice(letter?.voice ?? null);
@@ -1550,7 +1543,13 @@ export default function KkomMorningHome() {
       {(userName === '우댕' || userName === '꼼이') && <SuperErrandSheetHost me={userName} />}
 
       {/* 실시간 대화창 — 둘 다 접속하면 자동으로 뜸. 기록은 Firestore에 쌓임 */}
-      {(userName === '우댕' || userName === '꼼이') && (
+      {(userName === '우댕' || userName === '꼼이') && chatOpen && !chatReady && (
+        <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-4 bg-[#fff8fa] text-sm font-semibold text-[#a45172]">
+          <span role="status">꼼톡을 여는 중이에요</span>
+          <button onClick={() => setChatOpen(false)} className="min-h-11 rounded-full px-5 text-[#a45172]/70">닫기</button>
+        </div>
+      )}
+      {(userName === '우댕' || userName === '꼼이') && chatReady && (
         <ChatPanel
           me={userName}
           partner={partner}

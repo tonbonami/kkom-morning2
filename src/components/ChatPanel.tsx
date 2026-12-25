@@ -19,6 +19,7 @@ import { isErrandCallWord, openErrandSheet, SUPER_KKUL_IMG } from '@/lib/errands
 import { linkKindOf, linkSubline, normalizePreview } from '@/lib/linkPreview';
 import { saveMedia, saveMediaMany, saveToastText } from '@/lib/saveMedia';
 import { firstUrl, youTubeId } from '@/lib/links';
+import { EMO_RE, RICH_RE, TEXT_STICKERS, preview } from '@/lib/chatPreview';
 import { igPost } from '@/lib/instagram';
 import { addShare, deleteShare, subscribeShareList, type ShareItemView } from '@/lib/share';
 import { addWish } from '@/lib/wishlist';
@@ -154,23 +155,10 @@ function dayText(d: Date | null): string {
   return `${d.getFullYear() === now.getFullYear() ? '' : `${d.getFullYear()}년 `}${d.getMonth() + 1}월 ${d.getDate()}일`;
 }
 // 미니 이모티콘 — 텍스트에 [[e:id]] 토큰으로 인라인 삽입. 렌더 시 작은 이미지로 치환.
-const EMO_RE = /\[\[e:([a-z]+)\]\]/g;
+
 
 // 카톡식 텍스트 스티커 — (야호) 같은 단어를 커스텀 포차코 스티커로 자동 치환.
 // 단어 추가하려면 여기에 '단어': '/이미지경로' 만 넣으면 됨.
-const TEXT_STICKERS: Record<string, string> = {
-  '야호': '/pochacco/pochacco_yaho.png',
-  '사랑해': '/pochacco_couple/love.png',
-  '보고파': '/pochacco_couple/miss.png',
-  '굿모닝': '/pochacco_couple/morning.png',
-  '토닥토닥': '/pochacco_couple/pat.png',
-  '뽀뽀': '/pochacco_couple/kiss.png',
-  '헹가래': '/pochacco_couple/cheer.png',
-  '날아가자': '/pochacco_couple/heli.webp',
-  // 진짜 동영상 스티커 (편지처럼 MP4 재생) — 데모: 기존 편지 포차코 영상
-  '하트': '/letter-stickers/pochacco-heart.mp4',
-  '장미': '/letter-stickers/pochacco-rose.mp4',
-};
 // 2026-11-29(KST)부터 보낸 메시지의 (단어) 큰 그림은 꿀됑·꼼이로 — 우댕 「(사랑해)… 바꾸기 하자. 오늘부터만 바꾸자」.
 //   예전 메시지는 포차코 그대로(보낸 시각으로 가른다). (사랑해)·(보고파)·(하트)는 원래 꼼이미니가 먼저라 안 바뀐다.
 //   (하트)·(장미) 영상은 12/9 젠스파크 그림으로 바꿈(아래 V3). 편지의 움직이는 포차코 칸은 아직 그대로.
@@ -545,14 +533,6 @@ function computeSuggestions(
 
 // 꼼이미니(SAIDAMI_STICKERS)·단어→그림(MINI_BY_WORD)·보낸 사람별 그림(TEXT_STICKER_BY_SENDER·senderSticker)은
 //   편지와 같이 쓰려고 src/lib/miniEmoticons.ts 로 옮겼다(2026-11-06). 목록을 고칠 땐 거기서.
-// (단어) 매칭 = 꼼이미니 단어 + 커플 텍스트스티커 + 보낸 사람별 단어(중복 제거). 손으로 쳐도 그림이 된다.
-const STICKER_ALT = [...new Set([
-  ...SAIDAMI_STICKERS.map((s) => s.word), ...Object.keys(TEXT_STICKERS),
-  ...Object.values(TEXT_STICKER_BY_SENDER).flatMap((m) => Object.keys(m)),
-])].join('|');
-// [[e:id]] 포차코 미니 OR (단어) 스티커 둘 다 매칭
-const RICH_RE = new RegExp(`\\[\\[e:([a-z]+)\\]\\]|\\((${STICKER_ALT})\\)`, 'g');
-const STICKER_RE = new RegExp(`\\((${STICKER_ALT})\\)`, 'g');
 
 // 이모티콘 서랍 탭 — 사이챗과 동일 구조(썸네일 + 이름). id/데이터는 꼼모닝 것.
 // 카톡식 탭 — 최근·자주(🕒) + 세트별 탭. 아이콘은 '실제 스티커 대표 그림'(썸네일)이라
@@ -698,10 +678,6 @@ function searchStickers(q: string, me: string, freq: Record<string, { count: num
   return out.slice(0, 48);
 }
 
-// 답장 미리보기/푸시용 — 미니는 🐶, 텍스트 스티커는 괄호만 벗겨 단어로.
-function stripEmo(text: string): string {
-  return text.replace(EMO_RE, '🐶').replace(STICKER_RE, '$1');
-}
 // 평문 구간의 http(s) 링크를 클릭 가능한 <a>로 (끝 문장부호는 링크에서 제외). "바로 연결".
 const PLAIN_URL_RE = /(https?:\/\/[^\s<]+)/g;
 function linkify(text: string, keyBase: number): React.ReactNode[] {
@@ -1023,22 +999,6 @@ function QuoteThumb({ src, size, photo = false }: { src: string | null; size: nu
   const still = isVideoSrc(src) ? posterOf(src) : drawerThumb(src);
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={still} alt="이모티콘" draggable={false} className="shrink-0 object-contain" style={{ height: size, width: 'auto', maxWidth: size * 1.4 }} />;
-}
-
-export function preview(m: ChatMessage): string {
-  if (m.sticker) return m.text?.trim() ? `이모티콘 ${m.text.trim().slice(0, 40)}` : '이모티콘';
-  if (m.videoUrl) return '동영상';
-  if (m.imageUrls && m.imageUrls.length > 1) return `사진 ${m.imageUrls.length}장`;
-  if (m.imageUrl) return '사진';
-  if (m.audioUrl) return '음성 메시지';
-  // 링크는 주소 그대로 노출하지 않고 종류 라벨로 — 홈 꼼톡 미리보기/답장 미리보기 공통.
-  const url = firstUrl(m.text);
-  if (url) {
-    const tag = youTubeId(url) ? '▶️ 유튜브 영상' : igPost(url) ? '📷 인스타그램' : '🔗 링크';
-    const rest = stripEmo(m.text.replace(/https?:\/\/[^\s<]+/gi, '').trim());
-    return rest ? `${rest} ${tag}` : tag;
-  }
-  return stripEmo(m.text);
 }
 
 // ── 챗 테마(기기별) — 제미나이 팔레트. 라이트/다크 팔레트를 분리(다크는 톤·명도 다양 = Elevated Dark).
